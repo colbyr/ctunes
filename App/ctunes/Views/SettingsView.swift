@@ -37,6 +37,11 @@ struct SettingsSheet: View {
                 rateSection
                 testerSection
                 accountSection
+                #if DEBUG
+                Section("Spikes") {
+                    NavigationLink("Apple Music") { AppleMusicSpikeView(model: model) }
+                }
+                #endif
             }
             .settingsBackground()
             .navigationTitle("Settings")
