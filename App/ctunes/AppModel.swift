@@ -1176,6 +1176,8 @@ final class AppModel {
     /// Free with or without the full app: a heart is the server's own
     /// rating, which every Plex client sets.
     func toggleFavorite(_ track: PlexTrack) async {
+        // A heart is a rating on the server, which has no such track.
+        guard !track.isAppleMusic else { return }
         guard let library, library.isConnected else { return }
         let previous = favoriteOverrides[track.ratingKey]
         let favorite = !isFavorite(track)
