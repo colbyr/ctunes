@@ -192,6 +192,15 @@ final class AudioPlayer {
     /// waiting on MusicKit to go quiet doesn't load over a later one.
     @ObservationIgnored private var handoffGeneration = 0
     @ObservationIgnored private var reclaim: Task<Void, Never>?
+    /// SPIKE (COL-117): Now Playing through iOS 27's `MediaSession` in
+    /// place of the two MediaPlayer centers, when the spike page's switch
+    /// was on at launch. Nil is the MediaPlayer path, untouched. Apple
+    /// calls mixing the two undefined, so every write below goes to one
+    /// or the other.
+    @ObservationIgnored let nowPlaying: NowPlayingPublisher? = NowPlayingPublisher.isOn ? NowPlayingPublisher() : nil
+    /// SPIKE: set at a handoff back from MusicKit, so the session is
+    /// claimed again once AVPlayer is audible.
+    @ObservationIgnored private var claimsSessionOnStart = false
     /// SPIKE: whether we write now-playing info while MusicKit plays, or
     /// leave the lock screen to MusicKit. Toggled from the spike page.
     static var writesNowPlayingForAppleMusic: Bool {
@@ -228,6 +237,7 @@ final class AudioPlayer {
         observeItemEnd()
         observeInterruptions()
         wireAppleMusic()
+        nowPlaying?.player = self
     }
 
     /// The session the track cache downloads through. One connection: the
@@ -310,6 +320,7 @@ final class AudioPlayer {
 
     func resume() {
         guard currentTrack != nil else { return }
+        nowPlaying?.claim("resume")
         resumeAfterInterruption = false
         resumeOnReconnect = false
         // Nothing left to resume: a lock-screen play after the end starts over.
@@ -506,7 +517,7 @@ final class AudioPlayer {
             player.replaceCurrentItem(with: nil)
             pause()
             hasEnded = false
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            clearNowPlaying()
             setRemoteCommandsEnabled(false)
             return
         }
@@ -663,7 +674,7 @@ final class AudioPlayer {
         hasEnded = false
         queue = PlayQueue()
         library = nil
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        clearNowPlaying()
         setRemoteCommandsEnabled(false)
         await cache.clear()
     }
@@ -722,7 +733,8 @@ final class AudioPlayer {
         guard let (track, part, local, url) = playable else { return }
         if appleMusic.isActive {
             let background = UIApplication.shared.applicationState != .active
-            appleMusic.log.notice("handoff MusicKit → AVPlayer (background=\(background))")
+            appleMusic.log.notice("handoff MusicKit → AVPlayer (background=\(background), mixable=\(AppleMusicEngine.holdsMixableSession), session \(self.nowPlaying?.primacy ?? "off", privacy: .public))")
+            claimsSessionOnStart = true
             appleMusic.stop()
             // In the background our session can't interrupt MusicKit's, so
             // the item is loaded only once MusicKit has gone quiet.
@@ -1085,6 +1097,10 @@ final class AudioPlayer {
                 guard !self.appleMusic.isActive else { return }
                 self.playerIsRunning = status == .playing
                 self.updateNowPlayingPlaybackState()
+                if status == .playing, self.claimsSessionOnStart {
+                    self.claimsSessionOnStart = false
+                    self.nowPlaying?.claim("AVPlayer running after MusicKit")
+                }
                 self.watchForStall(status)
                 self.watchForSilentPause(status)
             }
@@ -1436,6 +1452,9 @@ final class AudioPlayer {
             case .running(let running):
                 playerIsRunning = running
                 updateNowPlayingPlaybackState()
+                // MusicKit's own player has just become the one making
+                // sound, which is when the system moved to it.
+                if running { nowPlaying?.claim("MusicKit running") }
             case .ended:
                 appleMusic.log.notice("ended, advancing the queue")
                 currentItemEnded()
@@ -1475,6 +1494,11 @@ final class AudioPlayer {
     // MARK: - Lock screen
 
     private func configureRemoteCommands() {
+        if let nowPlaying {
+            nowPlaying.start()
+            nowPlaying.claim("queue started")
+            return
+        }
         guard !commandsConfigured else { return }
         commandsConfigured = true
 
@@ -1544,6 +1568,10 @@ final class AudioPlayer {
     /// answers `.success` without looking, which with nothing to play told
     /// a head unit its press had worked.
     private func setRemoteCommandsEnabled(_ enabled: Bool) {
+        if let nowPlaying {
+            nowPlaying.commandsEnabled = enabled
+            return
+        }
         guard commandsConfigured else { return }
         let center = MPRemoteCommandCenter.shared()
         let commands: [MPRemoteCommand] = [
@@ -1557,6 +1585,10 @@ final class AudioPlayer {
 
     /// Mirrors shuffle and repeat onto the lock-screen buttons.
     private func updateNowPlayingModes() {
+        if let nowPlaying {
+            nowPlaying.setModes(shuffled: isShuffled, repeatMode: repeatMode)
+            return
+        }
         let center = MPRemoteCommandCenter.shared()
         center.changeShuffleModeCommand.currentShuffleType = isShuffled ? .items : .off
         center.changeRepeatModeCommand.currentRepeatType = switch repeatMode {
@@ -1566,7 +1598,27 @@ final class AudioPlayer {
         }
     }
 
+    /// SPIKE: with the session there is nothing to clear by hand; the
+    /// session going is what tells the system.
+    private func clearNowPlaying() {
+        if let nowPlaying {
+            nowPlaying.stop()
+        } else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        }
+    }
+
     private func updateNowPlayingInfo(for track: PlexTrack) {
+        // SPIKE: one session for both engines, so an Apple Music song is
+        // published like any other and the "we write" toggle is moot.
+        if let nowPlaying {
+            nowPlaying.show(
+                track,
+                artworkURL: library?.artworkURL(track.thumb, size: 900),
+                running: playerIsRunning, wanted: isPlaying, elapsed: currentTime
+            )
+            return
+        }
         guard !leavesNowPlayingToMusicKit else {
             // Ours would be the last Plex track's, and while our player
             // has info the car's Now Playing reads it and not MusicKit's.
@@ -1623,9 +1675,16 @@ final class AudioPlayer {
     /// track change), never on the clock tick. The player's own time rather
     /// than `currentTime`, which can be most of a tick behind.
     private func updateNowPlayingPlaybackState() {
+        let playerTime = appleMusic.isActive ? appleMusic.currentTime : player.currentTime().seconds
+        if let nowPlaying {
+            nowPlaying.update(
+                running: playerIsRunning, wanted: isPlaying,
+                elapsed: playerTime.isFinite ? playerTime : currentTime
+            )
+            return
+        }
         guard !leavesNowPlayingToMusicKit else { return }
         var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-        let playerTime = appleMusic.isActive ? appleMusic.currentTime : player.currentTime().seconds
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = playerTime.isFinite ? playerTime : currentTime
         info[MPNowPlayingInfoPropertyPlaybackRate] = playerIsRunning ? 1.0 : 0.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

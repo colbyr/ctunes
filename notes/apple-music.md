@@ -231,17 +231,119 @@ position and it sat there.
 - A loop of silence in our process under the mixable session doesn't count as
   playing either. Only our own non-mixable session playing does, and that is
   what cuts MusicKit off. Both were removed.
-- Untested: the "We write lock screen info" toggle off, which now clears our
-  info for the song so only MusicKit's player has any. The car may then show
-  MusicKit's player (playing, clock moving), with its title and artwork, its
-  shuffle and repeat state, and next and previous going to it (the padded
-  queue). The fallback is writing the elapsed time once a second so the
-  scrubber moves under a wrong glyph.
+- The "We write lock screen info" toggle off (our info cleared for the song,
+  so only MusicKit's player has any) was tried on 2026-11-25: mixed, better
+  on some runs and worse on others. That fits the iOS 27 report below, where
+  the template "stays on whichever client it was on when the change
+  happened", so it is not something to build on.
+- **This is a reported iOS 27 regression**, FB24840951
+  (developer.apple.com/forums/thread/847151, September 2026): the same build
+  on iOS 26.6.1 had the car follow `RemotePlayerService/<app>` during the
+  song and the app's own player after. Still reported on 27.2.1, no reply
+  from Apple. The poster ships the once-a-second republish, which moves the
+  clock and leaves the glyph wrong.
 - The same gap is the play/pause flicker on the lock screen at a handoff: ours
   goes paused 0.1 to 1s before MusicKit's goes playing.
 - Also fixed: a status MusicKit already held when the load settled was never
   reported as running, which would leave our rate at 0 for the song. Not seen
   on the drive.
+
+## One Now Playing session for both engines (2026-11-25)
+
+The research behind this is `reports/Apple Music Plex playback alternatives.md`
+(untracked). In short: no app was found doing a mixed queue cleanly without a
+partner deal, two engines is the only public route, and three of the problems
+above are documented rules. What is new is the layer on top.
+
+**iOS 27 has a NowPlaying framework** (`MediaSession`, Swift only) where the
+app declares its play state (`playing(rate:)`, `paused`, `buffering`,
+`interrupted`, `stopped`), the position with a timestamp, the content and the
+commands, with no tie to `AVPlayer`, and can ask to be the app's primary
+session and the system's (`requestToBecomeSystemPrimary()`, which only takes
+effect with the app in front). `MPNowPlayingInfoCenter.playbackState` is
+macOS-only by its own header, which is why setting it did nothing in problem
+6. And `AVAudioSessionErrorCodeCannotInterruptOthers` is documented as allowed
+"only when the app is the NowPlaying app", which is problem 3a word for word.
+So the bet: one session of ours over both engines keeps the car on a player
+that says it is playing, keeps presses coming to us, and may make the
+background takeover legal.
+
+**The spike** is `NowPlayingPublisher.swift`, behind Settings → Apple Music →
+Playback Spike → "Publish through MediaSession". Read once at launch, since
+Apple calls mixing the framework with `MPNowPlayingInfoCenter` and
+`MPRemoteCommandCenter` undefined: quit and reopen after changing it. With it
+on, `AudioPlayer` writes to the publisher at exactly the points it wrote the
+lock screen info, and nothing touches the two MediaPlayer centers.
+
+- The session's id is `player`, and mediaremoted shows it as a player of that
+  name under the app (`com.colbyr.ctunes ❯ player`, where the old path is
+  `❯ default`).
+- State: running is `.playing`, wanted and not yet running is `.buffering`
+  (a load, a stall, MusicKit preparing), otherwise `.paused`. A snapshot the
+  system would already extrapolate to is not sent again.
+- The nine commands are the remote command center's, handler for handler.
+  Each one that arrives logs `session command <name>`.
+- `claim` asks for the app's primary session when it isn't, and the system's
+  when "Ask for system primary" is on: at the start of a queue, on resume,
+  when MusicKit reports running, when AVPlayer runs again after MusicKit, and
+  when a scene activates while playing. Each logs `session claim (<why>)` with
+  the app's state and both flags after; every change of the flags logs
+  `session flags`.
+- "We write lock screen info" does nothing under it.
+- **In a TestFlight build the spike page is hidden until unlocked**: open
+  `ctunes://spikes` (Safari's address bar will do; `ctunes://spikes/off`
+  hides it again), or hold "How it works" on the Apple Music settings page
+  for two seconds. A release build only reads the session switch once
+  unlocked. The unlock has to go before any of this reaches the App Store.
+
+**Seen in the simulator** (a Plex queue; Apple Music can't play there):
+
+- The session comes up, becomes the app's primary, and publishes title,
+  artwork and rate. Nothing trapped.
+- **`requestToBecomeSystemPrimary()` throws `internalFailure` there**, with the
+  app in front and audio playing, and the app never becomes the system's
+  Now Playing client, where the old path does within two seconds of play. A
+  developer reported the same throw in the iOS 27 simulator, so this may be
+  the simulator alone. It is the first thing to look at on the phone.
+- The simulator never infers a play state from audio on either path (both
+  sit at `Paused` at rate 1), so it says nothing about the car's glyph.
+
+**First look on the phone** (the TestFlight build, 2026-11-25): promising,
+by eye. Not yet in the car and no log collected, so none of the five below
+is answered.
+
+**To test on the phone**, in the order that decides most. Logs: category
+`AppleMusic`; and `process == "mediaremoted"` lines naming `ctunes` with
+`playback state`, `ActiveNowPlayingClient`, `inferredNowPlayingClient` or
+`Sending command`.
+
+1. A Plex album alone. The spike page should read App primary yes; is System
+   primary yes, and does the lock screen show the track and take presses? If
+   the session never reaches the lock screen on a real phone, stop here.
+2. Play Next an Apple Music song, phone unlocked. During it: whose entry is on
+   the lock screen and in the car, and does it read playing with the scrubber
+   moving? In the log, does our player still go `inferred playback state …
+   to <Paused>` at the handoff, and does anything set it back? And which
+   path does `handlePlaybackQueueRequest from CarPlayTemplateUIHost` return
+   for: ours (`player`), or RemotePlayerService's? The forum report has it
+   on `default` throughout a song, the old path's player.
+3. Presses during the song, from the lock screen and the car: `session
+   command` lines mean they came to us; `Sending command … to
+   …RemotePlayerService` means the padded queue is still what catches them.
+4. The same handoff with the phone locked before it. Do the flags hold, and
+   does `session claim (MusicKit running)` do anything from the background?
+   With a car connected the app's state may read active with the phone
+   locked; the claim logs it.
+5. Apple Music back to Plex with the phone locked, with "Hold our session
+   mixable" on and then off. Off is the test of 3a: if the Plex track plays
+   and audiomxd doesn't log `can't stop others`, holding primacy carries the
+   exemption.
+
+Not tried: `RemoteMediaSession`, the same framework's session for playback the
+app doesn't render (it needs an extension, and Apple documents it for other
+devices); `CPNowPlayingTemplate.shared.allowsMiniPlayer = false`, which the
+forum thread names and didn't test; `AVPlayer.setDisconnectedFromSystemAudio`
+in place of emptying the player during a song.
 
 ## Setup it needed
 

@@ -546,6 +546,8 @@ final class AppleMusicEngine {
     }
 
     func logNowPlaying(_ moment: String) {
+        // Not under the session: MediaPlayer's center is left alone there.
+        guard !NowPlayingPublisher.isOn else { return }
         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
         let title = info?[MPMediaItemPropertyTitle] as? String ?? "nil"
         let rate = info?[MPNowPlayingInfoPropertyPlaybackRate].map { "\($0)" } ?? "nil"

@@ -40,6 +40,10 @@ final class DeepLinks {
         case "playlist":
             guard let playlist = model.playlists.first(where: { $0.ratingKey == key }) else { return }
             route = .playlist(playlist)
+        case "spikes":
+            // SPIKE (COL-117): the way to the playback spike's page in a
+            // TestFlight build, where nothing on screen leads to it.
+            UserDefaults.standard.set(key != "off", forKey: NowPlayingPublisher.unlockKey)
         default:
             break
         }

@@ -198,8 +198,19 @@ struct AppleMusicSettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var enabling = false
+    @AppStorage(NowPlayingPublisher.unlockKey) private var spikesUnlocked = false
 
     private var music: AppleMusic { AppleMusic.shared }
+
+    /// SPIKE (COL-117): always in a debug build; in a release one only
+    /// once unlocked, so a TestFlight build can reach the spike.
+    private var showsSpikes: Bool {
+        #if DEBUG
+        true
+        #else
+        spikesUnlocked
+        #endif
+    }
 
     var body: some View {
         List {
@@ -238,13 +249,17 @@ struct AppleMusicSettingsView: View {
                 bullet("list.bullet", "Apple Music songs sit in the queue beside your own: Play Next, Add to Queue, shuffle and repeat all work across both.")
                 bullet("heart.slash", "They can't be favorited, downloaded or added to a Plex playlist, and they need a connection.")
             } header: {
+                // SPIKE: held for two seconds, the second way to unlock
+                // the spike's page beside `ctunes://spikes`.
                 Text("How it works")
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 2) { spikesUnlocked.toggle() }
             }
-            #if DEBUG
-            Section("Debug") {
-                NavigationLink("Playback Spike") { AppleMusicSpikeView(model: model) }
+            if showsSpikes {
+                Section("Debug") {
+                    NavigationLink("Playback Spike") { AppleMusicSpikeView(model: model) }
+                }
             }
-            #endif
         }
         .settingsBackground()
         .navigationTitle("Apple Music")

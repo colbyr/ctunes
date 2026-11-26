@@ -1,12 +1,12 @@
-#if DEBUG
 import MusicKit
 import PlexKit
 import SwiftUI
 
 /// SPIKE (COL-117): search the Apple Music catalog and put songs into the
 /// player's queue beside Plex tracks, to see the handoff between the two
-/// engines on a real phone, the lock screen and the car. Debug builds only,
-/// reached from the foot of Settings.
+/// engines on a real phone, the lock screen and the car. Reached from the
+/// foot of Settings → Apple Music: always in a debug build, and in a
+/// release one once unlocked (`NowPlayingPublisher.unlockKey`).
 struct AppleMusicSpikeView: View {
     let model: AppModel
     @Environment(AudioPlayer.self) private var player
@@ -19,6 +19,8 @@ struct AppleMusicSpikeView: View {
     @State private var releasesSession = AppleMusicEngine.releasesSession
     @State private var padsQueue = AppleMusicEngine.padsQueue
     @State private var mixableSession = AppleMusicEngine.holdsMixableSession
+    @State private var mediaSession = NowPlayingPublisher.isOnNextLaunch
+    @State private var systemPrimary = NowPlayingPublisher.asksForSystemPrimary
 
     var body: some View {
         List {
@@ -49,6 +51,30 @@ struct AppleMusicSpikeView: View {
                     .onChange(of: padsQueue) { _, on in
                         AppleMusicEngine.padsQueue = on
                     }
+            }
+            Section {
+                Toggle("Publish through MediaSession", isOn: $mediaSession)
+                    .onChange(of: mediaSession) { _, on in
+                        NowPlayingPublisher.isOnNextLaunch = on
+                    }
+                LabeledContent("This launch", value: NowPlayingPublisher.isOn ? "MediaSession" : "MediaPlayer")
+                if let nowPlaying = player.nowPlaying {
+                    Toggle("Ask for system primary", isOn: $systemPrimary)
+                        .onChange(of: systemPrimary) { _, on in
+                            NowPlayingPublisher.asksForSystemPrimary = on
+                        }
+                    if let session = nowPlaying.session {
+                        LabeledContent("App primary", value: session.isApplicationPrimary ? "yes" : "no")
+                        LabeledContent("System primary", value: session.isSystemPrimary ? "yes" : "no")
+                        Button("Ask now") { nowPlaying.claim("spike page") }
+                    } else {
+                        LabeledContent("Session", value: "none until a queue plays")
+                    }
+                }
+            } header: {
+                Text("Now Playing session (iOS 27)")
+            } footer: {
+                Text("One session for both engines, with a declared play state, in place of the lock screen info and remote commands. Read at launch: quit and reopen after changing it. \"We write lock screen info\" does nothing under it. Logs: category AppleMusic, lines starting \"session\".")
             }
             Section {
                 TextField("Search Apple Music", text: $query)
@@ -127,4 +153,3 @@ struct AppleMusicSpikeView: View {
         }
     }
 }
-#endif
