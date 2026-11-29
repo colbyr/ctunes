@@ -56,6 +56,13 @@ final class AppleMusic {
     var canPlay: Bool { Self.isSample || (authorization == .authorized && canPlayCatalog != false) }
 
     @ObservationIgnored private var songs: [String: Song] = [:]
+    /// The last read of the Music library, and the one in flight
+    /// (`AppleMusicLibrary.swift`).
+    @ObservationIgnored var libraryRead: AppleMusicLibraryRead?
+    @ObservationIgnored var reading: Task<AppleMusicLibraryRead, Never>?
+
+    /// Keeps the song behind a key so the engine needn't ask for it.
+    func remember(_ song: Song, as id: String) { songs[id] = song }
     @ObservationIgnored private var albumPages: [String: (album: PlexAlbum, tracks: [PlexTrack])] = [:]
     @ObservationIgnored private var artistShelves: [String: [PlexAlbum]] = [:]
     @ObservationIgnored private var urls: [String: URL] = [:]
@@ -226,6 +233,12 @@ final class AppleMusic {
     func song(for track: PlexTrack) async throws -> Song {
         guard let id = track.appleMusicID else { throw MusicKitFailure.notInCatalog }
         if let song = songs[id] { return song }
+        // The library's own id: a song the catalog doesn't have.
+        if id.hasPrefix("i.") {
+            guard let song = try await librarySong(id: id) else { throw MusicKitFailure.notInCatalog }
+            songs[id] = song
+            return song
+        }
         let request = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
         guard let song = try await request.response().items.first else { throw MusicKitFailure.notInCatalog }
         songs[id] = song

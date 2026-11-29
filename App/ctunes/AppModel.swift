@@ -459,7 +459,9 @@ final class AppModel {
             await self?.connectionLost(error)
         }
         cached = opened
-        library = opened
+        // The screens' library is the server's with the Apple Music
+        // library folded in; with that switched off it adds nothing.
+        library = MergedLibrary(primary: opened, secondary: AppleMusicLibrary(), section: section.key)
         selectedSection = section
         follow(opened)
         await monitor.watch(opened)
@@ -470,6 +472,14 @@ final class AppModel {
         if let albums = await offline.load([PlexAlbum].self, for: .albums, server: id.server, section: id.section) {
             downloads.setAlbums(albums)
         }
+    }
+
+    /// Apple Music was switched on or off, or its access changed: the
+    /// merged lists differ, so every screen reads again.
+    func appleMusicChanged() {
+        AppleMusic.shared.invalidateLibrary()
+        libraryRevision += 1
+        Task { await loadPlaylists() }
     }
 
     private func closeLibrary() {
@@ -736,7 +746,8 @@ final class AppModel {
     /// itself: false is only ever "nothing to download".
     @discardableResult
     func downloadArtist(key: String, title: String) async -> Bool {
-        guard let library, library.isConnected, let section = selectedSection else { return false }
+        // The server's library alone: Apple Music's albums can't be pinned.
+        guard let library = cached, library.isConnected, let section = selectedSection else { return false }
         guard downloads.permitted() else { return true }
         do {
             async let albums = library.albums(forArtist: key, inSection: section.key)

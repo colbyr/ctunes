@@ -273,12 +273,15 @@ struct ArtistView: View {
                 // The badge the tiles carry, or an arrow that downloads the
                 // artist, pulled in toward the rim where a circle has room.
                 .overlay(alignment: .bottomTrailing) {
-                    DownloadOverlay(state: model.downloads.state(artist: route.ratingKey), offline: offline) {
-                        Task { await model.downloadArtist(key: route.ratingKey, title: route.title) }
-                    } remove: {
-                        model.downloads.unpinArtist(route.ratingKey)
+                    // Nothing of an Apple Music artist's can be pinned.
+                    if !AppleMusicID.isArtist(route.ratingKey) {
+                        DownloadOverlay(state: model.downloads.state(artist: route.ratingKey), offline: offline) {
+                            Task { await model.downloadArtist(key: route.ratingKey, title: route.title) }
+                        } remove: {
+                            model.downloads.unpinArtist(route.ratingKey)
+                        }
+                        .padding(8)
                     }
-                    .padding(8)
                 }
                 .contextMenu { ArtistMenu(model: model, ratingKey: route.ratingKey, title: route.title, showArtist: false, showPlayback: false) }
                 .padding(.bottom, 8)

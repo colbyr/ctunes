@@ -300,7 +300,7 @@ struct SearchView: View {
                 recents.add(hit)
                 path.append(album)
             } menu: {
-                AppleMusicAlbumMenu(model: model, album: album)
+                AlbumMenu(model: model, album: album)
             }
         case .album(let album):
             BrowseRow(

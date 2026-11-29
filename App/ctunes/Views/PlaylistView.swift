@@ -329,7 +329,7 @@ struct PlaylistView: View {
         var parts = [PlexPlaylist.trackCount(rows.count)]
         let length = rows.reduce(0) { $0 + ($1.track.duration ?? 0) }
         if length > 0 { parts.append(PlexPlaylist.length(milliseconds: length)) }
-        if current.smart { parts.insert("Smart playlist", at: 0) }
+        if current.smart { parts.insert(current.isAppleMusic ? "Apple Music playlist" : "Smart playlist", at: 0) }
         return parts.joined(separator: " · ")
     }
 
@@ -387,7 +387,7 @@ struct PlaylistView: View {
         .swipeActions(edge: .trailing) {
             if !offline, current.smart {
                 Button {
-                    navigator.notice = PlexPlaylist.smartEditNotice
+                    navigator.notice = current.isAppleMusic ? PlexPlaylist.appleMusicEditNotice : PlexPlaylist.smartEditNotice
                 } label: {
                     Label("Smart", systemImage: "gearshape.fill")
                 }

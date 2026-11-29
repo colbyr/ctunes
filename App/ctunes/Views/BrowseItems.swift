@@ -455,6 +455,7 @@ extension PlexPlaylist {
     /// playlist; "Smart playlist" alone for a smart one, whose list counts
     /// the server doesn't keep fresh.
     var subtitle: String {
+        guard !isAppleMusic else { return "Apple Music playlist" }
         guard !smart else { return "Smart playlist" }
         var parts = [Self.trackCount(leafCount ?? 0)]
         if let duration, duration > 0 { parts.append(Self.length(milliseconds: duration)) }
@@ -463,6 +464,7 @@ extension PlexPlaylist {
 
     /// What a swipe on a smart playlist, or one of its tracks, explains.
     static let smartEditNotice = "Smart playlists can only be modified in Plex"
+    static let appleMusicEditNotice = "Apple Music playlists can only be modified in Music"
 
     static func trackCount(_ count: Int) -> String {
         "\(count) track\(count == 1 ? "" : "s")"

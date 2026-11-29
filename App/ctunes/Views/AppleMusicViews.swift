@@ -93,66 +93,6 @@ struct OpenInMusicButton: View {
     }
 }
 
-/// An Apple Music album's menu, in the order every item menu keeps:
-/// playback, then Go to, then the way out to the Music app. No Create
-/// Mix, Download or Listeners: a pick, a pin and a veto are all the
-/// library's.
-struct AppleMusicAlbumMenu: View {
-    let model: AppModel
-    let album: PlexAlbum
-    /// The page's tracks when it has them; nil fetches on demand.
-    var tracks: [PlexTrack]? = nil
-    /// Off on the album's own page, which has the cards.
-    var showAlbum = true
-    var showArtist = true
-    @Environment(AudioPlayer.self) private var player
-    @Environment(NowPlayingPresentation.self) private var nowPlaying
-    @Environment(LibraryNavigator.self) private var navigator
-
-    var body: some View {
-        let actions = LibraryActions(model: model, player: player, nowPlaying: nowPlaying, navigator: navigator)
-        if AppleMusic.shared.canPlay {
-            Section {
-                if showAlbum {
-                    Button { Task { actions.play(await fetch(), within: .album) } } label: {
-                        Label("Play", systemImage: "play.fill")
-                    }
-                    Button { Task { actions.shuffle(await fetch(), within: .album) } } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                    }
-                }
-                Button { Task { actions.enqueue(await fetch(), within: .album, next: true) } } label: {
-                    Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
-                }
-                Button { Task { actions.enqueue(await fetch(), within: .album, next: false) } } label: {
-                    Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward")
-                }
-            }
-        }
-        Section {
-            if showAlbum {
-                Button { actions.open(.album(album)) } label: {
-                    Label("Go to Album", systemImage: MixPickKind.album.symbol)
-                }
-            }
-            // Only an artist the library has: theirs is the page there is.
-            if showArtist, let key = album.parentRatingKey, let artist = album.parentTitle {
-                Button { actions.open(.artist(ArtistRoute(ratingKey: key, title: artist))) } label: {
-                    Label("Go to Artist", systemImage: MixPickKind.artist.symbol)
-                }
-            }
-        }
-        Section {
-            OpenInMusicButton(key: album.ratingKey)
-        }
-    }
-
-    private func fetch() async -> [PlexTrack] {
-        if let tracks, !tracks.isEmpty { return tracks }
-        return (try? await AppleMusic.shared.page(for: album, artists: AppRuntime.shared.catalog.artists).tracks) ?? []
-    }
-}
-
 /// The artist page's shelf: albums of theirs the library doesn't have,
 /// under the library's own, in the page's layout. Nothing at all when
 /// Apple Music is off or has none.
@@ -176,13 +116,13 @@ struct AppleMusicShelf: View {
                                 AlbumTile(model: model, album: album, showArtist: false)
                             }
                             .buttonStyle(.plain)
-                            .contextMenu { AppleMusicAlbumMenu(model: model, album: album, showArtist: false) }
+                            .contextMenu { AlbumMenu(model: model, album: album, showArtist: false) }
                         }
                     }
                 case .list:
                     BrowseList(items: albums) { album in
                         AlbumRow(model: model, album: album, showArtist: false) { path.append(album) } menu: {
-                            AppleMusicAlbumMenu(model: model, album: album, showArtist: false)
+                            AlbumMenu(model: model, album: album, showArtist: false)
                         }
                     }
                 }
@@ -258,9 +198,11 @@ struct AppleMusicSettingsView: View {
             if showsSpikes {
                 Section("Debug") {
                     NavigationLink("Playback Spike") { AppleMusicSpikeView(model: model) }
+                    NavigationLink("Library Probe") { AppleMusicLibraryProbeView() }
                 }
             }
         }
+        .onChange(of: music.isBrowsable) { model.appleMusicChanged() }
         .settingsBackground()
         .navigationTitle("Apple Music")
         .navigationBarTitleDisplayMode(.inline)

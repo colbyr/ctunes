@@ -265,21 +265,22 @@ struct TracksView: View {
 
     private static let margin: CGFloat = 16
 
-    /// The album's own menu, by source.
-    @ViewBuilder private var albumMenu: some View {
-        if isAppleMusic {
-            AppleMusicAlbumMenu(model: model, album: catalogAlbum ?? album, tracks: tracks, showAlbum: false)
-        } else {
-            AlbumMenu(model: model, album: album, tracks: tracks, showAlbum: false)
-        }
+    /// The album's own menu, which knows the source by the key.
+    private var albumMenu: some View {
+        AlbumMenu(model: model, album: catalogAlbum ?? album, tracks: tracks, showAlbum: false)
     }
 
     private func load() async {
         if isAppleMusic {
-            if let page = try? await AppleMusic.shared.page(for: album, artists: AppRuntime.shared.catalog.artists) {
+            // An album in the Apple Music library is read like any other,
+            // through the merged library, with only the songs added. One
+            // the library lacks (a search result, the shelf) is the
+            // catalog's page, which also fills in the header.
+            if !(await AppleMusic.shared.libraryAlbums()).contains(where: { $0.ratingKey == album.ratingKey }),
+               let page = try? await AppleMusic.shared.page(for: album, artists: AppRuntime.shared.catalog.artists) {
                 catalogAlbum = page.album
-                tracks = page.tracks
             }
+            if let fetched = try? await model.library?.tracks(inAlbum: album.ratingKey) { tracks = fetched }
             loaded = true
             return
         }
@@ -483,8 +484,7 @@ struct TracksView: View {
     private func play() {
         guard let library = model.library, !playableTracks.isEmpty else { return }
         player.play(playableTracks, startingAt: 0, library: library)
-        // A recent mix is a pick, and a pick is the library's.
-        if !isAppleMusic { model.recordMix([MixPick(album: album)], style: .play, player: player) }
+        model.recordMix([MixPick(album: album)], style: .play, player: player)
         nowPlaying.isShown = true
     }
 
@@ -492,7 +492,7 @@ struct TracksView: View {
     private func shuffle() {
         guard let library = model.library, !playableTracks.isEmpty else { return }
         player.play(playableTracks.spreadShuffled(), startingAt: 0, library: library)
-        if !isAppleMusic { model.recordMix([MixPick(album: album)], style: .shuffle, player: player) }
+        model.recordMix([MixPick(album: album)], style: .shuffle, player: player)
         nowPlaying.isShown = true
     }
 

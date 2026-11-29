@@ -313,14 +313,18 @@ struct ArtistMenu: View {
                 }
             }
         }
-        // Vetoes are not applied here: they apply when the playlist plays.
-        AddToPlaylistMenu(model: model) { await model.tracks(ofArtist: ratingKey) }
-        actions.downloadItems(
-            pinned: model.downloads.isPinned(artist: ratingKey),
-            state: model.downloads.state(artist: ratingKey),
-            download: { Task { await actions.downloadArtist(key: ratingKey, title: title) } },
-            remove: { model.downloads.unpinArtist(ratingKey) }
-        )
+        // A playlist and a pin are the server's: an artist only Apple
+        // Music has gets neither.
+        if !AppleMusicID.isArtist(ratingKey) {
+            // Vetoes are not applied here: they apply when the playlist plays.
+            AddToPlaylistMenu(model: model) { await model.tracks(ofArtist: ratingKey) }
+            actions.downloadItems(
+                pinned: model.downloads.isPinned(artist: ratingKey),
+                state: model.downloads.state(artist: ratingKey),
+                download: { Task { await actions.downloadArtist(key: ratingKey, title: title) } },
+                remove: { model.downloads.unpinArtist(ratingKey) }
+            )
+        }
         ListenersMenu(model: model, scope: VetoScope(artistKey: ratingKey, title: title))
     }
 }
@@ -344,8 +348,11 @@ struct AlbumMenu: View {
     @Environment(LibraryNavigator.self) private var navigator
 
     private var offline: Bool { model.library.map { !$0.isConnected } ?? false }
-    /// Offline, an album with no file has nothing to queue.
-    private var playable: Bool { !offline || model.downloads.hasDownloads(album) }
+    /// Offline, an album with no file has nothing to queue; an Apple
+    /// Music album plays when Apple Music can.
+    private var playable: Bool {
+        album.isAppleMusic ? AppleMusic.shared.canPlay : !offline || model.downloads.hasDownloads(album)
+    }
 
     var body: some View {
         let actions = LibraryActions(model: model, player: player, nowPlaying: nowPlaying, navigator: navigator)
@@ -398,15 +405,21 @@ struct AlbumMenu: View {
                 }
             }
         }
-        AddToPlaylistMenu(model: model) { await model.tracks(of: album, known: tracks) }
-        // An album under an artist pin reads as pinned; removing it
-        // narrows the artist to their other albums.
-        actions.downloadItems(
-            pinned: model.downloads.isPinned(album),
-            state: model.downloads.state(album),
-            download: { Task { await actions.download(album, known: tracks) } },
-            remove: { model.downloads.unpin(album) }
-        )
+        // A playlist and a pin are the server's: an Apple Music album
+        // gets the way out to the Music app instead.
+        if album.isAppleMusic {
+            Section { OpenInMusicButton(key: album.ratingKey) }
+        } else {
+            AddToPlaylistMenu(model: model) { await model.tracks(of: album, known: tracks) }
+            // An album under an artist pin reads as pinned; removing it
+            // narrows the artist to their other albums.
+            actions.downloadItems(
+                pinned: model.downloads.isPinned(album),
+                state: model.downloads.state(album),
+                download: { Task { await actions.download(album, known: tracks) } },
+                remove: { model.downloads.unpin(album) }
+            )
+        }
         ListenersMenu(model: model, scope: VetoScope(album: album))
     }
 }
@@ -432,7 +445,9 @@ struct PlaylistMenu: View {
 
     private var offline: Bool { model.library.map { !$0.isConnected } ?? false }
     /// Offline, a playlist with no file has nothing to queue.
-    private var playable: Bool { !offline || model.downloads.hasDownloads(playlist) }
+    private var playable: Bool {
+        playlist.isAppleMusic ? AppleMusic.shared.canPlay : !offline || model.downloads.hasDownloads(playlist)
+    }
     /// A smart playlist is a saved filter: the server names and fills
     /// it, so no edits here. Every write is refused offline.
     private var editable: Bool { !offline && !playlist.smart }
@@ -489,12 +504,14 @@ struct PlaylistMenu: View {
                 }
             }
         }
-        actions.downloadItems(
-            pinned: model.downloads.isPinned(playlist),
-            state: model.downloads.state(playlist),
-            download: { Task { await model.setPlaylistPinned(playlist, true) } },
-            remove: { model.downloads.unpin(playlist) }
-        )
+        if !playlist.isAppleMusic {
+            actions.downloadItems(
+                pinned: model.downloads.isPinned(playlist),
+                state: model.downloads.state(playlist),
+                download: { Task { await model.setPlaylistPinned(playlist, true) } },
+                remove: { model.downloads.unpin(playlist) }
+            )
+        }
         // Destructive last, the way every menu ends.
         if editable {
             Section {
@@ -718,13 +735,14 @@ struct TrackMenu: View {
                 }
             }
         }
-        // An Apple Music song stops here: a heart, a playlist, a pin and
-        // a veto are all kept by the Plex server or keyed to its tracks.
-        // The Music app is where it can be loved or added to a library.
+        // An Apple Music song has no heart, playlist or pin, which the
+        // Plex server keeps; the Music app is where it can be loved. A
+        // veto is the app's own, so the listeners apply.
         if track.isAppleMusic {
             Section("From Apple Music") {
                 OpenInMusicButton(key: track.ratingKey)
             }
+            ListenersMenu(model: model, scope: VetoScope(track: track))
         } else {
             libraryItems(actions: actions, favorite: favorite)
         }

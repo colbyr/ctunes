@@ -420,14 +420,73 @@ With the toggle either way:
   from the phone's speaker.
 - The play/pause flicker at each handoff, and whether the car shows it.
 
-## Beyond playback (not started)
+## The library (2026-11-29, in progress)
 
-- Ids: every `PlexTrack`/`ratingKey` consumer (vetoes, mix picks, recents,
-  widget feed, Siri's `SiriID`) needs an identity that names its source.
-- Library: `MusicLibraryRequest` for the user's library, `MusicCatalogSearchRequest`
-  for the catalog, as a second `LibrarySource`-shaped reader.
-- Gaps: no timestamped play history (On Rotation would keep its own log), no
-  pins or files (only what the Music app downloaded plays offline), favorites
-  through `/v1/me/ratings`.
-- Mixing modes, cheapest first: mixed queues and mixes; Apple Music filling gaps
-  on artist pages; one merged library with matching (Plex rarely has ISRCs).
+The listener's own Apple Music library, merged into the Plex one. Decided
+with Colby: merged and marked in the same grids, Plex wins a duplicate,
+mixes, vetoes, On Rotation and the sorts, and playlists all work on Apple
+Music items, built on this branch behind the existing setting. Hearts,
+downloads and Plex playlists stay Plex-only; mirroring Apple's favorites
+was looked at and skipped (MusicKit has no favorite property, only the web
+API's ratings).
+
+**Measured on the phone** (`AppleMusicLibraryProbe`, Settings → Apple Music
+→ Debug → Library Probe; 139 albums, 92 artists, 1,625 songs, 20 playlists):
+
+- **The lists are free.** Albums in 180ms, songs in 9ms, artists and
+  playlists under 2ms, an album's tracks in 7ms, one batch each. Nothing is
+  saved; a read is kept for 30s.
+- **Ids.** A song's id is the cloud library's (`i.…`), a playlist's too
+  (`p.…`); an album's and an artist's are numeric and look like the
+  device's own. The play parameters carry a `catalogId` for 137 of 139
+  albums and 1,616 of 1,625 songs. So a library item is keyed by its
+  catalog id when it has one (the existing `am:` and `am-album:` keys), by
+  its library id otherwise, an artist by folded name (`am-artist:big star`)
+  and a playlist by `am-playlist:p.…`. Whether the same album has the same
+  numeric id on a second device is not yet compared.
+- **Artwork is `musicKit://artwork/library/<id>/300x300?aat=…`** and
+  `URLSession.shared` loads it (HTTP 200, a 206 KB PNG at 300px).
+  `ImageLoader` sends that scheme to the shared session, since its own
+  session's configuration may not carry MusicKit's protocol.
+  `AppleMusicID.artwork` rewrites the size. Untested: whether the URL means
+  anything on another device (a mix pick's thumb syncs) or in the widget's
+  process.
+- **Plays.** `playCount` on 367 songs and `lastPlayedDate` on 364; an album
+  carries neither, so an album's are summed from its songs by album title.
+  Whether a play through our engine moves them is not yet checked.
+- **No `isrc` and no `upc`** on any library item: matching is by name.
+- **46 of 139 albums are in Plex too** (`MusicMatch`), and 65 of 92 artists
+  are Apple Music only.
+- Nothing was downloaded in Music, so the downloaded filter is unmeasured.
+  "Favorite Songs" comes back as a playlist with no entries.
+
+**The shape.** `MergedLibrary` (PlexKit) is the screens' `LibrarySource`:
+`CachedLibrary` plus a `SecondaryLibrary`, which the app implements as
+`AppleMusicLibrary` over `AppleMusic.shared` (`AppleMusicLibrary.swift`).
+`AppModel.library` is always the merged one; with the setting off the
+second collection is empty and it adds nothing. `AppModel.cached` stays the
+server's alone, and pins read that.
+
+- An Apple Music album Plex has is left out; an artist Plex has keeps the
+  Plex key and takes the Apple Music albums onto their page; an artist
+  only Apple Music has is listed from the albums that survive.
+- `tracks(inAlbum:)` on an `am-album:` key is the library's songs when the
+  library has the album (only the songs added), else the catalog's page, so
+  a catalog album from search works as a mix pick or a veto too.
+- Playlists come in as `smart`, which is what every screen already treats
+  as read-only, and say "Apple Music playlist".
+- Writes on an `am` key throw `MergedLibrary.ReadOnly`; adding to a Plex
+  playlist drops the Apple Music tracks.
+- The item menus are the standard ones: `AlbumMenu`, `ArtistMenu`,
+  `PlaylistMenu` and `TrackMenu` leave out Add to Playlist and Download for
+  an Apple Music item and keep Create Mix and Listeners.
+  `AppleMusicAlbumMenu` is gone.
+- `CTUNES_DEV_APPLE_MUSIC=sample` now also makes up a library: two artists
+  the server can't have, one album by its first artist, one playlist.
+
+**Not done yet:** vetoes filed under an Apple Music `LibraryID` (they are
+filed under the open Plex library for now), the source filter chip, On
+Rotation's play log, offline availability from Music's downloads, Siri's
+entities, the hidden-card check for a pin of Apple Music picks, and the
+settings page's copy, which still describes gap filling only. Untested on
+a device: everything in this section but the probe.

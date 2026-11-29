@@ -23,6 +23,36 @@ public enum AppleMusicID {
     public static func songKey(_ id: String) -> String { songPrefix + id }
     public static func albumKey(_ id: String) -> String { albumPrefix + id }
 
+    /// An artist only Apple Music has is keyed by the folded name
+    /// (`am-artist:big star`): the library's artist ids are the device's
+    /// own (measured: numeric, different shapes on one phone), and vetoes
+    /// and mix picks sync between devices.
+    public static let artistPrefix = "am-artist:"
+    /// A library playlist, by its cloud library id (`am-playlist:p.…`).
+    public static let playlistPrefix = "am-playlist:"
+
+    public static func artistKey(named name: String) -> String { artistPrefix + MusicMatch.key(name) }
+    public static func playlistKey(_ id: String) -> String { playlistPrefix + id }
+
+    public static func isSong(_ key: String) -> Bool { key.hasPrefix(songPrefix) }
+    public static func isAlbum(_ key: String) -> Bool { key.hasPrefix(albumPrefix) }
+    public static func isArtist(_ key: String) -> Bool { key.hasPrefix(artistPrefix) }
+    public static func isPlaylist(_ key: String) -> Bool { key.hasPrefix(playlistPrefix) }
+    /// Any key that isn't the server's.
+    public static func isAny(_ key: String) -> Bool {
+        isSong(key) || isAlbum(key) || isArtist(key) || isPlaylist(key)
+    }
+
+    /// The folded name inside an artist key, nil for any other key.
+    public static func artistName(in key: String?) -> String? {
+        guard let key, key.hasPrefix(artistPrefix) else { return nil }
+        return String(key.dropFirst(artistPrefix.count))
+    }
+
+    public static func playlist(in key: String) -> String? {
+        key.hasPrefix(playlistPrefix) ? String(key.dropFirst(playlistPrefix.count)) : nil
+    }
+
     /// The catalog id inside a key, nil for a library key.
     public static func song(in key: String) -> String? {
         key.hasPrefix(songPrefix) ? String(key.dropFirst(songPrefix.count)) : nil
@@ -37,6 +67,17 @@ public enum AppleMusicID {
     /// covers end in their pixel size (`…/600x600bb.jpg`), which is
     /// rewritten to the size asked, so a row doesn't pull a 900px cover.
     public static func artwork(_ thumb: String, size: Int) -> URL? {
+        // The library's own art: `musicKit://artwork/library/<id>/300x300?…`,
+        // which `URLSession.shared` loads on the device (measured).
+        if thumb.hasPrefix("musicKit://") {
+            guard var parts = URLComponents(string: thumb) else { return nil }
+            var path = parts.path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            if let last = path.last, last.split(separator: "x").count == 2, last.allSatisfy({ $0.isNumber || $0 == "x" }) {
+                path[path.count - 1] = "\(size)x\(size)"
+                parts.path = path.joined(separator: "/")
+            }
+            return parts.url
+        }
         guard thumb.hasPrefix("https://") || thumb.hasPrefix("http://"), let url = URL(string: thumb) else { return nil }
         let name = url.lastPathComponent
         let digits = name.prefix { $0.isNumber }
@@ -106,16 +147,52 @@ extension PlexAlbum {
     public var isAppleMusic: Bool { ratingKey.hasPrefix(AppleMusicID.albumPrefix) }
     public var appleMusicID: String? { AppleMusicID.album(in: ratingKey) }
 
+    /// `added`, `lastPlayed` and `plays` are the library's own, for the
+    /// sorts; a catalog album has none.
     public static func appleMusic(
         id: String, title: String, artist: String, artistKey: String? = nil,
-        year: Int? = nil, trackCount: Int? = nil, artwork: URL? = nil
+        year: Int? = nil, trackCount: Int? = nil, artwork: URL? = nil,
+        added: Date? = nil, lastPlayed: Date? = nil, plays: Int? = nil, released: String? = nil
     ) -> PlexAlbum {
         PlexAlbum(
             ratingKey: AppleMusicID.albumKey(id), title: title,
             parentRatingKey: artistKey, parentTitle: artist,
-            year: year, thumb: artwork?.absoluteString, leafCount: trackCount
+            year: year, thumb: artwork?.absoluteString,
+            addedAt: added.map { Int($0.timeIntervalSince1970) },
+            lastViewedAt: lastPlayed.map { Int($0.timeIntervalSince1970) },
+            viewCount: plays, leafCount: trackCount, originallyAvailableAt: released
         )
     }
+
+    /// The same album under another artist key: the server's, once the
+    /// merge finds it has the artist.
+    func appleMusic(artistKey: String) -> PlexAlbum {
+        PlexAlbum(
+            ratingKey: ratingKey, title: title, parentRatingKey: artistKey, parentTitle: parentTitle,
+            year: year, thumb: thumb, addedAt: addedAt, lastViewedAt: lastViewedAt, viewCount: viewCount,
+            leafCount: leafCount, originallyAvailableAt: originallyAvailableAt, genres: genres
+        )
+    }
+}
+
+extension PlexTrack {
+    /// The same Apple Music song under another artist key.
+    func appleMusic(artistKey: String) -> PlexTrack {
+        PlexTrack(
+            ratingKey: ratingKey, title: title, index: index, duration: duration,
+            grandparentRatingKey: artistKey, grandparentTitle: grandparentTitle,
+            parentRatingKey: parentRatingKey, parentTitle: parentTitle, parentIndex: parentIndex,
+            originalTitle: originalTitle, thumb: thumb
+        )
+    }
+}
+
+extension PlexArtist {
+    public var isAppleMusic: Bool { AppleMusicID.isArtist(ratingKey) }
+}
+
+extension PlexPlaylist {
+    public var isAppleMusic: Bool { AppleMusicID.isPlaylist(ratingKey) }
 }
 
 /// Whether something from the catalog is already in the library, by name:
@@ -166,7 +243,7 @@ public enum MusicMatch {
         var albumTitles: Set<String> = []
 
         public init(albums: [PlexAlbum] = [], tracks: [PlexTrack] = []) {
-            for album in albums where !album.isAppleMusic {
+            for album in albums {
                 self.albums.insert(MusicMatch.key(artist: album.parentTitle, title: album.title))
                 albumTitles.insert(MusicMatch.key(album.title))
             }

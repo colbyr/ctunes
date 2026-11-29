@@ -153,3 +153,42 @@ struct AppleMusicSpikeView: View {
         }
     }
 }
+
+/// SPIKE (COL-117): runs `AppleMusicLibraryProbe` and shows its report,
+/// to copy or share off the phone.
+struct AppleMusicLibraryProbeView: View {
+    @State private var report: String?
+    @State private var running = false
+
+    var body: some View {
+        List {
+            Section {
+                Button(running ? "Reading the library…" : "Run") {
+                    running = true
+                    Task {
+                        if MusicAuthorization.currentStatus == .notDetermined {
+                            _ = await MusicAuthorization.request()
+                        }
+                        report = await AppleMusicLibraryProbe.run(catalog: AppRuntime.shared.catalog)
+                        running = false
+                    }
+                }
+                .disabled(running)
+                if let report {
+                    ShareLink("Share Report", item: report)
+                    Button("Copy Report") { UIPasteboard.general.string = report }
+                }
+            } footer: {
+                Text("Reads every album, artist, song and playlist in the Music library and reports ids, artwork, timings, play counts and downloads. Open the browse root first so the Plex comparison has its lists. Worth running again on a second device, in airplane mode, and after playing an Apple Music song through the app.")
+            }
+            if let report {
+                Section("Report") {
+                    Text(report)
+                        .font(.caption2.monospaced())
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .navigationTitle("Library Probe")
+    }
+}

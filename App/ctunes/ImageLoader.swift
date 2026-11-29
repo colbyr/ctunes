@@ -50,9 +50,15 @@ final class ImageLoader {
             await Task.detached(priority: .userInitiated) {
                 // Offline art is a file the offline store saved: read it
                 // directly rather than through the URL cache.
-                let data = url.isFileURL
-                    ? try? Data(contentsOf: url)
-                    : try? await session.data(from: url).0
+                // The Music library's own art (`musicKit://`) is answered
+                // by a protocol MusicKit registers for the shared session.
+                let data: Data? = if url.isFileURL {
+                    try? Data(contentsOf: url)
+                } else if url.scheme == "musicKit" {
+                    try? await URLSession.shared.data(from: url).0
+                } else {
+                    try? await session.data(from: url).0
+                }
                 guard let data, let image = UIImage(data: data) else { return nil }
                 return image.preparingForDisplay() ?? image
             }.value
