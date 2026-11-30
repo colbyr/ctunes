@@ -50,6 +50,54 @@ struct CardArt: View {
     }
 }
 
+/// A widget while the full app is locked (`notes/payments.md`): the
+/// widgets are part of it, and a button that plays nothing is worse than
+/// saying so. The whole widget opens the offer in the app.
+struct LockedWidget: View {
+    /// The small family, where the words stack under the lock.
+    let compact: Bool
+
+    var body: some View {
+        Group {
+            if compact {
+                VStack(alignment: .leading, spacing: 0) {
+                    lock
+                    Spacer(minLength: 8)
+                    words(.leading)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                VStack(spacing: 10) {
+                    lock
+                    words(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .foregroundStyle(Color.ink)
+        .containerBackground(for: .widget) { WidgetGround(tint: nil) }
+        .widgetURL(WidgetFeed.unlockURL)
+    }
+
+    private var lock: some View {
+        Image(systemName: "lock.fill")
+            .font(.title3)
+            .foregroundStyle(Color.accentText)
+            .frame(width: 44, height: 44)
+            .background(Color.accentText.opacity(0.14), in: .circle)
+    }
+
+    private func words(_ alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            Text("Widgets are locked").font(.headline)
+            Text("Unlock in Disc Changer")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(alignment == .center ? .center : .leading)
+    }
+}
+
 extension WidgetFeed.Card {
     /// The style glyph's color, as on the Music screen.
     var accentColor: Color {

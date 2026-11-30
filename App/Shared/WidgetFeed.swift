@@ -59,6 +59,13 @@ struct WidgetFeed: Codable, Sendable, Equatable {
 
     var cards: [Card]
     var written: Date
+    /// The widgets are part of the full app, and it is locked: they draw
+    /// a lock that opens the offer in place of the cards. Absent in a
+    /// feed from before there was anything to lock.
+    var locked: Bool?
+
+    /// What a locked widget's tap opens.
+    static let unlockURL = URL(string: "ctunes://unlock")!
 
     static let group = "group.com.colbyr.ctunes"
 

@@ -15,6 +15,11 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     private let interface: CPInterfaceController
     private let model: AppModel
     private let player: AudioPlayer
+    private let purchases: Purchases
+    /// CarPlay is part of the full app. Read when the car connects and
+    /// only ever raised after that: a trial that runs out mid-drive
+    /// keeps the screen it has until the next time the car connects.
+    private var unlocked: Bool
 
     /// The root tabs, filled once the library answers and refilled when it
     /// is swapped. Kept across swaps so a phone that walks from Wi-Fi to
@@ -51,6 +56,8 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
         interface = interfaceController
         model = runtime.model
         player = runtime.player
+        purchases = runtime.purchases
+        unlocked = runtime.purchases.isFull
         super.init()
         configureLists()
         configureNowPlaying()
@@ -93,7 +100,7 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     /// change. `Observations` fires once for the current values, so the
     /// first pass sets the root at connect time.
     private func followModel() {
-        let model = model
+        let model = model, purchases = purchases
         observers.append(Task { @MainActor [weak self] in
             let changes = Observations {
                 (
@@ -101,11 +108,14 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
                     generation: model.libraryRevision,
                     section: model.selectedSection?.key,
                     hidden: model.roster.hidden,
-                    playlists: model.playlists
+                    playlists: model.playlists,
+                    full: purchases.isFull
                 )
             }
             for await change in changes {
                 guard let self else { return }
+                // Bought or started on the phone with the car connected.
+                if change.full { self.unlocked = true }
                 self.apply(generation: change.generation)
             }
         })
@@ -146,6 +156,16 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
                 return .message(
                     title: "Choose a library on your iPhone",
                     subtitle: "This server has more than one music library.",
+                    retry: false
+                )
+            }
+            guard unlocked else {
+                let started = purchases.access != .notStarted
+                return .message(
+                    title: "Unlock on your iPhone",
+                    subtitle: started
+                        ? "Your free trial has ended. Open Disc Changer on your phone to unlock CarPlay."
+                        : "CarPlay is part of the full app. Open Disc Changer on your phone to try it free.",
                     retry: false
                 )
             }

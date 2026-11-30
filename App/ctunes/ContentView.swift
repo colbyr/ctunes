@@ -26,7 +26,11 @@ struct ContentView: View {
             // state, so the stack never resets on a transition in or out
             // of offline.
             case .signedIn:
+                // The offer's host and its notices hang off the library from
+                // out here: one more modifier inside `LibraryView`'s body was
+                // one too many for the type checker in a Release build.
                 LibraryView(model: model, catalog: runtime.catalog, links: runtime.links)
+                    .offersFullVersion(runtime.purchases, catalog: runtime.catalog)
             }
         }
         // Filled first: the sign-in and connecting screens are only as big

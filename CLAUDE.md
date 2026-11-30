@@ -25,6 +25,12 @@ Run one test by name: `swift test --filter <TestName>`. The suite-name filter
 tests with the `PLEX_LIVE` environment variable instead, which `make live-test`
 sets.
 
+**`LibraryView`'s body is at the type checker's limit in a Release
+build.** One more modifier on it failed `make testflight` with "unable to
+type-check this expression in reasonable time" while every Debug build
+passed. Hang anything new off it from `ContentView` or behind a
+`ViewModifier` (`offersFullVersion`), and trust only an archive.
+
 Device targets auto-detect the first connected iPhone; override with
 `make run DEVICE=<udid>`. Device builds need Developer Mode on the phone
 (Settings → Privacy & Security) and a valid signing identity.
@@ -343,6 +349,45 @@ follows the width recurses in `UICollectionView` during a live resize.
 The browse and mix grids are `ScrollView` + `LazyVStack` for that reason.
 Album grids widen their tile minimum on a regular width. The Mac runs iPad
 points at 77%, so a 1400pt Mac window is ~1818 iPad points.
+
+**The full app is a purchase** (`Purchases.swift`, `Access` in PlexKit,
+`UnlockView.swift`, `notes/payments.md`): browsing and streaming are free
+for good; downloads, CarPlay, Siri and the widgets are free for a 14-day
+trial and then one non-consumable. `AppRuntime.purchases` reads StoreKit
+(`AppTransaction` for a copy bought while the app had a price,
+`Transaction.latest(for:)` for the two products) into `Access.Facts`, kept
+in `UserDefaults` so a launch with no App Store has the last answer, and
+`Access` is what they add up to: `unlocked`, `trial(ends:)`,
+`expired(ended:)` or `notStarted`. **Everything asks `purchases.isFull`**,
+which reads a trial against the clock. The trial's clock is the purchase
+date of the $0 product `com.colbyr.ctunes.trial14` (Guideline 3.1.1), the
+unlock is `com.colbyr.ctunes.unlock`. **A read that fails never locks
+anyone**: until `AppTransaction` has answered once the app is open and
+nothing is offered, a product with no record leaves the saved fact alone,
+and only a refund takes the unlock away. `Purchases.paidUntil` is when
+the app's price went to free, nil while it has one (every production copy
+is then a buyer's): **set it in the build that ships the day the price
+changes**. The gates: `Downloads.permit` turns away every new pin and
+retry (`permitted()`, also asked by the model's playlist, favorites and
+artist pins) and `Downloads.locked` holds the cache's pin queue
+(`TrackCache.setPinsAllowed`), so a reconcile fetches nothing either
+while files already down keep playing; `CarPlayController` shows a
+message root, read when the car connects and only ever raised after, so a
+trial that ends mid-drive keeps its screen; `IntentPlayback.ready()`
+throws `IntentFailure.locked`; and the widget feed carries `locked`
+(`WidgetFeedWriter.setLocked`), which the widgets draw as a lock linking
+to `ctunes://unlock`. The offer is one view, `UnlockView`, as a sheet
+(`Purchases.offer`) and as Settings' Full Version page; it states the
+trial's length, what stops and the price before the trial starts, which
+the guideline requires. **The sheet is presented by the topmost host**
+(`hostsUnlockOffer()`: the library, Settings, the Now Playing
+presentation), since a sheet can't go up from under another. The welcome
+and the "trial ended" notice go up once each, over a library that has
+loaded (`pendingNotice`). **A tester's override** (`Access.Override`,
+Settings' Tester section behind a 1.5s press on the version line) forces
+any state and makes the two buttons pretend; it shows and counts only
+when the verified `AppTransaction` is not production (TestFlight, App
+Review, a development build) or in a debug build.
 
 `PlexClient` is an actor that injects the Plex identity headers in one place;
 no call site should build them by hand. `PlexAuth`, `PlexServerDirectory` and
@@ -878,7 +923,8 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_LISTENING` | comma-separated listener names: exactly those are listening, every other one off |
 | `CTUNES_DEV_RESUME` | `1` plays the queue restored from the last session once the server answers, so every screen shows a track playing (the App Store shots) |
 | `CTUNES_DEV_LISTENERS_SHEET` | `1` opens the Listeners sheet once albums load; `detail` opens the page of the first listener with a veto, else the first listener's |
-| `CTUNES_DEV_SETTINGS` | `1` opens the Settings sheet once albums load; `storage` opens it on the Storage page |
+| `CTUNES_DEV_SETTINGS` | `1` opens the Settings sheet once albums load; `storage` opens it on the Storage page, `full` on the Full Version page |
+| `CTUNES_DEV_ACCESS` | `fresh`, `trial`, `ending` (two minutes left), `expired` or `unlocked`: starts in that state of the trial with its notices not yet shown, so `fresh` puts the welcome sheet up and `expired` the "trial ended" one. The simulator has no App Store account, so without it the app is simply open. With `CTUNES_DEV_PIN` the download is turned away and the offer goes up |
 | `CTUNES_DEV_SCROLL` | a point offset, scrolls the browse root, album, artist or Favorites page there once it loads, to see the collapsed title over artwork and the toolbar icons |
 | `CTUNES_DEV_OFFLINE` | `1` skips discovery and opens the saved library with the connection unreachable; "Try again" and the retry timer connect for real |
 | `CTUNES_DEV_PIN` | `1` pins the `CTUNES_DEV_ALBUM` album once its tracks load; `artist` pins its artist; `track` pins its first track; `playlist` pins the `CTUNES_DEV_PLAYLIST` playlist once its items load |

@@ -48,6 +48,16 @@ final class Downloads {
     /// Re-asks every pin for what it still wants, at the current quality.
     /// Set by the model, which owns the library.
     @ObservationIgnored var pinsChanged: (@MainActor () async -> Void)?
+    /// Asks whether a new download may start. False has already told the
+    /// person why (the unlock offer goes up), so the caller just stops.
+    /// Set by the runtime, which owns the purchases.
+    @ObservationIgnored var permit: (@MainActor () -> Bool)?
+    /// The full app is locked: downloads are part of it. The pins stay
+    /// and the files already down keep playing, but the cache fetches
+    /// nothing new for a pin, so one still coming down reads as waiting.
+    var locked = false {
+        didSet { if locked != oldValue { applyGate() } }
+    }
     @ObservationIgnored private let monitor = NWPathMonitor()
 
     /// Every pin, file and album state for the server the library is on.
@@ -115,11 +125,15 @@ final class Downloads {
     /// Whether the pump may run right now.
     var downloadsAllowed: Bool { allowsCellular || !onExpensivePath }
 
+    /// Whether a new download may start; see `permit`.
+    func permitted() -> Bool { permit?() ?? true }
+
     private func applyGate() {
-        let cache = cache, allowsCellular = allowsCellular, allowed = downloadsAllowed
+        let cache = cache, allowsCellular = allowsCellular, allowed = downloadsAllowed, locked = locked
         Task {
             await cache.setAllowsCellular(allowsCellular)
             await cache.setDownloadsAllowed(allowed)
+            await cache.setPinsAllowed(!locked)
         }
         // The badges read "waiting" while the gate is closed.
         generation += 1
@@ -161,7 +175,7 @@ final class Downloads {
     /// fetched, so a pin still coming down reads as waiting rather than in
     /// flight; every state read goes through here.
     private func settled(_ state: DownloadState) -> DownloadState {
-        !connected || !downloadsAllowed ? state.waiting : state
+        !connected || !downloadsAllowed || locked ? state.waiting : state
     }
 
     func state(_ album: PlexAlbum) -> DownloadState {
@@ -233,7 +247,7 @@ final class Downloads {
     /// the cache is waiting out its backoff, or the server is away.
     func isWaiting(_ track: PlexTrack) -> Bool {
         guard let server, inventory.isDownloading(track, server: server) else { return false }
-        return !connected || !downloadsAllowed || inventory.isFailed(track, server: server)
+        return !connected || !downloadsAllowed || locked || inventory.isFailed(track, server: server)
     }
 
     /// The row glyph's state for one track, so a track reads like an album.
@@ -282,7 +296,7 @@ final class Downloads {
     /// every track. Sources come from the library so the token stays in a
     /// header.
     func pin(_ album: PlexAlbum, tracks: [PlexTrack], section: String, library: any LibrarySource) {
-        guard library.isConnected else { return }
+        guard library.isConnected, permitted() else { return }
         Task {
             await store.pinAlbum(album, tracks: tracks, server: library.serverIdentifier, section: section,
                                  art: Self.art(library), sources: sources(library))
@@ -302,7 +316,7 @@ final class Downloads {
     /// artist's whole list, filed under each.
     func pinArtist(key: String, title: String, thumb: String?, albums: [PlexAlbum], tracks: [PlexTrack],
                    section: String, library: any LibrarySource) {
-        guard library.isConnected else { return }
+        guard library.isConnected, permitted() else { return }
         Task {
             await store.pinArtist(key: key, title: title, thumb: thumb, albums: albums, tracks: tracks,
                                   server: library.serverIdentifier, section: section,
@@ -320,7 +334,7 @@ final class Downloads {
     }
 
     func pin(_ tracks: [PlexTrack], library: any LibrarySource) {
-        guard library.isConnected else { return }
+        guard library.isConnected, permitted() else { return }
         Task {
             await store.pinTracks(tracks, server: library.serverIdentifier, art: Self.art(library),
                                   sources: sources(library))
@@ -357,6 +371,7 @@ final class Downloads {
     /// Drops the cache's failure backoff and re-enqueues every pinned track
     /// still missing, for a stalled download.
     func retry(resume: @escaping @MainActor () async -> Void) {
+        guard permitted() else { return }
         Task {
             await cache.retryFailed()
             await resume()

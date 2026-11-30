@@ -655,6 +655,7 @@ final class AppModel {
         guard let library, library.isConnected else { return }
         let server = library.serverIdentifier
         if enabled {
+            guard downloads.permitted() else { return }
             guard let items = try? await library.items(inPlaylist: playlist.ratingKey) else { return }
             await offline.pinPlaylist(playlist, items: items, server: server,
                                       art: { library.artworkURL($0, size: 600) }, sources: downloads.sources(library))
@@ -698,10 +699,12 @@ final class AppModel {
     /// Pins every album of the artist: their album list and every track of
     /// theirs in one fetch each, so the store can file the tracks under
     /// the albums. A fetch failure pins nothing. Returns whether the pin
-    /// was made.
+    /// was made, or was turned away for the unlock offer, which says so
+    /// itself: false is only ever "nothing to download".
     @discardableResult
     func downloadArtist(key: String, title: String) async -> Bool {
         guard let library, library.isConnected, let section = selectedSection else { return false }
+        guard downloads.permitted() else { return true }
         do {
             async let albums = library.albums(forArtist: key, inSection: section.key)
             async let tracks = library.tracks(forArtist: key, inSection: section.key)
@@ -724,6 +727,7 @@ final class AppModel {
     /// are fetched and pinned; on disable their files go back to the cache.
     func setFavoritesPinned(_ enabled: Bool) async {
         guard let library, library.isConnected, let section = selectedSection else { return }
+        if enabled, !downloads.permitted() { return }
         let server = library.serverIdentifier
         await offline.setFavoritesPinned(enabled, server: server, section: section.key)
         if enabled, let favorites = try? await library.favoriteTracks(inSection: section.key) {

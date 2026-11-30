@@ -29,8 +29,9 @@ Current state that matters (from the inventory):
 
 ### Pricing recommendation
 
-> Current plan in `notes/payments.md` (the trial + subscription detour was
-> dropped; this stands).
+> Superseded 2026-11-30: `notes/payments.md` now plans a free download, a
+> 14-day trial and a one-time $9.99 unlock. What follows is why the app
+> launched paid; the case against a subscription still stands.
 
 Go paid-up-front rather than yearly subscription:
 

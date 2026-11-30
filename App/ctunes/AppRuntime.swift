@@ -20,6 +20,10 @@ final class AppRuntime {
     let catalog = LibraryCatalog()
     /// A `ctunes://` URL's route, parked until the library stack is up.
     let links = DeepLinks()
+    /// What this Apple ID has paid for: the trial, the unlock. Here for
+    /// the same reason as the model: the car and an intent ask it with
+    /// no window up.
+    let purchases = Purchases()
 
     private init() {
         // One cache with two roots, shared by the player (window prefetch)
@@ -47,6 +51,12 @@ final class AppRuntime {
             return recovered
         }
         player.queueKeyProvider = { [model] in model.storageKey("playQueue") }
+        // A download started without the full app raises the offer
+        // instead; set before bootstrap so nothing is fetched for a pin
+        // on a launch that is already locked.
+        model.downloads.permit = { [purchases] in purchases.require(.downloads) }
+        model.downloads.locked = !purchases.isFull
+        followAccess()
         followModel()
         followSavedQueue()
         followPlaylists()
@@ -126,7 +136,7 @@ final class AppRuntime {
     /// no window, and nothing on activation looked for the server again.
     /// Never removed: the runtime lives as long as the process.
     private func followSceneActivation() {
-        let model = model
+        let model = model, purchases = purchases
         NotificationCenter.default.addObserver(
             forName: UIScene.didActivateNotification,
             object: nil,
@@ -135,6 +145,29 @@ final class AppRuntime {
             Task { @MainActor in
                 model.refreshFromCloud()
                 await model.sceneActivated()
+            }
+            // A trial that ran out while the app was away is settled
+            // here, and a purchase made on another device is heard.
+            Task { @MainActor in await purchases.refresh() }
+        }
+    }
+
+    /// The full app opening or closing: the cache holds or releases the
+    /// pin queue, the widgets draw their cards or the lock, and Siri is
+    /// told the playlist names again, which it couldn't ask for locked.
+    private func followAccess() {
+        let model = model, purchases = purchases
+        Task { @MainActor in
+            var full: Bool?
+            for await current in Observations({ purchases.isFull }) where current != full {
+                let unlocked = full == false && current
+                full = current
+                model.downloads.locked = !current
+                WidgetFeedWriter.setLocked(!current)
+                if unlocked {
+                    CtunesShortcuts.updateAppShortcutParameters()
+                    await model.resumeDownloads()
+                }
             }
         }
     }

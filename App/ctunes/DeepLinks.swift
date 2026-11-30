@@ -6,7 +6,8 @@ import PlexKit
 /// opens a shortcut the way its chevron does (the thing itself for one
 /// pick, the builder otherwise), `favorites` the Favorites page, and
 /// `album/<ratingKey>`, `artist/<ratingKey>` and `playlist/<ratingKey>`
-/// their pages when the catalog knows them. Parked here rather than
+/// their pages when the catalog knows them, and `unlock` the full app's
+/// offer, which a locked widget links to. Parked here rather than
 /// routed at once because a URL can arrive before the library stack
 /// exists (a cold launch from a widget lands on the connecting screen);
 /// `LibraryView` takes the route when it appears.
@@ -19,6 +20,9 @@ final class DeepLinks {
         guard url.scheme == "ctunes" else { return }
         let key = url.pathComponents.dropFirst().first
         switch url.host() {
+        case "unlock":
+            let purchases = AppRuntime.shared.purchases
+            if !purchases.isFull { purchases.offer = .status }
         case "favorites":
             route = .favorites
         case "mix":

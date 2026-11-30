@@ -15,6 +15,22 @@ enum WidgetFeedWriter {
     /// The last feed written this launch, so an unchanged root doesn't
     /// rewrite it on every count that lands.
     private static var written: [WidgetFeed.Card]?
+    /// Whether the full app is locked, which the feed carries so the
+    /// widgets draw a lock instead of buttons that would do nothing.
+    private static var locked = false
+    private static var writtenLocked: Bool?
+
+    /// The full app opened or closed: the feed on disk is rewritten with
+    /// the flag as it stands, whether or not a browse root is up.
+    static func setLocked(_ locked: Bool) {
+        self.locked = locked
+        guard writtenLocked != locked, var feed = WidgetFeed.read(), (feed.locked ?? false) != locked else { return }
+        feed.locked = locked
+        feed.written = .now
+        guard (try? feed.write()) != nil else { return }
+        writtenLocked = locked
+        WidgetCenter.shared.reloadAllTimelines()
+    }
     /// Covers at 200pt fill a 56pt disc on a 3x screen with room over.
     private static let thumbSide: CGFloat = 200
 
@@ -39,14 +55,15 @@ enum WidgetFeedWriter {
                 symbol: mix.style.symbol, accent: accent(of: mix)
             ))
         }
-        guard !Task.isCancelled, cards != written else { return }
+        guard !Task.isCancelled, cards != written || locked != writtenLocked else { return }
         do {
-            try WidgetFeed(cards: cards, written: .now).write()
+            try WidgetFeed(cards: cards, written: .now, locked: locked).write()
         } catch {
             log.error("feed write failed: \(String(describing: error), privacy: .public)")
             return
         }
         written = cards
+        writtenLocked = locked
         prune(thumbs, keeping: Set(cards.compactMap(\.thumb)))
         WidgetCenter.shared.reloadAllTimelines()
         #if DEBUG

@@ -20,6 +20,8 @@ struct ShortcutsEntry: TimelineEntry {
     let date: Date
     let cards: [WidgetFeed.Card]
     let sample: Bool
+    /// The full app is locked: a lock that opens the offer, no rows.
+    var locked = false
 }
 
 struct ShortcutsProvider: TimelineProvider {
@@ -39,7 +41,7 @@ struct ShortcutsProvider: TimelineProvider {
         guard let feed = WidgetFeed.read(), !feed.cards.isEmpty else {
             return ShortcutsEntry(date: .now, cards: samples, sample: true)
         }
-        return ShortcutsEntry(date: .now, cards: feed.cards, sample: false)
+        return ShortcutsEntry(date: .now, cards: feed.cards, sample: false, locked: feed.locked == true)
     }
 
     private static let samples: [WidgetFeed.Card] = [
@@ -59,18 +61,22 @@ struct ShortcutsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(shown) { card in
-                CardRow(card: card)
-                if card.id != shown.last?.id {
-                    Rectangle().fill(Color.divider).frame(height: 1)
+        if entry.locked {
+            LockedWidget(compact: false)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(shown) { card in
+                    CardRow(card: card)
+                    if card.id != shown.last?.id {
+                        Rectangle().fill(Color.divider).frame(height: 1)
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .foregroundStyle(Color.ink)
+            .containerBackground(for: .widget) { WidgetGround(tint: nil) }
+            .redacted(reason: entry.sample ? .placeholder : [])
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .foregroundStyle(Color.ink)
-        .containerBackground(for: .widget) { WidgetGround(tint: nil) }
-        .redacted(reason: entry.sample ? .placeholder : [])
     }
 }
 

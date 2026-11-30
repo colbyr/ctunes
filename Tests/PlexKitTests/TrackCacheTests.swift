@@ -429,4 +429,20 @@ struct TrackCacheTests {
         #expect(cache.isPinned(server: "M", part: CacheTestSupport.part(id: 1)))
     }
 
+    @Test("pins not allowed are kept but not fetched, the window still is, and they resume when allowed")
+    func pinsNotAllowed() async throws {
+        let (cache, _, counter) = try CacheTestSupport.makeCache()
+        await cache.setPinsAllowed(false)
+        await cache.pin([CacheTestSupport.source(id: 1)])
+        try await cache.drain()
+        #expect(counter.count == 0)
+        await cache.retain(window: [CacheTestSupport.source(id: 2)])
+        try await cache.drain()
+        #expect(counter.count == 1, "the window is never held")
+        await cache.setPinsAllowed(true)
+        try await cache.drain()
+        #expect(counter.count == 2, "the pin was kept in the queue")
+        #expect(cache.isPinned(server: "M", part: CacheTestSupport.part(id: 1)))
+    }
+
 }

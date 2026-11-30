@@ -14,10 +14,13 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path = NavigationPath()
     @State private var confirmingSignOut = false
+    /// Off the runtime, not the environment, like the offer's hosts.
+    private var purchases: Purchases { AppRuntime.shared.purchases }
 
     private enum Page: Hashable {
         case listeners
         case storage
+        case fullVersion
     }
 
     private var offline: Bool { !model.isConnected }
@@ -25,11 +28,13 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                fullVersionSection
                 librarySection
                 playbackSection
                 downloadsSection
                 listenersSection
                 storageSection
+                testerSection
                 accountSection
             }
             .settingsBackground()
@@ -50,6 +55,10 @@ struct SettingsSheet: View {
                         .navigationTitle("Listeners")
                 case .storage:
                     StorageList(model: model)
+                case .fullVersion:
+                    UnlockView(purchases: purchases, reason: .status)
+                        .navigationTitle("Full Version")
+                        .navigationBarTitleDisplayMode(.inline)
                 }
             }
             .navigationDestination(for: DownloadRoute.self) { route in
@@ -64,10 +73,14 @@ struct SettingsSheet: View {
             // `storage` lands on the Storage page, for simulator checks.
             switch ProcessInfo.processInfo.environment["CTUNES_DEV_SETTINGS"] {
             case "storage": path.append(Page.storage)
+            case "full": path.append(Page.fullVersion)
             default: break
             }
             #endif
         }
+        // A locked download asked for from in here (Keep Favorites
+        // Downloaded, a retry) raises the offer over this sheet.
+        .hostsUnlockOffer()
         .confirmationDialog("Sign out of Plex?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
             Button("Sign Out", role: .destructive) {
                 dismiss()
@@ -79,6 +92,74 @@ struct SettingsSheet: View {
     }
 
     // MARK: - Sections
+
+    /// The trial and the unlock, at the head of the list while there is
+    /// something to do about them. A copy bought while the app had a
+    /// price sees nothing here: nothing changed for it.
+    @ViewBuilder private var fullVersionSection: some View {
+        let access = purchases.access.settled()
+        if access == .unlocked {
+            if !purchases.boughtWhilePaid {
+                Section {
+                    LabeledContent("Full Version", value: "Unlocked")
+                }
+            }
+        } else {
+            Section {
+                NavigationLink(value: Page.fullVersion) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "lock.open")
+                            .foregroundStyle(Color.accentText)
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Full Version")
+                            Text(fullVersionSummary(access))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func fullVersionSummary(_ access: Access) -> String {
+        switch access {
+        case .unlocked: return "Unlocked"
+        case .trial:
+            let days = purchases.access.daysLeft() ?? 1
+            return days == 1 ? "Free trial · 1 day left" : "Free trial · \(days) days left"
+        case .expired: return "Free trial ended"
+        case .notStarted: return "Free for \(Access.trialDays) days, then one purchase"
+        }
+    }
+
+    /// TestFlight only, behind a long press on the version line: every
+    /// state of the trial on demand, since nobody can wait out 14 days
+    /// and a sandbox purchase can't be undone. Never shown, and never
+    /// honoured, on the production store.
+    @ViewBuilder private var testerSection: some View {
+        if purchases.showsTester {
+            Section {
+                Picker("Access", selection: Binding(
+                    get: { purchases.override },
+                    set: { purchases.override = $0 }
+                )) {
+                    Text("Real").tag(Access.Override?.none)
+                    Text("New Install").tag(Access.Override?.some(.fresh))
+                    Text("Trial").tag(Access.Override?.some(.trial))
+                    Text("Trial, 2 Minutes Left").tag(Access.Override?.some(.ending))
+                    Text("Trial Ended").tag(Access.Override?.some(.expired))
+                    Text("Unlocked").tag(Access.Override?.some(.unlocked))
+                }
+                .pickerStyle(.navigationLink)
+                Button("Show the Welcome and Trial Ended Again") { purchases.forgetNotices() }
+            } header: {
+                Text("Tester")
+            } footer: {
+                Text("TestFlight only. With anything but Real chosen, Start Free Trial and Unlock are pretend: nothing goes to the App Store. An ended trial is noticed the next time the app comes to the front.")
+            }
+        }
+    }
 
     @ViewBuilder private var librarySection: some View {
         Section {
@@ -221,6 +302,9 @@ struct SettingsSheet: View {
             Text(Self.versionLine)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
+                .contentShape(.rect)
+                // The way into the Tester section on a TestFlight build.
+                .onLongPressGesture(minimumDuration: 1.5) { purchases.toggleTester() }
         }
     }
 

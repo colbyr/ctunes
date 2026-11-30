@@ -306,6 +306,9 @@ struct PresentedNowPlaying: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: player.isRestored)
+        // A download asked for from a menu in here raises the offer over
+        // this sheet rather than under it.
+        .hostsUnlockOffer()
     }
 
     @ViewBuilder private var idle: some View {

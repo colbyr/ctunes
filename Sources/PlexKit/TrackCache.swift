@@ -70,6 +70,11 @@ public actor TrackCache {
     /// user is watching. The window is never held; the next track
     /// matters more than either.
     private var pinsDeferred = false
+    /// Whether pin fetches may run at all. The app turns it off while the
+    /// full app is locked (`Access`): the pins stay recorded and the files
+    /// already down keep playing, but nothing new is fetched for one. The
+    /// window is untouched, since streaming is the free side.
+    private var pinsAllowed = true
     /// Whether a fetch may use cellular data. The gate above is what stops
     /// the pump; this rides on each request as the backstop, so a path that
     /// turns cellular under a fetch fails it rather than finishing it.
@@ -260,7 +265,7 @@ public actor TrackCache {
     /// Window first, then pins, unless they are deferred.
     private func nextToFetch() -> TrackSource? {
         if !pending.isEmpty { return pending.removeFirst() }
-        if !pinQueue.isEmpty, !pinsDeferred { return pinQueue.removeFirst() }
+        if !pinQueue.isEmpty, !pinsDeferred, pinsAllowed { return pinQueue.removeFirst() }
         return nil
     }
 
@@ -270,6 +275,14 @@ public actor TrackCache {
         guard deferred != pinsDeferred else { return }
         pinsDeferred = deferred
         if !deferred { startPump() }
+    }
+
+    /// Holds the pin queue for as long as it is off (a fetch in flight
+    /// finishes); the pump picks the queue up again when it comes back.
+    public func setPinsAllowed(_ allowed: Bool) {
+        guard allowed != pinsAllowed else { return }
+        pinsAllowed = allowed
+        if allowed { startPump() }
     }
 
     /// Whether the pump may run. The app closes the gate on cellular when

@@ -24,6 +24,8 @@ struct ShortcutEntry: TimelineEntry {
     /// True for the gallery and a widget with no feed yet, where the
     /// placeholder stands in.
     let sample: Bool
+    /// The full app is locked: a lock that opens the offer, no button.
+    var locked = false
 }
 
 struct ShortcutProvider: AppIntentTimelineProvider {
@@ -45,6 +47,9 @@ struct ShortcutProvider: AppIntentTimelineProvider {
         guard let feed = WidgetFeed.read(), !feed.cards.isEmpty else {
             return ShortcutEntry(date: .now, card: .placeholder, sample: true)
         }
+        if feed.locked == true {
+            return ShortcutEntry(date: .now, card: nil, sample: false, locked: true)
+        }
         guard let chosen = configuration.mix else {
             return ShortcutEntry(date: .now, card: feed.cards[0], sample: false)
         }
@@ -57,7 +62,19 @@ struct ShortcutView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        if let card = entry.card {
+        if entry.locked {
+            switch family {
+            case .accessoryCircular:
+                Image(systemName: "lock.fill")
+                    .font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .containerBackground(.fill.tertiary, for: .widget)
+                    .widgetAccentable()
+                    .widgetURL(WidgetFeed.unlockURL)
+            default:
+                LockedWidget(compact: true)
+            }
+        } else if let card = entry.card {
             switch family {
             case .accessoryCircular:
                 Button(intent: PlayMixIntent(mix: MixEntity(card))) {

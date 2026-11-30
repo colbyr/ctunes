@@ -17,6 +17,7 @@ enum IntentFailure: Error, CustomLocalizedStringResourceConvertible {
     case noSuchPlaylist
     case noSuchItem
     case noSuchShortcut
+    case locked
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -32,6 +33,7 @@ enum IntentFailure: Error, CustomLocalizedStringResourceConvertible {
         case .noSuchPlaylist: "Disc Changer couldn't find that playlist."
         case .noSuchItem: "Disc Changer couldn't find that in your library."
         case .noSuchShortcut: "Disc Changer couldn't find that shortcut."
+        case .locked: "That needs the full Disc Changer. Open the app to unlock it."
         }
     }
 }
@@ -63,6 +65,9 @@ struct IntentPlayback {
         case .loading, .connecting: throw IntentFailure.connecting
         case .signedIn: break
         }
+        // Siri, the Shortcuts app and the widgets' buttons are part of the
+        // full app; asked last, so someone signed out hears that first.
+        guard runtime.purchases.isFull else { throw IntentFailure.locked }
         guard let library = runtime.model.library else { throw IntentFailure.connecting }
         guard let section = runtime.model.selectedSection else { throw IntentFailure.noSection }
         return IntentPlayback(
