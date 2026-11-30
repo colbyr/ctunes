@@ -185,10 +185,63 @@ struct MixBuilderView: View {
         let picked = Set(draft.picks.filter { $0.kind == .artist && !suggested.contains($0.id) }.map { MusicMatch.key($0.title) })
         let similar = await AppleMusic.shared.suggestions(for: seeds, libraryArtists: artists, excluding: picked)
         guard !Task.isCancelled else { return }
-        var found: [Suggestion] = similar.map { .artist($0) }
-        if kind == .album { found = await albumSuggestions(from: similar).map { .album($0) } }
+        var found: [Suggestion]
+        if kind == .album {
+            // More by the artists of the albums picked, then the similar
+            // artists' albums, each album once.
+            var seen = Set<String>()
+            let all = await sameArtistAlbums() + albumSuggestions(from: similar)
+            found = all.filter { seen.insert($0.ratingKey).inserted }.map { .album($0) }
+        } else {
+            found = similar.map { .artist($0) }
+        }
         guard !Task.isCancelled else { return }
+        // What the server has first, then the Apple Music library, then
+        // the catalog; each tier keeps its order.
+        let tiers = found.map(tier)
+        found = found.indices.sorted { (tiers[$0], $0) < (tiers[$1], $1) }.prefix(Self.suggestionLimit).map { found[$0] }
         withAnimation(.snappy) { suggestions = found }
+    }
+
+    private static let suggestionLimit = 16
+
+    /// Where a suggestion is from: 0 the server, 1 the Apple Music
+    /// library (in the merged pool under an Apple Music key), 2 the
+    /// catalog alone.
+    private func tier(_ suggestion: Suggestion) -> Int {
+        switch suggestion {
+        case .artist(let artist):
+            if !artist.isAppleMusic { return 0 }
+            return artists.contains { $0.ratingKey == artist.ratingKey } ? 1 : 2
+        case .album(let album):
+            if !album.isAppleMusic { return 0 }
+            return albums.contains { $0.ratingKey == album.ratingKey } ? 1 : 2
+        }
+    }
+
+    /// Under the album pool, more by the artist of each album picked: up
+    /// to three of theirs the pool holds, most played first, and the
+    /// newest record of theirs it doesn't (the artist page's shelf). An
+    /// artist picked whole needs none.
+    private func sameArtistAlbums() async -> [PlexAlbum] {
+        let whole = Set(draft.picks.filter { $0.kind == .artist }.compactMap(\.ratingKey))
+        let picked = draft.picks.filter { $0.kind == .album && !suggested.contains($0.id) }
+        var seen = Set<String>()
+        var out: [PlexAlbum] = []
+        for pick in picked {
+            guard let album = albums.first(where: { $0.ratingKey == pick.ratingKey }), let name = album.parentTitle,
+                  !whole.contains(album.artistKey), seen.insert(album.artistKey).inserted
+            else { continue }
+            let others = albums.filter {
+                $0.artistKey == album.artistKey && !draft.contains(MixPick(album: $0).id) && !hidden.hides($0)
+            }
+            out += AlbumView.mostPlayed.sorted(others, rotation: rotation).prefix(3)
+            let route = ArtistRoute(ratingKey: album.artistKey, title: name)
+            if let missing = try? await AppleMusic.shared.albums(missingFor: route, owned: albums).first {
+                out.append(missing)
+            }
+        }
+        return out
     }
 
     /// One album per suggested artist: the most played of theirs in the
@@ -243,7 +296,7 @@ struct MixBuilderView: View {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Suggestions").font(.headline)
-                    Text("Like your picks, from Apple Music")
+                    Text("More like your picks")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, Self.margin)

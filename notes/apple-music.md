@@ -598,6 +598,12 @@ a "Suggestions" row above the pool, each tile an artist pick at a tap.
   (`featuredAlbum`, else their first full album), an ordinary `am-album:`
   pick. Under Playlists there is no strip. Ghost tiles stand in while the
   first batch loads (`CTUNES_DEV_SUGGEST_SLOW=1` holds them up).
+- **Order: the server's first, then the Apple Music library's, then the
+  catalog's** (`tier`), each keeping its own order, sixteen at most.
+- **Under Albums the strip leads with more by the artist of each album
+  picked** (`sameArtistAlbums`): up to three of theirs in the pool, most
+  played first, and the newest record of theirs the pool lacks (the artist
+  page's shelf). Not for an artist picked whole.
 - Vetoed artists are left out; under the builder's Downloaded filter only
   artists with downloads are offered. Hidden while the pool is searched.
 - Open: the artist page of an `am-artist:` pick nothing is owned by shows
