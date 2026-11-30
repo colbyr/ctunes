@@ -61,6 +61,35 @@ final class AppleMusic {
     @ObservationIgnored var libraryRead: AppleMusicLibraryRead?
     @ObservationIgnored var reading: Task<AppleMusicLibraryRead, Never>?
 
+    /// Each seed artist's similar artists, by folded name, for the
+    /// session (`AppleMusicAutoplay.swift`).
+    @ObservationIgnored var similar: [String: [SimilarArtist]] = [:]
+    @ObservationIgnored var topSongs: [String: [Song]] = [:]
+    /// Catalog artists met as suggestions, by folded name, for an artist
+    /// pick the library has nothing by (`AppleMusicSuggestions.swift`).
+    @ObservationIgnored var catalogArtists: [String: Artist] = [:]
+
+    /// The `am:` keys of the hearted songs, as the last read of Music's
+    /// favorites and the writes made here leave them
+    /// (`AppleMusicFavorites.swift`). Observed: every heart reads it.
+    var favoriteKeys: Set<String> = []
+    @ObservationIgnored var favoriteWrites = AppleMusicFavoriteWrite.load()
+    /// What Music has downloaded (`AppleMusicDownloads.swift`). Observed:
+    /// the badges and the Downloaded filter read it.
+    var downloaded = AppleMusicDownloaded()
+
+    /// The `am:` and `am-album:` keys the Music library holds, with the
+    /// adds made here that it hasn't listed yet
+    /// (`AppleMusicLibraryAdds.swift`). Observed: the menus read it.
+    var libraryKeys: Set<String> = []
+    @ObservationIgnored var libraryAdds: Set<String> = []
+
+    /// The row a heart was tapped on, so the write keeps the song as it
+    /// was shown rather than asking for it again.
+    @ObservationIgnored var favoriteHints: [String: PlexTrack] = [:]
+    /// The last favorite calls and how Apple answered, for the probe.
+    @ObservationIgnored var favoriteTrace: [String] = []
+
     /// Keeps the song behind a key so the engine needn't ask for it.
     func remember(_ song: Song, as id: String) { songs[id] = song }
     @ObservationIgnored private var albumPages: [String: (album: PlexAlbum, tracks: [PlexTrack])] = [:]

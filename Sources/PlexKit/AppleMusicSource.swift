@@ -125,7 +125,7 @@ extension PlexTrack {
     init(ratingKey: String, title: String, index: Int?, duration: Int?,
          grandparentRatingKey: String?, grandparentTitle: String?,
          parentRatingKey: String?, parentTitle: String?, parentIndex: Int?,
-         originalTitle: String?, thumb: String?) {
+         originalTitle: String?, thumb: String?, userRating: Double? = nil, lastRatedAt: Int? = nil) {
         self.ratingKey = ratingKey
         self.title = title
         self.index = index
@@ -137,8 +137,8 @@ extension PlexTrack {
         self.parentIndex = parentIndex
         self.originalTitle = originalTitle
         self.thumb = thumb
-        self.userRating = nil
-        self.lastRatedAt = nil
+        self.userRating = userRating
+        self.lastRatedAt = lastRatedAt
         self.media = nil
     }
 }
@@ -182,7 +182,20 @@ extension PlexTrack {
             ratingKey: ratingKey, title: title, index: index, duration: duration,
             grandparentRatingKey: artistKey, grandparentTitle: grandparentTitle,
             parentRatingKey: parentRatingKey, parentTitle: parentTitle, parentIndex: parentIndex,
-            originalTitle: originalTitle, thumb: thumb
+            originalTitle: originalTitle, thumb: thumb, userRating: userRating, lastRatedAt: lastRatedAt
+        )
+    }
+
+    /// The same Apple Music song as a favorite: the full rating a heart
+    /// is on the server, so every list that reads `isFavorite` agrees,
+    /// dated when the app knows when it was hearted.
+    public func appleMusicFavorite(at date: Date? = nil) -> PlexTrack {
+        PlexTrack(
+            ratingKey: ratingKey, title: title, index: index, duration: duration,
+            grandparentRatingKey: grandparentRatingKey, grandparentTitle: grandparentTitle,
+            parentRatingKey: parentRatingKey, parentTitle: parentTitle, parentIndex: parentIndex,
+            originalTitle: originalTitle, thumb: thumb,
+            userRating: 10, lastRatedAt: date.map { Int($0.timeIntervalSince1970) }
         )
     }
 }

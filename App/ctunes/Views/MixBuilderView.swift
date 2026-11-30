@@ -45,6 +45,11 @@ struct MixBuilderView: View {
     /// time held up the check mark.
     @State private var memo = ViewMemo()
     @State private var loaded = false
+    /// Artists like the picks, from Apple Music, offered above the pool.
+    @State private var suggestions: [PlexArtist] = []
+    /// The picks made from that strip. They don't seed it: the strip
+    /// would re-deal under the finger with every tap.
+    @State private var suggested: Set<String> = []
     @State private var hooked = false
     /// The route's saved mix has been put in the bar; coming back from a
     /// page pushed over the builder shouldn't put it there again.
@@ -129,6 +134,86 @@ struct MixBuilderView: View {
         guard downloadedOnly else { return artists }
         let downloaded = Set(browsable.map(\.artistKey))
         return artists.filter { downloaded.contains($0.ratingKey) }
+    }
+
+    /// The artists the picks name, one per pick: an artist, or an
+    /// album's. What the suggestions are like.
+    private var suggestionSeeds: [String] {
+        guard loaded, AppleMusic.shared.isBrowsable else { return [] }
+        return draft.picks.filter { !suggested.contains($0.id) }.compactMap { pick in
+            switch pick.kind {
+            case .artist: pick.title
+            case .album: albums.first { $0.ratingKey == pick.ratingKey }?.parentTitle
+            case .playlist, .favorites: nil
+            }
+        }
+    }
+
+    private func loadSuggestions(for seeds: [String]) async {
+        guard !seeds.isEmpty else {
+            suggestions = []
+            return
+        }
+        // A few taps in a row ask once.
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled else { return }
+        let picked = Set(draft.picks.filter { $0.kind == .artist && !suggested.contains($0.id) }.map { MusicMatch.key($0.title) })
+        let found = await AppleMusic.shared.suggestions(for: seeds, libraryArtists: artists, excluding: picked)
+        guard !Task.isCancelled else { return }
+        withAnimation(.snappy) { suggestions = found }
+    }
+
+    /// The strip's tiles: no vetoed artist, and under Downloaded only
+    /// the pool's own rule.
+    private var suggestionItems: [Item] {
+        let downloadable = downloadedOnly ? Set(browsableArtists.map(\.ratingKey)) : nil
+        return suggestions
+            .filter { downloadable?.contains($0.ratingKey) ?? true }
+            .map { artist in
+                var item = item(artist: artist)
+                if artist.isAppleMusic && !artists.contains(where: { $0.ratingKey == artist.ratingKey }) {
+                    item = Item(pick: item.pick, subtitle: "Apple Music", vetoed: item.vetoed)
+                }
+                return item
+            }
+            .filter { !$0.vetoed }
+    }
+
+    /// A row of artists like the picks, each a pick at a tap.
+    @ViewBuilder private var suggestionStrip: some View {
+        let items = suggestionItems
+        if !items.isEmpty, needle.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Suggestions").font(.headline)
+                    Text("Like your picks, from Apple Music")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, Self.margin)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(items) { item in
+                            let isSelected = draft.contains(item.id)
+                            Button {
+                                if !isSelected { suggested.insert(item.id) }
+                                draft.toggle(item.pick)
+                            } label: {
+                                MixTile(item: item, selected: isSelected, url: model.library?.artworkURL(item.thumb))
+                                    .frame(width: 88)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(isSelected ? "Remove \(item.title)" : "Add \(item.title)")
+                            .contextMenu { menu(for: item) }
+                        }
+                    }
+                    .padding(.horizontal, Self.margin)
+                    .padding(.vertical, 4)
+                }
+            }
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+            .transition(.opacity)
+        }
     }
 
     private func item(artist: PlexArtist) -> Item {
@@ -247,6 +332,7 @@ struct MixBuilderView: View {
                         .id(Self.poolAnchor)
                     HiddenLine(model: model, count: hiddenCount, downloadedOnly: downloadedOnly)
                         .padding(.init(top: 6, leading: Self.margin, bottom: 6, trailing: Self.margin))
+                    suggestionStrip
                     // In the stack rather than an overlay, so it sits under
                     // the picks and the controls instead of over them.
                     if loaded, shown.isEmpty, !needle.isEmpty {
@@ -365,6 +451,7 @@ struct MixBuilderView: View {
             if route.mixID != nil, old != nil, new == nil { dismiss() }
         }
         .onChange(of: draft.picks) { draft.save(model) }
+        .task(id: suggestionSeeds) { await loadSuggestions(for: suggestionSeeds) }
         .task(id: model.libraryRevision) {
             await load()
             #if DEBUG

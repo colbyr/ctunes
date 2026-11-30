@@ -425,10 +425,8 @@ With the toggle either way:
 The listener's own Apple Music library, merged into the Plex one. Decided
 with Colby: merged and marked in the same grids, Plex wins a duplicate,
 mixes, vetoes, On Rotation and the sorts, and playlists all work on Apple
-Music items, built on this branch behind the existing setting. Hearts,
-downloads and Plex playlists stay Plex-only; mirroring Apple's favorites
-was looked at and skipped (MusicKit has no favorite property, only the web
-API's ratings).
+Music items, built on this branch behind the existing setting. Downloads
+and Plex playlists stay Plex-only; hearts came later ("Favorites" below).
 
 **Measured on the phone** (`AppleMusicLibraryProbe`, Settings → Apple Music
 → Debug → Library Probe; 139 albums, 92 artists, 1,625 songs, 20 playlists):
@@ -458,7 +456,8 @@ API's ratings).
 - **46 of 139 albums are in Plex too** (`MusicMatch`), and 65 of 92 artists
   are Apple Music only.
 - Nothing was downloaded in Music, so the downloaded filter is unmeasured.
-  "Favorite Songs" comes back as a playlist with no entries.
+  "Favorite Songs" came back as a playlist with no entries because nothing
+  was starred; with one song starred it had 1 entry in 1ms.
 
 **The shape.** `MergedLibrary` (PlexKit) is the screens' `LibrarySource`:
 `CachedLibrary` plus a `SecondaryLibrary`, which the app implements as
@@ -486,7 +485,156 @@ server's alone, and pins read that.
 
 **Not done yet:** vetoes filed under an Apple Music `LibraryID` (they are
 filed under the open Plex library for now), the source filter chip, On
-Rotation's play log, offline availability from Music's downloads, Siri's
+Rotation's play log, Siri's
 entities, the hidden-card check for a pin of Apple Music picks, and the
 settings page's copy, which still describes gap filling only. Untested on
 a device: everything in this section but the probe.
+
+## Favorites (2026-11-29, untested against a real account)
+
+A heart on an Apple Music song is the account's favorite in Music
+(`AppleMusicFavorites.swift`), and those songs join the Favorites page,
+Shuffle Favorites, the car's tab and Siri through
+`MergedLibrary.favoriteTracks`.
+
+- **The read is Music's "Favorite Songs" playlist**, found by that name
+  (nothing else marks it, so a phone in another language finds none) and
+  left out of the Playlists subject. One library request for the lot.
+  MusicKit has no favorite property on a song.
+- **The writes are the web API's**, signed by `MusicDataRequest`:
+  `POST /v1/me/favorites?ids[songs]=<catalog id>` (`ids[library-songs]`
+  for an `i.…` id), documented as adding the song to the favorite songs
+  playlist, falling back to `PUT /v1/me/ratings/songs/{id}` with
+  `{"type":"rating","attributes":{"value":1}}`. **There is no call to
+  remove a favorite**, so an unheart is `DELETE /v1/me/ratings/songs/{id}`,
+  on the belief that a star and a rating of 1 are one thing. The Library
+  Probe's FAVORITES section prints the ratings of the starred songs, which
+  says whether they are, and the status of every call made this session.
+- **A write is kept until Music's list agrees** (`AppleMusicFavoriteWrite`,
+  in `UserDefaults` with the track): the playlist is the phone's copy of
+  the cloud library and trails a write, and a catalog song the library
+  doesn't take never shows there, so its write is the only record. A song
+  hearted here and unstarred in Music before it ever reached the playlist
+  stays hearted here.
+- A song the server has too is left out of the merged list, like every
+  other duplicate. The favorites pin downloads the server's tracks only.
+- `AppModel.isFavorite` reads `AppleMusic.favoriteKeys` for an `am:` track,
+  since those are built in many places with no rating; `canFavorite` is
+  the one answer to whether a heart can be set.
+- Verified in the simulator with the sample library only
+  (`CTUNES_DEV_HEART=am-album:550`): the heart lands at the top of the
+  Favorites page. No call to Apple has been made from this code yet.
+
+## Downloads (2026-11-29, untested against a real account)
+
+**MusicKit can't download or remove a song**, and the audio is protected,
+so there is nothing for the app's own cache to fetch: downloading stays
+in the Music app and the app follows it (`AppleMusicDownloads.swift`).
+
+- `AppleMusic.downloaded` is the songs Music has on the phone
+  (`MusicLibraryRequest<Song>` with `includeOnlyDownloadedContent`),
+  counted per album against the album's track count and summed per
+  `am-artist:` key. Read after every library read and each time a scene
+  activates, since the downloading happens in another app.
+- `Downloads.state(album)`, `state(artist:)`, `state(track)` and
+  `isDownloaded` answer from it for an Apple Music item, so the badges,
+  the track glyphs and the browse root's Downloaded filter come for free;
+  a change bumps `Downloads.generation`.
+- `Downloads.canPlay` lets an Apple Music song play with no network only
+  when it is downloaded. "No network" is `NWPathMonitor`'s path, not the
+  server's reachability: the song streams from Apple, so the server being
+  away says nothing. The downloaded songs' library copies are remembered
+  for the engine, so a queue restored offline needn't ask the catalog.
+- Autoplay under the Downloaded filter takes downloaded Apple Music songs.
+- **Music can hold one album twice** (seen on the phone: "The Head And
+  The Heart" as a 2011 and a 2010 album after downloading it from the
+  catalog, only the 2010 one downloaded). `readLibrary` keeps one per
+  artist and exact folded title: the copy with downloads, then the one
+  with more tracks. A "Deluxe" beside the plain album stays two. The
+  dropped copy's songs are not shown.
+- Not done: a playlist's badge, the rollup onto an artist the server has
+  too, anything on the Storage page, and a Download item in the menus
+  (Open in Music is the way there). **Not yet tried: playing a downloaded
+  song in airplane mode.** An album the server has too is hidden as a
+  duplicate, so downloading that one in Music shows nothing here.
+- Verified in the simulator with the sample library only (its first album
+  whole, its second in part): both pass the Downloaded filter with badges.
+
+## Adding to the library (2026-11-29, untested against a real account)
+
+`MusicLibrary.shared.add` takes a catalog song or album
+(`AppleMusicLibraryAdds.swift`); **nothing removes one**, in MusicKit or
+the web API, so that stays in the Music app. Playlists were left out on
+purpose.
+
+- "Add to Library" (`AddToMusicLibraryButton`) sits above Open in Music
+  in the album and track menus of an Apple Music item the library doesn't
+  hold: `AppleMusic.libraryKeys`, every song and album key of the last
+  read (the copies the grid hides included) plus the adds made since.
+- After an add the merged lists are read again at once, and 4s and 16s
+  later, since Music's database takes it a moment after the call returns.
+  How long that really is has not been measured.
+- A failure is the model's `errorMessage`; success shows only as the item
+  leaving the menu and the album arriving in the grid.
+
+## Suggestions (2026-11-29, the real lookup untested)
+
+The mix builder offers artists like the picks, from Apple Music's similar
+artists (`AppleMusicSuggestions.swift`, the strip in `MixBuilderView`):
+a "Suggestions" row above the pool, each tile an artist pick at a tap.
+
+- Seeds are the picks' artists (an artist pick, an album pick's artist;
+  playlists and the favorites name none), up to five, taking turns as in
+  autoplay (`AutoplayPicker`), twelve offered. Picks made from the strip
+  don't seed it, or it would re-deal under the finger.
+- An artist either library has is that library's artist. **Any other is
+  an `am-artist:` pick with nothing behind it in the library**, and
+  `MergedLibrary.tracks(forArtist:)` answers for one with the catalog's
+  top songs (ten, `artistTopTracks`), so the pick plays, pins and shuffles
+  like any other. Its tile says "Apple Music".
+- Vetoed artists are left out; under the builder's Downloaded filter only
+  artists with downloads are offered. Hidden while the pool is searched.
+- Open: the artist page of an `am-artist:` pick nothing is owned by shows
+  only the Apple Music shelf; a pinned mix of such picks needs a network
+  every play.
+- Verified in the simulator with the sample lookup (the library's own
+  artists stand in for similar ones): the strip shows and re-deals.
+
+## Autoplay (2026-11-29, prototype)
+
+When a queue is two entries from running out, `Autoplay` (owned by `AppRuntime`, driven
+by `AudioPlayer.queueMoved`) appends a batch of ten: songs by artists Apple Music calls
+similar to the ones the listener queued. Off by default (`autoplay.enabled`, per device),
+needs the Apple Music setting on, a subscription and a connection. The toggle is the
+infinity button beside Up Next and a switch on the Apple Music settings page; Up Next
+draws an "Autoplay" divider before the first appended entry.
+
+Measured on the phone with `AppleMusicAutoplayProbe` (Settings → Apple Music → Debug →
+Autoplay Probe, or `CTUNES_DEV_AUTOPLAY_PROBE` on the Mac build):
+
+- `Artist.similarArtists` gives ten per seed, closest first, with more pages behind;
+  0.3 to 1.5s a seed (one took 4.1s). `topSongs` gives ten in about 0.3s.
+- **No candidate was named by two seeds** in any of four seed sets, so ranking by overlap
+  does nothing. The seeds take turns instead (`AutoplayPicker`, PlexKit, tested): each
+  turn gives that seed's closest unused artist, turns shared by how much of the queue the
+  seed has, the last five tracks counted twice.
+- The library has few of the candidates (1 of 18, 2 of 10, 7 and 4 of 50), so most of
+  what is appended streams from Apple Music.
+
+Decisions: no preference for owned artists when picking; an artist the merged library
+has plays from it, anyone else from the catalog's top songs, two songs an artist. With
+the browse root's Downloaded filter on (`albumDownloadedOnly`) only tracks with a file
+are appended, and with none the queue ends as before. Every veto applies. Repeat All
+wins. Switching it off removes the appended entries not yet played. A batch that comes
+back after the queue ran out carries playback on.
+
+Not done: the appended marks aren't saved with the queue (a restored queue reads as all
+the listener's, and seeds from all of it); skips and hearts don't steer the picks; no
+toggle in the closed Duo's strip or on CarPlay; nothing has played on a device yet
+(simulator only, with sample similar artists drawn from the library).
+
+The Mac build ("Designed for iPad") runs for MusicKit probes: build with the Admin ASC
+key (`-allowProvisioningUpdates -allowProvisioningDeviceRegistration`, the key flags from
+`scripts/testflight.sh`), wrap the product as `X.app/Wrapper/ctunes.app` with a
+`WrappedBundle` symlink, and `open --env`. The first run waits on the Apple Music access
+prompt, which only a person can click. In zsh `log` is a builtin: use `/usr/bin/log`.

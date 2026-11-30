@@ -24,6 +24,14 @@ public protocol SecondaryLibrary: Sendable {
     /// search matches: each word a prefix of a word in the title, the
     /// album or the artist.
     func searchTracks(_ query: String) async -> [PlexTrack]
+    /// What an artist the collection holds nothing by plays, by their
+    /// `am-artist:` key: a pick made from a suggestion.
+    func topTracks(forArtist key: String) async -> [PlexTrack]
+    /// The songs hearted in the collection, each marked a favorite.
+    func favorites() async -> [PlexTrack]
+    /// Hearts or unhearts a song by its `am:` key; throws when the
+    /// collection refuses.
+    func setFavorite(key: String, favorite: Bool) async throws
 }
 
 /// The server's library with a second collection folded in: one
@@ -193,7 +201,10 @@ public actor MergedLibrary: LibrarySource {
         for album in index.albums where album.parentRatingKey == artistRatingKey {
             extra += rekey((try? await secondary.tracks(inAlbum: album.ratingKey)) ?? [], with: index.serverArtists)
         }
-        if AppleMusicID.isArtist(artistRatingKey) { return extra }
+        if AppleMusicID.isArtist(artistRatingKey) {
+            // Nothing of theirs in either library: their top songs.
+            return extra.isEmpty ? await secondary.topTracks(forArtist: artistRatingKey) : extra
+        }
         return try await primary.tracks(forArtist: artistRatingKey, inSection: section) + extra
     }
 
@@ -203,8 +214,18 @@ public actor MergedLibrary: LibrarySource {
         try await primary.tracks(inSection: section)
     }
 
+    /// The server's hearts, then the second collection's, less the songs
+    /// the server has: its copy is the one every list shows, so its heart
+    /// is the one that counts.
     public func favoriteTracks(inSection section: String) async throws -> [PlexTrack] {
-        try await primary.favoriteTracks(inSection: section)
+        let own = try await primary.favoriteTracks(inSection: section)
+        let extra = await secondary.favorites()
+        guard !extra.isEmpty else { return own }
+        let index = await index()
+        let kept = extra.filter {
+            !index.owned.owns(song: $0.title, artist: $0.grandparentTitle ?? "", album: $0.parentTitle)
+        }
+        return own + rekey(kept, with: index.serverArtists)
     }
 
     public func searchTracks(inSection section: String, query: String) async throws -> [PlexTrack] {
@@ -230,6 +251,7 @@ public actor MergedLibrary: LibrarySource {
     // MARK: - Writes
 
     public func setFavorite(_ ratingKey: String, _ favorite: Bool) async throws {
+        if AppleMusicID.isSong(ratingKey) { return try await secondary.setFavorite(key: ratingKey, favorite: favorite) }
         guard !AppleMusicID.isAny(ratingKey) else { throw ReadOnly() }
         try await primary.setFavorite(ratingKey, favorite)
     }

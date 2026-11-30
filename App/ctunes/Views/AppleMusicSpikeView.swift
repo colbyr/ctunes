@@ -192,3 +192,45 @@ struct AppleMusicLibraryProbeView: View {
         .navigationTitle("Library Probe")
     }
 }
+
+/// SPIKE (COL-117): the autoplay probe's page (`AppleMusicAutoplayProbe`).
+struct AppleMusicAutoplayProbeView: View {
+    @State private var seeds = ""
+    @State private var report: String?
+    @State private var running = false
+
+    var body: some View {
+        List {
+            Section {
+                TextField("Seed artists, separated by |", text: $seeds)
+                    .autocorrectionDisabled()
+                Button(running ? "Asking Apple Music…" : "Run") {
+                    running = true
+                    Task {
+                        if MusicAuthorization.currentStatus == .notDetermined {
+                            _ = await MusicAuthorization.request()
+                        }
+                        let spec = seeds.trimmingCharacters(in: .whitespaces)
+                        report = await AppleMusicAutoplayProbe.run(spec: spec.isEmpty ? "rotation" : spec, catalog: AppRuntime.shared.catalog)
+                        running = false
+                    }
+                }
+                .disabled(running)
+                if let report {
+                    ShareLink("Share Report", item: report)
+                    Button("Copy Report") { UIPasteboard.general.string = report }
+                }
+            } footer: {
+                Text("Asks Apple Music for the artists similar to a set of seeds and ranks them by how many seeds name them. Seeds from the queue when there is one, then from On Rotation unless names are given. Open the browse root first, and play a mix before running to see what its queue would lead to.")
+            }
+            if let report {
+                Section("Report") {
+                    Text(report)
+                        .font(.caption2.monospaced())
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .navigationTitle("Autoplay Probe")
+    }
+}

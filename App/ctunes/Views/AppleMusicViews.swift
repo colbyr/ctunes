@@ -79,6 +79,25 @@ struct AppleMusicSourceButton: View {
     }
 }
 
+/// "Add to Library" for a catalog song or album the Music library
+/// doesn't hold; nothing once it does, or with Apple Music off.
+struct AddToMusicLibraryButton: View {
+    let model: AppModel
+    /// A song's or an album's key.
+    let key: String
+
+    var body: some View {
+        let music = AppleMusic.shared
+        if music.isBrowsable, !music.isInLibrary(key) {
+            Button {
+                Task { await model.addToAppleMusicLibrary(key) }
+            } label: {
+                Label("Add to Library", systemImage: "plus")
+            }
+        }
+    }
+}
+
 struct OpenInMusicButton: View {
     /// A song's or an album's key.
     let key: String
@@ -182,12 +201,23 @@ struct AppleMusicSettingsView: View {
             } footer: {
                 Text(footer)
             }
+            if music.isBrowsable {
+                Section {
+                    Toggle("Autoplay", isOn: Binding(
+                        get: { AppRuntime.shared.autoplay.isEnabled },
+                        set: { AppRuntime.shared.autoplay.isEnabled = $0 }
+                    ))
+                    .tint(Color.amber)
+                } footer: {
+                    Text("When a queue is about to run out, keeps playing songs by artists Apple Music calls similar to the ones you queued. Your own copy plays when you have the artist. With the Downloaded filter on, only downloaded tracks are added. Also the \(Image(systemName: "infinity")) button beside Up Next.")
+                }
+            }
             Section {
                 bullet("magnifyingglass", "Search shows songs and albums you don't have, under your library's results.")
                 bullet("person", "An artist's page lists their albums that aren't in your library.")
                 bullet(AppleMusicMark.symbol, "Anything from Apple Music carries this mark. Your library is never marked.")
                 bullet("list.bullet", "Apple Music songs sit in the queue beside your own: Play Next, Add to Queue, shuffle and repeat all work across both.")
-                bullet("heart.slash", "They can't be favorited, downloaded or added to a Plex playlist, and they need a connection.")
+                bullet("heart", "A heart on one is a favorite in Apple Music. They can't be added to a Plex playlist. Download one in the Music app and it shows as downloaded here and plays with no connection.")
             } header: {
                 // SPIKE: held for two seconds, the second way to unlock
                 // the spike's page beside `ctunes://spikes`.
@@ -199,6 +229,7 @@ struct AppleMusicSettingsView: View {
                 Section("Debug") {
                     NavigationLink("Playback Spike") { AppleMusicSpikeView(model: model) }
                     NavigationLink("Library Probe") { AppleMusicLibraryProbeView() }
+                    NavigationLink("Autoplay Probe") { AppleMusicAutoplayProbeView() }
                 }
             }
         }

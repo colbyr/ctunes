@@ -112,7 +112,11 @@ final class Downloads {
         }
         monitor.pathUpdateHandler = { [weak self] path in
             let expensive = path.isExpensive
-            Task { @MainActor in self?.pathChanged(expensive: expensive) }
+            let satisfied = path.status == .satisfied
+            Task { @MainActor in
+                self?.pathChanged(expensive: expensive)
+                if self?.hasNetwork != satisfied { self?.hasNetwork = satisfied }
+            }
         }
         monitor.start(queue: DispatchQueue(label: "ctunes.downloads.path"))
         applyGate()
@@ -123,6 +127,14 @@ final class Downloads {
         onExpensivePath = expensive
         applyGate()
     }
+
+    /// Whether the phone has any network at all. Only an Apple Music
+    /// song asks: it streams from Apple, not the server, so the server's
+    /// reachability says nothing about it.
+    private(set) var hasNetwork = true
+
+    /// Music's downloads moved (`AppleMusicDownloads.swift`).
+    func musicDownloadsChanged() { generation += 1 }
 
     /// Whether the pump may run right now.
     var downloadsAllowed: Bool { allowsCellular || !onExpensivePath }
@@ -217,11 +229,14 @@ final class Downloads {
     // the full app is locked, and what there is to play with no server.
 
     func onDisk(_ album: PlexAlbum) -> DownloadState {
-        settled(inventory.state(of: album))
+        // An Apple Music album is down when Music has it down.
+        if album.isAppleMusic { return AppleMusic.shared.downloadState(album) }
+        return settled(inventory.state(of: album))
     }
 
     func onDisk(artist key: String) -> DownloadState {
-        settled(inventory.state(ofArtist: key, albums: albums))
+        if AppleMusicID.isArtist(key) { return AppleMusic.shared.downloadState(artist: key) }
+        return settled(inventory.state(ofArtist: key, albums: albums))
     }
 
     func onDisk(_ playlist: PlexPlaylist) -> DownloadState {
@@ -266,6 +281,7 @@ final class Downloads {
 
     /// Whether the file is in the pinned root right now.
     func isDownloaded(_ track: PlexTrack) -> Bool {
+        if track.isAppleMusic { return AppleMusic.shared.isDownloaded(track) }
         guard let server else { return false }
         return inventory.isDownloaded(track, server: server)
     }
@@ -307,9 +323,13 @@ final class Downloads {
     func canPlay(_ track: PlexTrack) -> Bool {
         _ = generation
         _ = connected
-        // An Apple Music song has no file and no server: it plays when
-        // the account can play the catalog.
-        if track.isAppleMusic { return AppleMusic.shared.canPlay }
+        // An Apple Music song has no file of ours and no server: it
+        // plays when the account can play the catalog, and with no
+        // network only when Music has it downloaded.
+        let online = hasNetwork
+        if track.isAppleMusic {
+            return AppleMusic.shared.canPlay && (online || AppleMusic.shared.isDownloaded(track))
+        }
         return library?.canPlay(track) ?? false
     }
 

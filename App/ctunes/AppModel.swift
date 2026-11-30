@@ -775,7 +775,7 @@ final class AppModel {
         let server = library.serverIdentifier
         await offline.setFavoritesPinned(enabled, server: server, section: section.key)
         if enabled, let favorites = try? await library.favoriteTracks(inSection: section.key) {
-            await offline.setFavorites(favorites, server: server, section: section.key, sources: downloads.sources(library))
+            await offline.setFavorites(favorites.filter { !$0.isAppleMusic }, server: server, section: section.key, sources: downloads.sources(library))
         }
         downloads.refresh()
     }
@@ -788,7 +788,7 @@ final class AppModel {
               await offline.favoritesPinned(server: library.serverIdentifier, section: section.key),
               let favorites = try? await library.favoriteTracks(inSection: section.key)
         else { return }
-        await offline.setFavorites(favorites, server: library.serverIdentifier, section: section.key,
+        await offline.setFavorites(favorites.filter { !$0.isAppleMusic }, server: library.serverIdentifier, section: section.key,
                                    sources: downloads.sources(library))
         downloads.refresh()
     }
@@ -1177,7 +1177,26 @@ final class AppModel {
     // MARK: - Favorites
 
     func isFavorite(_ track: PlexTrack) -> Bool {
-        favoriteOverrides[track.ratingKey] ?? track.isFavorite
+        // Read unconditionally so a heart follows both.
+        let override = favoriteOverrides[track.ratingKey]
+        let appleMusic = AppleMusic.shared.favoriteKeys.contains(track.ratingKey)
+        return override ?? (track.isAppleMusic ? appleMusic : track.isFavorite)
+    }
+
+    /// Adds an Apple Music song or album to the account's library there,
+    /// from its menu.
+    func addToAppleMusicLibrary(_ key: String) async {
+        do {
+            try await AppleMusic.shared.addToLibrary(key: key)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Whether a heart can be set right now: the server answering for
+    /// its own tracks, Apple Music switched on for its songs.
+    func canFavorite(_ track: PlexTrack) -> Bool {
+        track.isAppleMusic ? AppleMusic.shared.isBrowsable : library?.isConnected == true
     }
 
     /// Flips the heart optimistically and reverts if the server refuses.
@@ -1187,14 +1206,18 @@ final class AppModel {
     /// Free with or without the full app: a heart is the server's own
     /// rating, which every Plex client sets.
     func toggleFavorite(_ track: PlexTrack) async {
-        // A heart is a rating on the server, which has no such track.
-        guard !track.isAppleMusic else { return }
-        guard let library, library.isConnected else { return }
+        // An Apple Music song's heart is the account's favorite there,
+        // which the merged library sends on.
+        guard let library, canFavorite(track) else { return }
         let previous = favoriteOverrides[track.ratingKey]
         let favorite = !isFavorite(track)
         favoriteOverrides[track.ratingKey] = favorite
+        if track.isAppleMusic { AppleMusic.shared.favoriteHints[track.ratingKey] = track }
         do {
             try await library.setFavorite(track.ratingKey, favorite)
+            // Nothing saved lands for an Apple Music heart, so the
+            // screens are told to read again here.
+            if track.isAppleMusic { libraryRevision += 1 }
         } catch {
             favoriteOverrides[track.ratingKey] = previous
             errorMessage = error.localizedDescription

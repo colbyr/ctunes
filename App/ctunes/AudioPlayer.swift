@@ -19,6 +19,18 @@ final class AudioPlayer {
     private(set) var queue = PlayQueue<PlexTrack>() {
         didSet { scheduleQueueSave() }
     }
+    /// The entries autoplay appended (`Autoplay.swift`), by entry id: Up
+    /// Next draws where the listener's own picks end, and the next batch
+    /// is seeded from the others. Not saved with the queue, so a queue
+    /// restored at launch reads as all the listener's.
+    private(set) var autoplayEntries: Set<Int> = []
+    /// Counts `play` calls: a batch fetched for one queue is dropped when
+    /// another has replaced it meanwhile.
+    private(set) var queueSerial = 0
+    /// Called after every cursor move and queue edit, for autoplay to
+    /// top the queue up. Set by `AppRuntime`, not a view: a car plays
+    /// with no window.
+    @ObservationIgnored var queueMoved: (@MainActor () -> Void)?
     /// Whether playback is wanted: what the transport buttons show. The
     /// player can lag behind it while a track buffers or a Bluetooth route
     /// comes up, which is what `playerIsRunning` tracks.
@@ -303,6 +315,8 @@ final class AudioPlayer {
         restoredSavedAt = nil
         queueKey = queueKeyProvider?()
         queue = PlayQueue(tracks, startingAt: index)
+        autoplayEntries = []
+        queueSerial += 1
         sessionIdentifier = UUID().uuidString
         activateSession()
         configureRemoteCommands()
@@ -497,6 +511,33 @@ final class AudioPlayer {
         enqueue(tracks, library: library) { $0.append(tracks) }
     }
 
+    /// Autoplay's batch, at the end of the queue it was fetched for.
+    /// `continuing` plays on when the queue ran out while the batch was
+    /// being fetched.
+    func appendAutoplay(_ tracks: [PlexTrack], serial: Int, continuing: Bool) {
+        guard serial == queueSerial, !queue.isEmpty, !tracks.isEmpty else { return }
+        let known = Set(queue.entries.map(\.id))
+        queue.append(tracks)
+        autoplayEntries.formUnion(queue.entries.map(\.id).filter { !known.contains($0) })
+        log.notice("autoplay appended \(tracks.count), \(self.queue.upcoming.count) up next")
+        if hasEnded, continuing {
+            advance(wrapping: false)
+        } else {
+            prefetch()
+        }
+    }
+
+    /// Takes back what autoplay appended and hasn't played: switching it
+    /// off leaves the queue the listener built.
+    func dropAutoplay() {
+        let doomed = queue.upcoming.filter { autoplayEntries.contains($0.id) }.map(\.id)
+        for id in doomed {
+            if let index = queue.index(of: id) { queue.remove(at: index) }
+        }
+        autoplayEntries.subtract(doomed)
+        if !doomed.isEmpty { prefetch() }
+    }
+
     func jump(to entry: PlayQueue<PlexTrack>.Entry) {
         guard let index = queue.index(of: entry.id), index != queue.currentIndex else { return }
         queue.jump(to: index)
@@ -554,6 +595,8 @@ final class AudioPlayer {
         restoredSavedAt = snapshot.savedAt
         isRestored = true
         queue = restored
+        autoplayEntries = []
+        queueSerial += 1
         repeatMode = snapshot.repeatModeValue
         currentTime = snapshot.position
         duration = track.durationSeconds ?? 0
@@ -630,6 +673,7 @@ final class AudioPlayer {
     /// the cursor: `enqueue`, `toggleShuffle`, `remove` of another entry,
     /// `cycleRepeat`.
     private func prefetch() {
+        queueMoved?()
         guard let library else { return }
         var tracks = Array(queue.upcoming.prefix(prefetchDepth).map(\.item))
         if repeatMode == .all, tracks.count < prefetchDepth {

@@ -18,6 +18,8 @@ final class AppRuntime {
     /// and Siri's value query; here rather than on `LibraryView` because
     /// an intent can fire with no window and has to fill it itself.
     let catalog = LibraryCatalog()
+    /// Tops the queue up when it is about to run out (`Autoplay.swift`).
+    private(set) var autoplay: Autoplay!
     /// A `ctunes://` URL's route, parked until the library stack is up.
     let links = DeepLinks()
     /// What this Apple ID has paid for: the trial, the unlock. Here for
@@ -64,6 +66,8 @@ final class AppRuntime {
         player.streamQualityLocked = !purchases.isFull
         model.collectionStarted = { [reviews] in reviews.collectionStarted() }
         followAccess()
+        autoplay = Autoplay(player: player, model: model, catalog: catalog)
+        player.queueMoved = { [autoplay] in autoplay?.queueMoved() }
         followModel()
         followSavedQueue()
         followPlaylists()
@@ -78,6 +82,18 @@ final class AppRuntime {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(10))
                 reviews.collectionStarted()
+            }
+        }
+        AppleMusicAutoplayProbe.runFromEnvironment()
+        // `CTUNES_DEV_HEART` hearts the first track of that album once the
+        // library is open, as a tap on its row would.
+        if let album = ProcessInfo.processInfo.environment["CTUNES_DEV_HEART"], !album.isEmpty {
+            let model = model
+            Task { @MainActor in
+                for _ in 0..<60 where model.library == nil { try? await Task.sleep(for: .milliseconds(500)) }
+                try? await Task.sleep(for: .seconds(3))
+                guard let track = try? await model.library?.tracks(inAlbum: album).first else { return }
+                await model.toggleFavorite(track)
             }
         }
         // `CTUNES_DEV_URL` opens a `ctunes://` URL a few seconds after
@@ -160,6 +176,8 @@ final class AppRuntime {
         ) { _ in
             Task { @MainActor in
                 model.refreshFromCloud()
+                // Music may have downloaded or removed something meanwhile.
+                await AppleMusic.shared.refreshDownloads()
                 await model.sceneActivated()
             }
             // A trial that ran out while the app was away is settled

@@ -60,6 +60,12 @@ private struct FakeAppleMusic: SecondaryLibrary {
     func playlists() async -> [PlexPlaylist] { [PlexPlaylist(ratingKey: AppleMusicID.playlistKey("p.1"), title: "Road", smart: true)] }
     func items(inPlaylist key: String) async throws -> [PlaylistItem] { [] }
     func searchTracks(_ query: String) async -> [PlexTrack] { [] }
+    func topTracks(forArtist key: String) async -> [PlexTrack] {
+        [.appleMusic(id: "900", title: "Top Song", artist: AppleMusicID.artistName(in: key) ?? "", artistKey: key)]
+    }
+    var hearted: [PlexTrack] = []
+    func favorites() async -> [PlexTrack] { hearted.map { $0.appleMusicFavorite() } }
+    func setFavorite(key: String, favorite: Bool) async throws {}
 }
 
 @Suite("Merged library")
@@ -111,7 +117,37 @@ struct MergedLibraryTests {
         }
         // A server playlist takes the server's tracks alone.
         #expect(try await library.add(trackKeys: ["am:1", "55"], toPlaylist: "9") == 1)
-        await #expect(throws: MergedLibrary.ReadOnly.self) { try await library.setFavorite("am:1", true) }
+        // A heart on a song goes to the collection it is from.
+        try await library.setFavorite("am:1", true)
+        await #expect(throws: MergedLibrary.ReadOnly.self) { try await library.setFavorite("am-album:101", true) }
+    }
+
+    @Test func anArtistInNeitherLibraryPlaysTheirTopSongs() async throws {
+        let library = Self.merged()
+        #expect(try await library.tracks(forArtist: "am-artist:wilco", inSection: "1").map(\.title) == ["Top Song"])
+        // One the collection has albums by plays those.
+        #expect(try await library.tracks(forArtist: "am-artist:paramore", inSection: "1").count == 2)
+    }
+
+    @Test func heartsJoinLessTheSongsTheServerHas() async throws {
+        var music = FakeAppleMusic(albumList: [
+            FakeAppleMusic.album("100", "#1 Record (Remastered)", by: "Big Star"),
+            FakeAppleMusic.album("101", "Radio City", by: "Big Star"),
+        ])
+        music.hearted = [
+            .appleMusic(id: "1", title: "Thirteen", artist: "Big Star", album: "#1 Record (Remastered)", albumID: "100"),
+            .appleMusic(id: "2", title: "September Gurls", artist: "Big Star",
+                        artistKey: AppleMusicID.artistKey(named: "Big Star"), album: "Radio City", albumID: "101"),
+            .appleMusic(id: "3", title: "Hard Times", artist: "Paramore", album: "After Laughter", albumID: "200"),
+        ]
+        let server = FakeServer(
+            artistList: [PlexArtist(ratingKey: "1", title: "Big Star")],
+            albumList: [PlexAlbum(ratingKey: "10", title: "#1 Record", parentRatingKey: "1", parentTitle: "Big Star", year: 1972, thumb: nil)]
+        )
+        let hearts = try await MergedLibrary(primary: server, secondary: music, section: "1").favoriteTracks(inSection: "1")
+        #expect(hearts.map(\.title) == ["September Gurls", "Hard Times"])
+        #expect(hearts.allSatisfy { $0.isFavorite && $0.isAppleMusic })
+        #expect(hearts.first?.grandparentRatingKey == "1")
     }
 
     @Test func nothingToAddChangesNothing() async throws {

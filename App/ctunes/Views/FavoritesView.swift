@@ -285,7 +285,7 @@ struct FavoritesView: View {
         // The one swipe left in the app: this list is the hearts, so
         // pruning it deserves the shortcut. Hearts are read-only offline.
         .swipeActions(edge: .trailing) {
-            if !offline {
+            if model.canFavorite(track) {
                 Button {
                     Task { await model.toggleFavorite(track) }
                 } label: {

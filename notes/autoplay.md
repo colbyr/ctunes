@@ -1,5 +1,11 @@
 # Autoplay: keep playing on-theme tracks when the queue runs out
 
+Status (2026-11-29): **built as a prototype on the Apple Music spike branch, with Apple
+Music's similar artists as the signal** instead of the Plex tag index planned below. See
+"Autoplay" in `notes/apple-music.md` for what was built and measured. The Plex-side plan
+that follows is kept for its measurements and for a version that needs no Apple Music.
+
+
 Status: plan only, nothing built. Measured against the real server (PMS 1.43.3) on
 2026-09-10; the probe responses are not checked in.
 

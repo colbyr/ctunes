@@ -408,7 +408,10 @@ struct AlbumMenu: View {
         // A playlist and a pin are the server's: an Apple Music album
         // gets the way out to the Music app instead.
         if album.isAppleMusic {
-            Section { OpenInMusicButton(key: album.ratingKey) }
+            Section {
+                AddToMusicLibraryButton(model: model, key: album.ratingKey)
+                OpenInMusicButton(key: album.ratingKey)
+            }
         } else {
             AddToPlaylistMenu(model: model) { await model.tracks(of: album, known: tracks) }
             // An album under an artist pin reads as pinned; removing it
@@ -735,11 +738,21 @@ struct TrackMenu: View {
                 }
             }
         }
-        // An Apple Music song has no heart, playlist or pin, which the
-        // Plex server keeps; the Music app is where it can be loved. A
+        // An Apple Music song has no playlist or pin, which the Plex
+        // server keeps; its heart is the account's favorite in Music. A
         // veto is the app's own, so the listeners apply.
         if track.isAppleMusic {
+            if model.canFavorite(track) {
+                Section {
+                    Button {
+                        Task { await model.toggleFavorite(track) }
+                    } label: {
+                        Label(favorite ? "Unfavorite" : "Favorite", systemImage: favorite ? "heart.slash" : "heart")
+                    }
+                }
+            }
             Section("From Apple Music") {
+                AddToMusicLibraryButton(model: model, key: track.ratingKey)
                 OpenInMusicButton(key: track.ratingKey)
             }
             ListenersMenu(model: model, scope: VetoScope(track: track))

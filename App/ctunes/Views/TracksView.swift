@@ -464,7 +464,7 @@ struct TracksView: View {
         .rowContextMenu { TrackMenu(model: model, track: track, placement: .list(siblings: tracks), showAlbum: false) }
         // The heart without the menu, as Favorites unfavorites. Hearts are
         // read-only offline.
-        .rowSwipe(offline || isAppleMusic ? nil : RowSwipe(
+        .rowSwipe(!model.canFavorite(track) ? nil : RowSwipe(
             title: favorite ? "Unfavorite" : "Favorite",
             systemImage: favorite ? "heart.slash" : "heart",
             tint: .heart

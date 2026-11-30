@@ -129,6 +129,13 @@ enum AppleMusicLibraryProbe {
             let downloadedAlbums = try await albumRequest.response().items.count
             let downloadedSongs = try await songRequest.response().items.count
             line("DOWNLOADED albums \(downloadedAlbums) · songs \(downloadedSongs) in \(ms(since: start))")
+            await AppleMusic.shared.refreshDownloads()
+            let mirrored = AppleMusic.shared.downloaded
+            line("  as the app has it: \(mirrored.songs.count) songs, network \(AppRuntime.shared.model.downloads.hasNetwork ? "up" : "down")")
+            for (key, count) in mirrored.albums.sorted(by: { $0.key < $1.key }).prefix(12) {
+                let title = catalog.albums.first { $0.ratingKey == key }?.title ?? "not in the grid (Plex has it)"
+                line("    \(key) \(count.done) of \(count.total) · \(title)")
+            }
         } catch {
             line("DOWNLOADED failed: \(error)")
         }
@@ -157,6 +164,37 @@ enum AppleMusicLibraryProbe {
         } catch {
             line("PLAYLISTS failed: \(error)")
         }
+
+        // MARK: Favorites
+        line()
+        do {
+            var request = MusicLibraryRequest<Playlist>()
+            request.filter(matching: \.name, equalTo: AppleMusic.favoritesPlaylistName)
+            if let playlist = try await request.response().items.first {
+                let full = try await playlist.with([.entries], preferredSource: .library)
+                let songs: [Song] = (full.entries ?? []).compactMap { entry in
+                    if case .song(let song)? = entry.item { return song }
+                    return nil
+                }
+                line("FAVORITES \(songs.count) in \"\(playlist.name)\" · more batches: \(full.entries?.hasNextBatch ?? false)")
+                for song in songs.prefix(8) {
+                    line("    \(song.title) — \(song.artistName) | id \(song.id.rawValue) | catalog \(catalogID(song) ?? "none")")
+                }
+                // Whether a star reads back as a rating of 1.
+                line("  ratings: \(await AppleMusic.shared.ratings(ofSongs: songs.compactMap(catalogID)))")
+            } else {
+                line("FAVORITES: no playlist named \"\(AppleMusic.favoritesPlaylistName)\"")
+            }
+        } catch {
+            line("FAVORITES failed: \(error)")
+        }
+        let music = AppleMusic.shared
+        line("  hearted as the app has it: \(music.favoriteKeys.count) · writes not yet in Music's list: \(music.favoriteWrites.count)")
+        for (key, write) in music.favoriteWrites.sorted(by: { $0.value.at > $1.value.at }).prefix(8) {
+            line("    \(write.favorite ? "heart" : "unheart") \(key) \(write.track?.title ?? "") · \(write.at.formatted(.iso8601))")
+        }
+        line("  calls this session:")
+        for call in music.favoriteTrace { line("    \(call)") }
 
         let report = out.joined(separator: "\n")
         log.notice("library probe finished, \(out.count) lines")

@@ -254,6 +254,11 @@ struct NowPlayingView: View {
         // Read unconditionally so the list observes queue mutations.
         let upcoming = player.upcoming
         let ended = player.hasEnded
+        // Where the listener's own picks end: the first entry autoplay
+        // appended. Read unconditionally, like the queue.
+        let appended = player.autoplayEntries
+        let firstAppended = upcoming.first { appended.contains($0.id) }?.id
+        let filling = autoplay.isFilling
 
         return Section {
             // MusicKit mutes itself under screen capture and goes on
@@ -272,6 +277,7 @@ struct NowPlayingView: View {
                 Text("Last track").foregroundStyle(.secondary)
             }
             ForEach(upcoming) { entry in
+                if entry.id == firstAppended { autoplayDivider }
                 HStack(spacing: 0) {
                     Button { player.jump(to: entry) } label: {
                         HStack(spacing: 12) {
@@ -309,6 +315,12 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            if filling, !ended {
+                Label("Finding similar music…", systemImage: "infinity")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
+            }
         } header: {
             if !ended { upNextHeader }
         }
@@ -334,7 +346,29 @@ struct NowPlayingView: View {
         .buttonStyle(.plain)
     }
 
+    private var autoplay: Autoplay { AppRuntime.shared.autoplay }
+
+    /// The line between what the listener queued and what autoplay added.
+    private var autoplayDivider: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("Autoplay", systemImage: "infinity")
+                .font(.subheadline.weight(.semibold))
+            Text("Similar to what you queued, picked by Apple Music")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.top, 8)
+        .listRowSeparator(.hidden, edges: .top)
+    }
+
     @ViewBuilder private var modeButtons: some View {
+            if autoplay.isAvailable {
+                modeButton(
+                    systemImage: "infinity",
+                    active: autoplay.isEnabled,
+                    label: autoplay.isEnabled ? "Autoplay on" : "Autoplay off"
+                ) { autoplay.isEnabled.toggle() }
+            }
             modeButton(
                 systemImage: player.repeatMode == .one ? "repeat.1" : "repeat",
                 active: player.repeatMode != .off,
@@ -751,8 +785,10 @@ struct HeartButton: View {
     var body: some View {
         // Read unconditionally so observation tracks the override map.
         let favorite = track.map { model.isFavorite($0) } ?? false
-        if let track, track.isAppleMusic {
-            // No heart to give: the slot says where the song is from.
+        let hearts = track.map { model.canFavorite($0) } ?? true
+        if let track, track.isAppleMusic, !hearts {
+            // Apple Music switched off under a queue that still holds
+            // its songs: no heart to give, the slot says the source.
             AppleMusicSourceButton(track: track)
         } else {
             heart(favorite)
@@ -821,9 +857,10 @@ struct NowPlayingStripItems: ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             let track = player.currentTrack
             let favorite = track.map { model.isFavorite($0) } ?? false
-            // The heart's slot names the source for an Apple Music song,
-            // as under the art (`AppleMusicSourceButton`).
-            if let track, track.isAppleMusic {
+            let hearts = track.map { model.canFavorite($0) } ?? true
+            // With no heart to give an Apple Music song the slot names
+            // the source, as under the art (`AppleMusicSourceButton`).
+            if let track, track.isAppleMusic, !hearts {
                 Menu {
                     Section("Playing from Apple Music") { OpenInMusicButton(key: track.ratingKey) }
                 } label: {

@@ -15,6 +15,11 @@ struct AppleMusicLibrary: SecondaryLibrary {
     func playlists() async -> [PlexPlaylist] { await AppleMusic.shared.libraryPlaylists() }
     func items(inPlaylist key: String) async throws -> [PlaylistItem] { try await AppleMusic.shared.libraryItems(inPlaylist: key) }
     func searchTracks(_ query: String) async -> [PlexTrack] { await AppleMusic.shared.librarySearch(query) }
+    func topTracks(forArtist key: String) async -> [PlexTrack] { await AppleMusic.shared.artistTopTracks(key: key) }
+    func favorites() async -> [PlexTrack] { await AppleMusic.shared.libraryFavorites() }
+    func setFavorite(key: String, favorite: Bool) async throws {
+        try await AppleMusic.shared.setLibraryFavorite(key: key, favorite: favorite)
+    }
 }
 
 /// What one read of the Music library gave. The lists come off the
@@ -27,6 +32,12 @@ struct AppleMusicLibraryRead {
     var playlists: [PlexPlaylist] = []
     var albumsByKey: [String: Album] = [:]
     var playlistsByKey: [String: Playlist] = [:]
+    /// Music's "Favorite Songs", kept out of the playlists: its songs
+    /// are the hearts (`AppleMusicFavorites.swift`).
+    var favoritesPlaylist: Playlist?
+    /// Every song and album the library holds, by key, the copies the
+    /// grid leaves out included: what "Add to Library" is hidden for.
+    var held: Set<String> = []
     /// Folded artist and album title → the album's key, for a song that
     /// names its album by title only (a playlist entry, a search hit).
     var albumKeys: [String: String] = [:]
@@ -55,7 +66,7 @@ extension AppleMusic {
     /// Forgets the last read, so the next one asks the Music library.
     func invalidateLibrary() { libraryRead = nil }
 
-    private func read() async -> AppleMusicLibraryRead {
+    func read() async -> AppleMusicLibraryRead {
         if let libraryRead, Date.now.timeIntervalSince(libraryRead.at) < AppleMusicLibraryRead.staleAfter {
             return libraryRead
         }
@@ -64,6 +75,7 @@ extension AppleMusic {
         if Self.isSample {
             let sample = Sample.library()
             libraryRead = sample
+            Task { await self.refreshDownloads() }
             return sample
         }
         #endif
@@ -73,6 +85,11 @@ extension AppleMusic {
         let read = await task.value
         reading = nil
         libraryRead = read
+        // An add the library now lists needs no memory of its own.
+        libraryAdds.subtract(read.held)
+        let held = read.held.union(libraryAdds)
+        if held != libraryKeys { libraryKeys = held }
+        Task { await self.refreshDownloads() }
         return read
     }
 
@@ -84,6 +101,7 @@ extension AppleMusic {
             // date (measured: `lastPlayedDate` on 0 of 139 albums).
             var plays: [String: (count: Int, last: Date?)] = [:]
             for song in try await MusicLibraryRequest<Song>().response().items {
+                if let id = Self.key(of: song) { read.held.insert(AppleMusicID.songKey(id)) }
                 guard let album = song.albumTitle else { continue }
                 var entry = plays[album] ?? (0, nil)
                 entry.count += song.playCount ?? 0
@@ -91,8 +109,28 @@ extension AppleMusic {
                 plays[album] = entry
             }
             let day = Date.ISO8601FormatStyle().year().month().day()
+            // Music can hold one album twice: two editions, or a copy it
+            // made when the album was downloaded from the catalog while
+            // some of its songs were already in the library. One tile,
+            // the copy with downloads first, then the fuller one.
+            var downloadedRequest = MusicLibraryRequest<Album>()
+            downloadedRequest.includeOnlyDownloadedContent = true
+            let downloadedIDs = Set(((try? await downloadedRequest.response().items) ?? []).map(\.id))
+            var best: [String: Album] = [:]
+            var order: [String] = []
             for album in try await MusicLibraryRequest<Album>().response().items {
-                guard let id = Self.key(of: album) else { continue }
+                if let id = Self.key(of: album) { read.held.insert(AppleMusicID.albumKey(id)) }
+                let match = MusicMatch.key(artist: album.artistName, title: album.title)
+                guard let held = best[match] else {
+                    best[match] = album
+                    order.append(match)
+                    continue
+                }
+                let rank = { (album: Album) in (downloadedIDs.contains(album.id) ? 1 : 0, album.trackCount) }
+                if rank(album) > rank(held) { best[match] = album }
+            }
+            for match in order {
+                guard let album = best[match], let id = Self.key(of: album) else { continue }
                 let key = AppleMusicID.albumKey(id)
                 let played = plays[album.title]
                 let mapped = PlexAlbum.appleMusic(
@@ -107,7 +145,7 @@ extension AppleMusic {
                 guard read.albumsByKey[key] == nil else { continue }
                 read.albums.append(mapped)
                 read.albumsByKey[key] = album
-                read.albumKeys[MusicMatch.key(artist: album.artistName, title: album.title)] = key
+                read.albumKeys[match] = key
             }
             for artist in try await MusicLibraryRequest<Artist>().response().items {
                 read.artists.append(PlexArtist(
@@ -117,6 +155,10 @@ extension AppleMusic {
                 ))
             }
             for playlist in try await MusicLibraryRequest<Playlist>().response().items {
+                if playlist.name == Self.favoritesPlaylistName, playlist.kind != .userShared, read.favoritesPlaylist == nil {
+                    read.favoritesPlaylist = playlist
+                    continue
+                }
                 let key = AppleMusicID.playlistKey(playlist.id.rawValue)
                 // `smart` is what makes a playlist read-only on every
                 // screen, which is all the app can offer one of these.
@@ -200,7 +242,7 @@ extension AppleMusic {
 
     /// A song met outside its album (a playlist entry, a search hit),
     /// with the album's key when the library has the album.
-    private func libraryTrack(_ song: Song, in read: AppleMusicLibraryRead) -> PlexTrack? {
+    func libraryTrack(_ song: Song, in read: AppleMusicLibraryRead) -> PlexTrack? {
         guard let id = Self.key(of: song) else { return nil }
         remember(song, as: id)
         let albumKey = song.albumTitle.flatMap { read.albumKeys[MusicMatch.key(artist: song.artistName, title: $0)] }
