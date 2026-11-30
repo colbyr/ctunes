@@ -37,6 +37,21 @@ extension AppleMusic {
         }
     }
 
+    /// The one album to offer for a suggested artist the library has
+    /// nothing by: the first the catalog features, else their first full
+    /// album. Nil when the catalog has neither, or no such artist.
+    func featuredAlbum(forArtist key: String) async -> PlexAlbum? {
+        guard !Self.isSample, let folded = AppleMusicID.artistName(in: key), let artist = catalogArtists[folded] else { return nil }
+        let id = artist.id.rawValue
+        if let known = featuredAlbums[id] { return known }
+        guard let full = try? await artist.with([.featuredAlbums, .fullAlbums]),
+              let pick = full.featuredAlbums?.first ?? full.fullAlbums?.first
+        else { return nil }
+        let mapped = album(pick, artistKey: key)
+        featuredAlbums[id] = mapped
+        return mapped
+    }
+
     /// What an artist the library has nothing by plays: the catalog's top
     /// songs for the name in the key. Empty when the catalog has no
     /// artist of exactly that name.

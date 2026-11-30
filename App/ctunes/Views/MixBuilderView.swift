@@ -46,7 +46,10 @@ struct MixBuilderView: View {
     @State private var memo = ViewMemo()
     @State private var loaded = false
     /// Artists like the picks, from Apple Music, offered above the pool.
-    @State private var suggestions: [PlexArtist] = []
+    @State private var suggestions: [Suggestion] = []
+    /// The unit those are in, and whether a first batch is on its way.
+    @State private var suggestionKind: MixPickKind?
+    @State private var suggestionsLoading = false
     /// The picks made from that strip. They don't seed it: the strip
     /// would re-deal under the finger with every tap.
     @State private var suggested: Set<String> = []
@@ -136,10 +139,16 @@ struct MixBuilderView: View {
         return artists.filter { downloaded.contains($0.ratingKey) }
     }
 
+    /// One thing the strip offers, in the pool's own unit.
+    private enum Suggestion {
+        case artist(PlexArtist)
+        case album(PlexAlbum)
+    }
+
     /// The artists the picks name, one per pick: an artist, or an
     /// album's. What the suggestions are like.
     private var suggestionSeeds: [String] {
-        guard loaded, AppleMusic.shared.isBrowsable else { return [] }
+        guard loaded, AppleMusic.shared.isBrowsable, kind == .artist || kind == .album else { return [] }
         return draft.picks.filter { !suggested.contains($0.id) }.compactMap { pick in
             switch pick.kind {
             case .artist: pick.title
@@ -149,40 +158,88 @@ struct MixBuilderView: View {
         }
     }
 
-    private func loadSuggestions(for seeds: [String]) async {
+    /// What the strip is asked again for: the seeds, and the unit the
+    /// pool is showing.
+    private var suggestionInputs: [String] { [kind.rawValue] + suggestionSeeds }
+
+    private func loadSuggestions() async {
+        let seeds = suggestionSeeds, kind = kind
         guard !seeds.isEmpty else {
             suggestions = []
+            suggestionsLoading = false
             return
         }
+        // The other unit's tiles would be wrong; the same unit's stay up
+        // until the new ones land.
+        if suggestionKind != kind { suggestions = [] }
+        suggestionKind = kind
+        suggestionsLoading = suggestions.isEmpty
+        defer { if !Task.isCancelled { suggestionsLoading = false } }
         // A few taps in a row ask once.
         try? await Task.sleep(for: .milliseconds(400))
+        #if DEBUG
+        // `CTUNES_DEV_SUGGEST_SLOW=1` holds the ghosts up for a look.
+        if ProcessInfo.processInfo.environment["CTUNES_DEV_SUGGEST_SLOW"] != nil { try? await Task.sleep(for: .seconds(6)) }
+        #endif
         guard !Task.isCancelled else { return }
         let picked = Set(draft.picks.filter { $0.kind == .artist && !suggested.contains($0.id) }.map { MusicMatch.key($0.title) })
-        let found = await AppleMusic.shared.suggestions(for: seeds, libraryArtists: artists, excluding: picked)
+        let similar = await AppleMusic.shared.suggestions(for: seeds, libraryArtists: artists, excluding: picked)
+        guard !Task.isCancelled else { return }
+        var found: [Suggestion] = similar.map { .artist($0) }
+        if kind == .album { found = await albumSuggestions(from: similar).map { .album($0) } }
         guard !Task.isCancelled else { return }
         withAnimation(.snappy) { suggestions = found }
     }
 
-    /// The strip's tiles: no vetoed artist, and under Downloaded only
-    /// the pool's own rule.
-    private var suggestionItems: [Item] {
-        let downloadable = downloadedOnly ? Set(browsableArtists.map(\.ratingKey)) : nil
-        return suggestions
-            .filter { downloadable?.contains($0.ratingKey) ?? true }
-            .map { artist in
-                var item = item(artist: artist)
-                if artist.isAppleMusic && !artists.contains(where: { $0.ratingKey == artist.ratingKey }) {
-                    item = Item(pick: item.pick, subtitle: "Apple Music", vetoed: item.vetoed)
+    /// One album per suggested artist: the most played of theirs in the
+    /// library, or the one the catalog features for an artist the library
+    /// has nothing by. The artists' order kept.
+    private func albumSuggestions(from similar: [PlexArtist]) async -> [PlexAlbum] {
+        let byArtist = Dictionary(grouping: albums, by: \.artistKey)
+        let rotation = rotation
+        // Asked together, read back in the artists' order.
+        let asks = similar.map { artist in
+            Task { @MainActor () -> PlexAlbum? in
+                if let owned = byArtist[artist.ratingKey], !owned.isEmpty {
+                    return AlbumView.mostPlayed.sorted(owned, rotation: rotation).first
                 }
-                return item
+                return await AppleMusic.shared.featuredAlbum(forArtist: artist.ratingKey)
             }
-            .filter { !$0.vetoed }
+        }
+        var found: [PlexAlbum] = []
+        for ask in asks {
+            if let album = await ask.value { found.append(album) }
+        }
+        return found
     }
 
-    /// A row of artists like the picks, each a pick at a tap.
+    /// The strip's tiles: nothing vetoed, and under Downloaded only the
+    /// pool's own rule.
+    private var suggestionItems: [Item] {
+        let downloadableArtists = downloadedOnly ? Set(browsableArtists.map(\.ratingKey)) : nil
+        return suggestions.compactMap { suggestion -> Item? in
+            switch suggestion {
+            case .artist(let artist):
+                guard downloadableArtists?.contains(artist.ratingKey) ?? true else { return nil }
+                let item = item(artist: artist)
+                // One the library has nothing by says where it is from.
+                guard artist.isAppleMusic, !artists.contains(where: { $0.ratingKey == artist.ratingKey }) else { return item }
+                return Item(pick: item.pick, subtitle: "Apple Music", vetoed: item.vetoed)
+            case .album(let album):
+                guard !downloadedOnly || model.downloads.hasDownloads(album) else { return nil }
+                return item(album: album)
+            }
+        }
+        .filter { !$0.vetoed }
+    }
+
+    /// A row like the picks, each tile a pick at a tap; ghosts of the
+    /// tiles while the first batch is on its way.
     @ViewBuilder private var suggestionStrip: some View {
         let items = suggestionItems
-        if !items.isEmpty, needle.isEmpty {
+        let round = kind == .artist
+        let tile: CGFloat = round ? 88 : 104
+        if needle.isEmpty, !items.isEmpty || suggestionsLoading {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Suggestions").font(.headline)
@@ -192,27 +249,59 @@ struct MixBuilderView: View {
                 .padding(.horizontal, Self.margin)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(items) { item in
-                            let isSelected = draft.contains(item.id)
-                            Button {
-                                if !isSelected { suggested.insert(item.id) }
-                                draft.toggle(item.pick)
-                            } label: {
-                                MixTile(item: item, selected: isSelected, url: model.library?.artworkURL(item.thumb))
-                                    .frame(width: 88)
+                        if items.isEmpty {
+                            ForEach(0..<6, id: \.self) { _ in
+                                SuggestionGhost(round: round).frame(width: tile)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(isSelected ? "Remove \(item.title)" : "Add \(item.title)")
-                            .contextMenu { menu(for: item) }
+                        } else {
+                            ForEach(items) { item in
+                                let isSelected = draft.contains(item.id)
+                                Button {
+                                    if !isSelected { suggested.insert(item.id) }
+                                    draft.toggle(item.pick)
+                                } label: {
+                                    MixTile(item: item, selected: isSelected, url: model.library?.artworkURL(item.thumb))
+                                        .frame(width: tile)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(isSelected ? "Remove \(item.title)" : "Add \(item.title)")
+                                .contextMenu { menu(for: item) }
+                            }
                         }
                     }
                     .padding(.horizontal, Self.margin)
                     .padding(.vertical, 4)
                 }
+                .scrollDisabled(items.isEmpty)
+                .accessibilityLabel(items.isEmpty ? "Loading suggestions" : "Suggestions")
             }
             .padding(.top, 10)
             .padding(.bottom, 4)
             .transition(.opacity)
+        }
+    }
+
+    /// A tile's outline while its suggestion loads: the art's shape and
+    /// a bar for the name, breathing.
+    private struct SuggestionGhost: View {
+        let round: Bool
+        @State private var dim = false
+
+        var body: some View {
+            VStack(alignment: round ? .center : .leading, spacing: round ? 8 : 6) {
+                Group {
+                    if round { Circle().fill(.quaternary) } else { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
+                }
+                .aspectRatio(1, contentMode: .fit)
+                Capsule().fill(.quaternary).frame(width: 56, height: 9).padding(.vertical, 3)
+                // An album tile has its artist under the title.
+                if !round { Capsule().fill(.quaternary).frame(width: 40, height: 7).padding(.vertical, 1) }
+            }
+            .frame(maxWidth: .infinity, alignment: round ? .center : .leading)
+            .opacity(dim ? 0.45 : 1)
+            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dim)
+            .onAppear { dim = true }
+            .accessibilityHidden(true)
         }
     }
 
@@ -451,7 +540,7 @@ struct MixBuilderView: View {
             if route.mixID != nil, old != nil, new == nil { dismiss() }
         }
         .onChange(of: draft.picks) { draft.save(model) }
-        .task(id: suggestionSeeds) { await loadSuggestions(for: suggestionSeeds) }
+        .task(id: suggestionInputs) { await loadSuggestions() }
         .task(id: model.libraryRevision) {
             await load()
             #if DEBUG
@@ -593,12 +682,18 @@ struct MixBuilderView: View {
         }
     }
 
+    /// A suggested album the pool doesn't hold: the catalog's.
+    private func suggestedAlbum(_ key: String) -> PlexAlbum? {
+        for case .album(let album) in suggestions where album.ratingKey == key { return album }
+        return nil
+    }
+
     @ViewBuilder private func menu(for item: Item) -> some View {
         switch item.kind {
         case .artist:
             ArtistMenu(model: model, ratingKey: item.key, title: item.title, showMixer: false)
         case .album:
-            if let album = albums.first(where: { $0.ratingKey == item.key }) {
+            if let album = albums.first(where: { $0.ratingKey == item.key }) ?? suggestedAlbum(item.key) {
                 AlbumMenu(model: model, album: album, showMixer: false)
             }
         case .playlist:

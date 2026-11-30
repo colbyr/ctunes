@@ -592,6 +592,12 @@ a "Suggestions" row above the pool, each tile an artist pick at a tap.
   `MergedLibrary.tracks(forArtist:)` answers for one with the catalog's
   top songs (ten, `artistTopTracks`), so the pick plays, pins and shuffles
   like any other. Its tile says "Apple Music".
+- **The strip is in the pool's unit.** Under Albums each suggested
+  artist gives one album: their most played in the library, or for an
+  artist the library has nothing by the first album the catalog features
+  (`featuredAlbum`, else their first full album), an ordinary `am-album:`
+  pick. Under Playlists there is no strip. Ghost tiles stand in while the
+  first batch loads (`CTUNES_DEV_SUGGEST_SLOW=1` holds them up).
 - Vetoed artists are left out; under the builder's Downloaded filter only
   artists with downloads are offered. Hidden while the pool is searched.
 - Open: the artist page of an `am-artist:` pick nothing is owned by shows

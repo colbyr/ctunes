@@ -68,6 +68,8 @@ final class AppleMusic {
     /// Catalog artists met as suggestions, by folded name, for an artist
     /// pick the library has nothing by (`AppleMusicSuggestions.swift`).
     @ObservationIgnored var catalogArtists: [String: Artist] = [:]
+    /// The album a suggested artist is offered by, by artist id.
+    @ObservationIgnored var featuredAlbums: [String: PlexAlbum] = [:]
 
     /// The `am:` keys of the hearted songs, as the last read of Music's
     /// favorites and the writes made here leave them
@@ -312,7 +314,7 @@ final class AppleMusic {
         self.album(album, artistKey: MusicMatch.artistKey(for: album.artistName, in: artists))
     }
 
-    private func album(_ album: Album, artistKey: String?) -> PlexAlbum {
+    func album(_ album: Album, artistKey: String?) -> PlexAlbum {
         if let url = album.url { urls[AppleMusicID.albumKey(album.id.rawValue)] = url }
         return PlexAlbum.appleMusic(
             id: album.id.rawValue, title: album.title, artist: album.artistName, artistKey: artistKey,

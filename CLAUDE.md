@@ -1023,6 +1023,7 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_APPLE_MUSIC` | `sample` answers every Apple Music request from made-up records (search's group, the artist page's shelf, an `am-album:<id>` in `CTUNES_DEV_ALBUM`, and a small library merged into the grids: two artists, five albums, a playlist), since MusicKit has no account in a simulator; `queue` also puts two sample songs after the playing track. Nothing plays (`notes/apple-music.md`) |
 | `CTUNES_DEV_AUTOPLAY_PROBE` | runs the autoplay probe once the catalog loads (`AppleMusicAutoplayProbe`): `rotation` seeds from the top of On Rotation, anything else is seed artist names separated by `\|`. The report is logged under category `AppleMusic` and written to the temporary directory, with `autoplay-probe-status.txt` beside it saying where the run has got to. Needs a real Apple Music account, so the Mac build ("Designed for iPad"), not a simulator |
 | `CTUNES_DEV_HEART` | an album's key (`am-album:550` with the sample library): toggles the heart on its first track once the library is open, as a tap on its row would |
+| `CTUNES_DEV_SUGGEST_SLOW` | `1` holds the mix builder's Suggestions on its ghost tiles for six seconds before the lookup |
 | `CTUNES_DEV_URL` | a `ctunes://` URL, opened a few seconds after launch the way a widget's link would; `simctl openurl` from the terminal stops at the "Open in…?" prompt |
 
 **Every secret a script reads is in the 1Password vault "Apple Developer"**
