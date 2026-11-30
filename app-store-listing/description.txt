@@ -16,7 +16,7 @@ TAILOR TRACKS FOR WHO'S LISTENING
 • Listeners and Shortcuts sync through your own iCloud account
 
 QUICK MIX
-• Pick some artists, albums or playlists, or nothing at all for the whole library, then Play, Shuffle or Mix Albums
+• Pick some artists, albums or playlists, then Play, Shuffle or Mix Albums
 • Save a mix as a Shortcut and play it from Home, a widget or Siri
 • Shuffle spreads out artists and albums, so one record doesn't hog the queue
 
