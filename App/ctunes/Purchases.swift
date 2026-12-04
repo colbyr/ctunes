@@ -60,7 +60,12 @@ final class Purchases {
     var problem: String?
 
     /// The sheet to show, presented by the topmost host.
-    var offer: Offer?
+    var offer: Offer? {
+        didSet { if offer != nil { offeredThisLaunch = true } }
+    }
+    /// The offer has been up since launch, whatever raised it. A rating
+    /// isn't asked for in the same sitting (`ReviewRequests`).
+    @ObservationIgnored private(set) var offeredThisLaunch = false
     /// The views that can present the offer, in the order they came on
     /// screen (`hostsUnlockOffer`). The last one presents it: a sheet
     /// can't be put up from under another sheet, so Settings and Now
@@ -138,6 +143,14 @@ final class Purchases {
 
     /// The App Store said this copy was bought while the app had a price.
     var boughtWhilePaid: Bool { saved.facts.boughtWhilePaid }
+
+    /// The App Store has said what this copy is, or a tester has. Until
+    /// then `access` is the benefit of the doubt.
+    var hasAnswer: Bool { saved.answered || override != nil }
+
+    /// TestFlight, App Review or a development build, by the App Store's
+    /// own word.
+    var isSandbox: Bool { saved.sandbox }
 
     /// Whether a tester's override counts: never on the production store.
     var canOverride: Bool {
@@ -253,7 +266,7 @@ final class Purchases {
     /// copy that has neither bought nor tried, and the notice that a
     /// trial has ended. Nothing until the App Store has answered.
     var pendingNotice: Offer? {
-        guard saved.answered || override != nil else { return nil }
+        guard hasAnswer else { return nil }
         switch access.settled() {
         case .notStarted where !welcomed: return .welcome
         case .expired(let ended) where endedNoticed != ended: return .ended

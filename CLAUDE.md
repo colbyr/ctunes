@@ -389,6 +389,28 @@ any state and makes the two buttons pretend; it shows and counts only
 when the verified `AppTransaction` is not production (TestFlight, App
 Review, a development build) or in a debug build.
 
+**The app asks for an App Store rating** (`ReviewRequests.swift`, owned
+by `AppRuntime`; `ReviewTiming` in PlexKit, tested): five seconds after a
+whole album, playlist or mix starts from a screen (`AppModel.recordMix`
+calls `collectionStarted`; the car and Siri don't record, so they never
+cue it), when `ReviewTiming.isDue` says so: whole collections played on
+five different days, the first a week or more ago (read from the recent
+mixes' play dates, no counter of its own), the full app open (bought or
+inside the trial, never an ended trial or one not started), once per
+version (`review.askedVersion`). Not in a launch where the unlock offer
+has been up (`Purchases.offeredThisLaunch`), not before the App Store
+has answered (`hasAnswer`), not with a CarPlay scene connected, and only
+in a window in front with nothing presented over it but Now Playing
+(`quietForReview()` on `PresentedNowPlaying`, counted against the
+window's presented view controllers), since starting an album lands
+there. It goes through `AppStore.requestReview(in:)` on the scene, not a
+view's `requestReview`, so nothing hangs off `LibraryView`. **The system
+decides whether anything shows**: three times a year at most, always in
+a development build, **never on TestFlight**, so the simulator is the
+only place to see it; a release build on the sandbox store doesn't ask
+at all, which keeps a TestFlight run from marking the version asked. Settings' Rate Disc Changer row is a link to the
+store's write-review page, since a button may not be tied to the request.
+
 `PlexClient` is an actor that injects the Plex identity headers in one place;
 no call site should build them by hand. `PlexAuth`, `PlexServerDirectory` and
 `PlexLibrary` are actors layered on it.
@@ -925,6 +947,7 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_LISTENERS_SHEET` | `1` opens the Listeners sheet once albums load; `detail` opens the page of the first listener with a veto, else the first listener's |
 | `CTUNES_DEV_SETTINGS` | `1` opens the Settings sheet once albums load; `storage` opens it on the Storage page, `full` on the Full Version page |
 | `CTUNES_DEV_ACCESS` | `fresh`, `trial`, `ending` (two minutes left), `expired` or `unlocked`: starts in that state of the trial with its notices not yet shown, so `fresh` puts the welcome sheet up and `expired` the "trial ended" one. The simulator has no App Store account, so without it the app is simply open. With `CTUNES_DEV_PIN` the download is turned away and the offer goes up |
+| `CTUNES_DEV_REVIEW` | `1` makes the rating request 15s after launch as if an album had just started, with the listening counted as done and no version as asked; the trial, the offer and what is on screen are still checked, logged under category `Review`. Needs `CTUNES_DEV_ACCESS=trial` or `unlocked`: the simulator's App Store never answers |
 | `CTUNES_DEV_SCROLL` | a point offset, scrolls the browse root, album, artist or Favorites page there once it loads, to see the collapsed title over artwork and the toolbar icons |
 | `CTUNES_DEV_OFFLINE` | `1` skips discovery and opens the saved library with the connection unreachable; "Try again" and the retry timer connect for real |
 | `CTUNES_DEV_PIN` | `1` pins the `CTUNES_DEV_ALBUM` album once its tracks load; `artist` pins its artist; `track` pins its first track; `playlist` pins the `CTUNES_DEV_PLAYLIST` playlist once its items load |

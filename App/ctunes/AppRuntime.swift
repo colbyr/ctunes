@@ -24,6 +24,8 @@ final class AppRuntime {
     /// the same reason as the model: the car and an intent ask it with
     /// no window up.
     let purchases = Purchases()
+    /// Asks for an App Store rating once someone has listened enough.
+    let reviews: ReviewRequests
 
     private init() {
         // One cache with two roots, shared by the player (window prefetch)
@@ -41,6 +43,7 @@ final class AppRuntime {
         let store = OfflineStore(directory: support, cache: cache)
         player = AudioPlayer(cache: cache)
         model = AppModel(offline: store, cache: cache)
+        reviews = ReviewRequests(model: model, purchases: purchases)
 
         // The player's stream failures go through the same rediscovery as
         // a browse fetch. The library is handed over here, before the
@@ -56,6 +59,7 @@ final class AppRuntime {
         // on a launch that is already locked.
         model.downloads.permit = { [purchases] in purchases.require(.downloads) }
         model.downloads.locked = !purchases.isFull
+        model.collectionStarted = { [reviews] in reviews.collectionStarted() }
         followAccess()
         followModel()
         followSavedQueue()
@@ -64,6 +68,15 @@ final class AppRuntime {
         Task { await model.bootstrap() }
         #if DEBUG
         SiriDevHook.run()
+        // `CTUNES_DEV_REVIEW=1` makes the rating request once launch has
+        // settled, as if an album had just started: no hook can tap Play.
+        if ReviewRequests.forced {
+            let reviews = reviews
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(10))
+                reviews.collectionStarted()
+            }
+        }
         // `CTUNES_DEV_URL` opens a `ctunes://` URL a few seconds after
         // launch, the way a widget's link would: `simctl openurl` from the
         // terminal is another app's link and stops at the "Open in…?"

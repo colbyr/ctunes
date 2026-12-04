@@ -34,6 +34,7 @@ struct SettingsSheet: View {
                 downloadsSection
                 listenersSection
                 storageSection
+                rateSection
                 testerSection
                 accountSection
             }
@@ -292,6 +293,27 @@ struct SettingsSheet: View {
         if inventory.favoritesPinned { parts.append("Favorites") }
         let size = "\(DownloadText.bytes(model.downloads.usage)) downloaded"
         return parts.isEmpty ? size : "\(size) · \(parts.joined(separator: ", "))"
+    }
+
+    /// A link, not the system's prompt: that one may show nothing, so
+    /// Apple asks that no button be tied to it. This opens the App Store
+    /// on Write a Review.
+    @ViewBuilder private var rateSection: some View {
+        Section {
+            Link(destination: ReviewRequests.writeReviewURL) {
+                HStack(spacing: 12) {
+                    Image(systemName: "star")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    Text("Rate Disc Changer")
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .foregroundStyle(.primary)
+        }
     }
 
     @ViewBuilder private var accountSection: some View {

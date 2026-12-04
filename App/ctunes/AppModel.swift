@@ -919,6 +919,10 @@ final class AppModel {
     /// The mix that started the player's queue and the entry it started
     /// on, so its card reads Playing for as long as that queue lasts.
     private(set) var playingMix: (key: String, entry: PlayQueue<PlexTrack>.Entry.ID)?
+    /// Called as a whole collection starts from a screen: the runtime's
+    /// cue that picking music is done (`ReviewRequests`). The car and
+    /// Siri play without recording, so they never cue it.
+    @ObservationIgnored var collectionStarted: (@MainActor () -> Void)?
 
     /// One more play of these picks, which `player` has just started:
     /// any whole collection played anywhere, or a mix of them.
@@ -926,6 +930,7 @@ final class AppModel {
         recentHistory = RecentMixes.recording(picks, style: style, at: .now, in: recentHistory)
         saveRecentMixes()
         playingMix = player.queue.entries.first.map { (RecentMix.key(for: picks), $0.id) }
+        collectionStarted?()
     }
 
     /// Whether the queue the mix with this key started is still playing.

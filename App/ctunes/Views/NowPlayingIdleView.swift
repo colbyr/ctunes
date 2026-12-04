@@ -309,6 +309,8 @@ struct PresentedNowPlaying: View {
         // A download asked for from a menu in here raises the offer over
         // this sheet rather than under it.
         .hostsUnlockOffer()
+        // Starting an album lands here, so a rating may be asked for over it.
+        .quietForReview()
     }
 
     @ViewBuilder private var idle: some View {
