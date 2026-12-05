@@ -72,8 +72,12 @@ public actor TrackCache {
     private var pinsDeferred = false
     /// Whether pin fetches may run at all. The app turns it off while the
     /// full app is locked (`Access`): the pins stay recorded and the files
-    /// already down keep playing, but nothing new is fetched for one. The
-    /// window is untouched, since streaming is the free side.
+    /// already down keep playing, but nothing new is fetched for one and
+    /// **nothing new lands in the pinned root**: a pinned track the window
+    /// fetches because it is playing goes to the cache root like any
+    /// other, and a pin made over a cached file leaves it there, until
+    /// pins are allowed again and take them over. The window is
+    /// untouched, since streaming is the free side.
     private var pinsAllowed = true
     /// Whether a fetch may use cellular data. The gate above is what stops
     /// the pump; this rides on each request as the backstop, so a path that
@@ -204,14 +208,9 @@ public actor TrackCache {
             guard let path = source.cachePath else { continue }
             pinned[path] = source.quality
             if pinnedURL(path, part: source.part) != nil { continue }
-            if let cached = cachedURL(path, part: source.part, atLeast: source.quality) {
-                let destination = pinnedDirectory.appending(path: path).deletingLastPathComponent()
-                    .appending(path: cached.lastPathComponent)
-                if (try? move(cached, to: destination)) != nil {
-                    eventContinuation.yield(.finished(path))
-                    continue
-                }
-            }
+            // Held with the rest while pins are off: it waits in the
+            // queue and is taken over when they come back.
+            if pinsAllowed, adoptCached(source, path: path) { continue }
             // An in-flight fetch that is as good as the pin wants lands in
             // the pinned root on its own; one for a lesser copy, or on an
             // address the library has left, makes way for the pin's.
@@ -227,6 +226,17 @@ public actor TrackCache {
             pinQueue.append(source)
         }
         startPump()
+    }
+
+    /// Makes a file in the cache root the pin's own, when it is as good
+    /// as the pin asks: renamed into the pinned root, never fetched twice.
+    private func adoptCached(_ source: TrackSource, path: String) -> Bool {
+        guard let cached = cachedURL(path, part: source.part, atLeast: source.quality) else { return false }
+        let destination = pinnedDirectory.appending(path: path).deletingLastPathComponent()
+            .appending(path: cached.lastPathComponent)
+        guard (try? move(cached, to: destination)) != nil else { return false }
+        eventContinuation.yield(.finished(path))
+        return true
     }
 
     /// Drops the pins: cancels a fetch that only the pin wanted, or renames
@@ -278,11 +288,17 @@ public actor TrackCache {
     }
 
     /// Holds the pin queue for as long as it is off (a fetch in flight
-    /// finishes); the pump picks the queue up again when it comes back.
+    /// finishes, into the cache root); the pump picks the queue up again
+    /// when it comes back, after the pins take over whatever the window
+    /// put in the cache root for them meanwhile.
     public func setPinsAllowed(_ allowed: Bool) {
         guard allowed != pinsAllowed else { return }
         pinsAllowed = allowed
-        if allowed { startPump() }
+        guard allowed else { return }
+        pinQueue.removeAll { source in
+            source.cachePath.map { adoptCached(source, path: $0) } ?? false
+        }
+        startPump()
     }
 
     /// Whether the pump may run. The app closes the gate on cellular when
@@ -409,8 +425,9 @@ public actor TrackCache {
 
         // Decided now, not when the fetch started: a track pinned while its
         // window fetch was in flight lands in the pinned root, if the copy
-        // is as good as the pin asked for.
-        let root = pinned[path].map(source.quality.satisfies) == true ? pinnedDirectory : directory
+        // is as good as the pin asked for. Never while pins are off: the
+        // pinned root doesn't grow under a lock.
+        let root = pinsAllowed && pinned[path].map(source.quality.satisfies) == true ? pinnedDirectory : directory
         let destination = root.appending(path: filePath)
         try move(temp, to: destination)
         #if os(iOS)

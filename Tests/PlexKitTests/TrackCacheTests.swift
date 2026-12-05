@@ -445,4 +445,44 @@ struct TrackCacheTests {
         #expect(cache.isPinned(server: "M", part: CacheTestSupport.part(id: 1)))
     }
 
+    @Test("pins not allowed, a pinned track the window fetches lands in the cache root, and the pin takes it over when allowed")
+    func pinsNotAllowedWindowFetch() async throws {
+        let (cache, _, counter) = try CacheTestSupport.makeCache()
+        let source = CacheTestSupport.source(id: 1)
+        await cache.setPinsAllowed(false)
+        await cache.pin([source])
+        // The track comes up to play: fetched like any other.
+        await cache.retain(window: [source])
+        try await cache.drain()
+        #expect(counter.count == 1)
+        #expect(cache.localURL(for: source) != nil, "it plays from disk")
+        #expect(!cache.isPinned(server: "M", part: source.part), "but is no download")
+        #expect(await cache.pinnedFiles().isEmpty)
+
+        await cache.setPinsAllowed(true)
+        try await cache.drain()
+        #expect(counter.count == 1, "renamed, not fetched twice")
+        #expect(cache.isPinned(server: "M", part: source.part))
+    }
+
+    @Test("pins not allowed, a pin over a cached file leaves it in the cache root until allowed")
+    func pinsNotAllowedCachedFile() async throws {
+        let (cache, _, counter) = try CacheTestSupport.makeCache()
+        let source = CacheTestSupport.source(id: 1)
+        await cache.retain(window: [source])
+        try await cache.drain()
+        #expect(counter.count == 1)
+
+        await cache.setPinsAllowed(false)
+        await cache.pin([source])
+        try await cache.drain()
+        #expect(!cache.isPinned(server: "M", part: source.part))
+        #expect(await cache.pinnedFiles().isEmpty)
+
+        await cache.setPinsAllowed(true)
+        try await cache.drain()
+        #expect(counter.count == 1)
+        #expect(cache.isPinned(server: "M", part: source.part))
+    }
+
 }
