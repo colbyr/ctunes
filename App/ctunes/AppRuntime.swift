@@ -54,11 +54,14 @@ final class AppRuntime {
             return recovered
         }
         player.queueKeyProvider = { [model] in model.storageKey("playQueue") }
-        // A download started without the full app raises the offer
-        // instead; set before bootstrap so nothing is fetched for a pin
-        // on a launch that is already locked.
+        // A download, a mix or a listener asked for without the full app
+        // raises the offer instead; set before bootstrap so nothing is
+        // fetched for a pin, and no veto applies, on a launch that is
+        // already locked.
         model.downloads.permit = { [purchases] in purchases.require(.downloads) }
-        model.downloads.locked = !purchases.isFull
+        model.permit = { [purchases] in purchases.require($0) }
+        model.locked = !purchases.isFull
+        player.streamQualityLocked = !purchases.isFull
         model.collectionStarted = { [reviews] in reviews.collectionStarted() }
         followAccess()
         followModel()
@@ -165,22 +168,21 @@ final class AppRuntime {
         }
     }
 
-    /// The full app opening or closing: the cache holds or releases the
-    /// pin queue, the widgets draw their cards or the lock, and Siri is
-    /// told the playlist names again, which it couldn't ask for locked.
+    /// The full app opening or closing: the vetoes stop or apply again,
+    /// the cache holds or releases the pin queue, streams go back to the
+    /// original or to the quality chosen, and the widgets draw the lock
+    /// or their cards.
     private func followAccess() {
-        let model = model, purchases = purchases
+        let model = model, player = player, purchases = purchases
         Task { @MainActor in
             var full: Bool?
             for await current in Observations({ purchases.isFull }) where current != full {
                 let unlocked = full == false && current
                 full = current
-                model.downloads.locked = !current
+                model.locked = !current
+                player.streamQualityLocked = !current
                 WidgetFeedWriter.setLocked(!current)
-                if unlocked {
-                    CtunesShortcuts.updateAppShortcutParameters()
-                    await model.resumeDownloads()
-                }
+                if unlocked { await model.resumeDownloads() }
             }
         }
     }

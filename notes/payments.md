@@ -47,13 +47,95 @@ costing buyers").
 
 - **Trial length**: 14 days.
 - **After the trial**: browsing and streaming stay; downloads, CarPlay,
-  Siri and the widgets lock. Listeners and mixes stay free.
+  Siri and the widgets lock. Listeners and mixes stay free (both
+  halves reversed 2026-12-03, below: mixes and listeners lock, Siri
+  and the widgets don't).
 - **Files already downloaded** stay on disk and keep playing; only new
   downloads lock. A pin still coming down reads as waiting.
 - **Where the trial starts**: one sheet the first time a library opens
   and has loaded, so the server question is answered before StoreKit
   shows up. Start Free Trial, Unlock Now, or Not Now, which is the free
   side with the offer a tap on any Download away.
+
+## Changed 2026-12-03, from a TestFlight pass
+
+- **Locked, nothing shows as downloaded.** The first build kept every
+  mark and read a pin still coming down as waiting, so a cover's button
+  on a downloaded album offered Remove with the trial over. Now no tile,
+  row or track carries a mark, the cover's button is the bare arrow, and
+  it, every menu's Download and the Downloaded filter's chip raise the
+  offer. A filter left on reads as off. The files still play, online
+  and off, as the terms promise.
+- **The Storage page is the exception**: it lists what is on disk and
+  removes it, locked or not, or the space could never be had back.
+- **Settings' Full Version row** is the same row in every state, an
+  open lock during a trial and once unlocked, a closed one before a
+  trial and after one ends. Unlocked, it opens the page's thank-you.
+- **Mixes and listeners are part of the full app.** They are what only
+  this app does, and a free side that kept them gave away the reason to
+  pay: what was left to buy was downloads and three ways in, which
+  Plexamp has. Favorites stay free: hearts are Plex's own ratings, the
+  page is a playlist like any other, and Play and Shuffle on it are a
+  whole collection, below.
+- **Locked, the mix row stays where it is**, pins and recents alike,
+  each card with a lock where its style glyph was and no menu. A card,
+  the Mix button, Create Mix on any menu and a widget's link to a
+  multi-pick mix raise the offer. The favorites' own card is the one
+  that still plays, below. Nothing is deleted: pins, recents and the
+  builder's unplayed picks come back with the unlock.
+- **One collection played whole is free**: Play, Shuffle and Mix Albums
+  on an album, an artist, a playlist or the favorites, from its page or
+  its menu. It is still recorded as a recent, so the row is current the
+  day it unlocks. The line is the builder and its cards, not the
+  shuffle.
+- **Locked, nobody is listening.** No veto applies anywhere, the chips
+  draw off, and a chip, the plus, a menu's Listeners item and Settings'
+  Listeners row raise the offer. The roster, the vetoes and who was
+  listening are kept (and still sync) and apply again with the unlock.
+  So an ended trial can put a vetoed artist back in front of the kids:
+  that is the feature stopping, and the terms say listeners stop.
+- **Siri is free; the streaming quality setting is not** (same day,
+  after the first locked build). The offer lists six things: mixes,
+  listeners, downloads, CarPlay, widgets, streaming quality, and the
+  terms name them. Siri no longer answers
+  "that needs the full Disc Changer": every App Shortcut plays one
+  collection, which is free on the screens too.
+- **The widgets stay locked.** They were freed for an hour and put
+  back: their cards are the pinned mixes, so a free widget played a mix
+  whose card in the app wore a lock. `PlayMixIntent` is turned away
+  locked for the same reason, which only the Shortcuts app can reach,
+  since a locked widget draws no button.
+- **Favorites are free all the way through, their card included.**
+  The heart was locked for an hour and freed again: it is the server's
+  own rating, every Plex client sets it, and a heart that refuses reads
+  as broken rather than basic. With the heart working, a lock on the
+  Shuffle Favorites card was the confusing part, so a card whose picks
+  are the favorites alone is no mix (`AppModel.locks(mix:)`): it plays
+  locked, from the row and from `PlayMixIntent`. Its menu's Create Mix,
+  Edit Mix and Pin… still raise the offer. Every other card locks, a
+  recent of one album too, which the album's own page still plays.
+- **Locked, every stream is the original.** The quality chosen is kept
+  and applies again with the unlock; the prefetch window follows, so
+  the play cache holds originals too. Settings shows Streaming Quality
+  as Original, and Download Quality and Download on Cellular as they
+  were left, each with a lock where the control was and the offer on a
+  tap. Download on Cellular stays in force as it was left: it only ever
+  holds the cache back, and turning it on behind someone's back would
+  spend their data.
+- **The home screen has a line for it** (`FullVersionLine`), under the
+  listener chips: the days left through the trial, in the accent for
+  the last three, "Free trial ended" after, and the way back to the
+  offer for someone who closed the welcome with Not Now. It opens the
+  offer rather than buying: a trial starts from the screen with its
+  terms.
+- **Nothing new lands in the downloads folder while locked.** The pin
+  queue was already held; two side doors were not. A pinned track not
+  yet down was fetched by the play cache when it came up to play and
+  filed as a download, and a track newly under a pin (a new heart with
+  the favorites pinned) whose file was in the play cache was renamed
+  into the downloads. Both now stay in the play cache until the unlock
+  takes them over (`TrackCache`, tested). The play cache itself still
+  runs: it is how streaming plays, and it is evicted.
 
 ## Design
 
@@ -89,14 +171,28 @@ StoreKit and keeps them in `UserDefaults`:
 - **Before the trial starts the sheet says** how long it is, what stops
   after, and the price (3.1.1): `UnlockView.terms`. The price is
   `Product.displayPrice`, never a string in the app.
-- **The gates.** Downloads: every new pin and retry is turned away with
-  the offer (`Downloads.permit`), and the cache holds its pin queue
-  (`TrackCache.setPinsAllowed`) so a reconcile fetches nothing either.
-  CarPlay: a message root. Siri and the Shortcuts app:
-  `IntentPlayback.ready()` throws `IntentFailure.locked`. Widgets: the
-  feed carries `locked` and they draw a lock that links to
+- **The gates.** The runtime mirrors `purchases.isFull` into
+  `AppModel.locked`, which the screens read and which sets
+  `ListenerRoster.locked` and `Downloads.locked`; a tap asks
+  `AppModel.permitted(_:)`, which is `purchases.require` and has raised
+  the offer when it says no. Listeners: locked, the roster answers that
+  nobody is active, so `roster.hidden` is empty for every caller (the
+  screens, the car, Siri, a mix) with no call site changed. Mixes: the
+  cards, the Mix button, `LibraryActions.open` for the mixer's routes,
+  the deep link and `MixDraft.play`. Streaming quality:
+  `AudioPlayer.streamQualityLocked`, read through
+  `effectiveStreamQuality`. Downloads: every new pin and retry
+  is turned away with
+  the offer (`Downloads.permit`), the cache holds its pin queue
+  (`TrackCache.setPinsAllowed`) so a reconcile fetches nothing either,
+  and the screens draw no download state (`Downloads.state` is `.none`
+  while locked; the Storage page reads `Downloads.onDisk`).
+  CarPlay: a message root.
+  Widgets: the feed carries `locked` and they draw a lock that links to
   `ctunes://unlock`, since a button that plays nothing is worse than
-  saying so.
+  saying so; `IntentPlayback.play(mixID:)` throws
+  `IntentFailure.locked` for any pin but the favorites alone. Siri and
+  the rest of the Shortcuts app ask nothing.
 - **Expiry never cuts a drive.** The car's root is read when the car
   connects and only ever raised after that. The "trial ended" sheet goes
   up the next time the app is in front.
@@ -120,12 +216,34 @@ simulator has no App Store account at all. So:
   shown and honoured only when the verified `AppTransaction` is not
   production, which also means App Review could find it; the long press
   is what keeps it out of their way.
+- **A locked screen with no notice over it**: the override and the
+  notice's date as launch arguments, which `UserDefaults` reads ahead of
+  what is stored and never saves. `simctl launch <device>
+  com.colbyr.ctunes -access.override '<data>…</data>'
+  -access.endedNoticed '<date>…</date>'`, the data being base64 of
+  `{"state":"expired","setAt":818000000}` and the date `setAt` less a
+  day (`2026-12-02T14:13:20Z`); `-access.welcomed YES` does the same
+  for `fresh`. `-albumDownloadedOnly YES` turns the filter on.
+- **`CTUNES_DEV_MIX`, `CTUNES_DEV_LISTENERS_SHEET` and `CTUNES_DEV_PIN`
+  go through the gates** a tap would, so with a locked state the offer
+  goes up in their place. `CTUNES_DEV_LISTENING` with a seeded veto
+  shows the vetoes dropping: "2 albums hidden" unlocked, "Everything"
+  locked.
+- **The quality lock** shows in the player's log: with `-streamQuality
+  kbps192` as a launch argument, an album not on disk loads as
+  `stream(192k)` in a trial and as `stream` locked.
+  `CTUNES_DEV_INTENT=play:<album>` starts one with no tap, which also
+  shows Siri playing while locked; `mix:<title>` is the widget's tap
+  and logs `failed: locked` for any pin but the favorites'.
 - **No `.storekit` file.** The scheme reference can't be checked from the
   terminal, and the simulator launched by `simctl` ignores it anyway.
 
 Not yet seen working: a real sandbox purchase (it needs the products in
-App Store Connect), the widgets' locked drawing, and the car's locked
-root, which the terminal can't open.
+App Store Connect), the widgets' locked drawing (the feed's flag is
+checked, in the App Group's `widget.json`), and the car's locked root,
+which the terminal can't open. The simulator can't be tapped
+either, so a locked card, chip and menu item were each read as drawn
+and their gate seen through a dev hook, never pressed.
 
 ## Release
 
@@ -146,7 +264,9 @@ root, which the terminal can't open.
    hour. **The price never goes to free over 1.1.0**: that gives the
    whole app away with no way to take it back.
 5. Listing copy, below.
-6. Review notes: the demo Plex account as before
+6. **The in-app purchases' review screenshot** is the welcome sheet
+   with four features; shoot it again with the six it lists now.
+7. Review notes: the demo Plex account as before
    (`notes/app-review-account.md`), plus that the trial starts from the
    sheet over the library and Settings → Full Version.
 
@@ -155,7 +275,11 @@ root, which the terminal can't open.
 `app-store-listing/promotion.txt` and `description.txt` both lead with
 "Pay once". That becomes "Try everything free for 14 days. After that, one
 purchase unlocks it for good: no subscription, no ads, no tracking." No
-dollar figure in the listing: the price differs by territory.
+dollar figure in the listing: the price differs by territory. The
+description sells mixes and listeners first, and both are now part of
+the full version: say which parts are free (browsing, streaming,
+playlists, favorites) and which the trial covers, or the first review
+is "it locked my mixes".
 
 ## What to expect, and what to watch
 

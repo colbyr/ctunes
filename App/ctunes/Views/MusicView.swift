@@ -36,7 +36,11 @@ struct MusicView: View {
     @Environment(LibraryNavigator.self) private var navigator
     @Environment(MixDraft.self) private var draft
     @AppStorage("albumView") private var view: AlbumView = .mostPlayed
-    @AppStorage("albumDownloadedOnly") private var downloadedOnly = false
+    @AppStorage("albumDownloadedOnly") private var wantsDownloadedOnly = false
+    /// The filter is part of downloads: with the full app locked the
+    /// page shows the whole library whatever was chosen, and the chip's
+    /// tap raises the offer.
+    private var downloadedOnly: Bool { wantsDownloadedOnly && !model.downloads.locked }
     @AppStorage("browseSubject") private var subject: BrowseSubject = .albums
     @AppStorage("browseLayout") private var layout: BrowseLayout = .grid
 
@@ -303,7 +307,7 @@ struct MusicView: View {
                 // Who is listening, and the download filter, under the
                 // title: they decide the mixes as well as the grid.
                 VStack(alignment: .leading, spacing: 0) {
-                    ListenerChips(model: model, artists: artists, downloadedOnly: $downloadedOnly)
+                    ListenerChips(model: model, artists: artists, downloadedOnly: $wantsDownloadedOnly)
                         .padding(.bottom, 8)
                     if let mode = bannerMode {
                         OfflineBanner(mode: mode) {
@@ -311,6 +315,9 @@ struct MusicView: View {
                         }
                         .padding(.init(top: 8, leading: Self.margin, bottom: 4, trailing: Self.margin))
                     }
+                    // The trial's countdown, or the way to the offer;
+                    // nothing once unlocked.
+                    FullVersionLine(margin: Self.margin)
                     // The mixes: the mixer's button, the pinned ones, then
                     // what was played here, a row that scrolls.
                     let mixes = RecentMixItem.all(model, pinned: visibleShortcuts).filter { $0.picks.isEmpty || !$0.picks.allSatisfy(isHidden) }
@@ -414,7 +421,9 @@ struct MusicView: View {
         .task(id: model.libraryRevision) {
             await load()
             #if DEBUG
-            if ProcessInfo.processInfo.environment["CTUNES_DEV_LISTENERS_SHEET"] != nil {
+            // As a tap on the chips' plus would: locked, the offer.
+            if ProcessInfo.processInfo.environment["CTUNES_DEV_LISTENERS_SHEET"] != nil,
+               model.permitted(.listeners) {
                 showingListeners = true
             }
             if ProcessInfo.processInfo.environment["CTUNES_DEV_SETTINGS"] != nil {

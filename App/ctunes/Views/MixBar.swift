@@ -109,8 +109,10 @@ final class MixDraft {
 
     /// The picks in the bar: played without opening Now Playing, after
     /// which the bar gives way to the mini player and the picks clear.
+    /// Mixes are part of the full app: locked, this and a card's tap
+    /// raise the offer instead, unless the picks are the favorites alone.
     func play(_ style: PlayStyle, actions: LibraryActions) {
-        guard loadingStyle == nil, loadingKey == nil else { return }
+        guard loadingStyle == nil, loadingKey == nil, actions.model.permitted(mix: picks) else { return }
         let picks = picks
         loadingStyle = style
         Task {
@@ -123,7 +125,7 @@ final class MixDraft {
 
     /// A Recent card: the same, but what is picked stays picked.
     func play(_ picks: [MixPick], style: PlayStyle, actions: LibraryActions) {
-        guard loadingStyle == nil, loadingKey == nil else { return }
+        guard loadingStyle == nil, loadingKey == nil, actions.model.permitted(mix: picks) else { return }
         let key = RecentMix.key(for: picks)
         loadingKey = key
         Task {
@@ -480,6 +482,13 @@ struct RecentMixItem: Identifiable {
 /// The row of mix cards on the Music screen. A tap plays the mix in its
 /// style without opening Now Playing; a long press plays it another
 /// way, opens it, edits a pinned one's picks, pins or unpins it.
+///
+/// Mixes are part of the full app. Locked, the row stays as it was, so
+/// what unlocking brings back is in view: each card carries a lock in
+/// place of its style, has no menu, and like the Mix button raises the
+/// offer when tapped. The favorites' own card is the exception
+/// (`AppModel.locks(mix:)`): hearts are free, so it plays and keeps its
+/// menu, whose ways into the builder raise the offer.
 struct MixesRow: View {
     let model: AppModel
     let items: [RecentMixItem]
@@ -532,7 +541,9 @@ struct MixesRow: View {
                 // tile for it: always first, at the left edge, there even
                 // with no mixes. Outlined, not a raised card, so it doesn't
                 // read as a mix.
-                Button { navigator.open(.mix(MixRoute())) } label: {
+                Button {
+                    if model.permitted(.mixes) { navigator.open(.mix(MixRoute())) }
+                } label: {
                     VStack(alignment: .leading) {
                         Image(systemName: "square.stack")
                             .font(.title2.weight(.semibold))
@@ -571,10 +582,11 @@ struct MixesRow: View {
                         RecentMixCard(model: model, item: item,
                                       playing: model.isPlaying(mix: item.key, player: player),
                                       paused: !player.isPlaying,
-                                      loading: draft.loadingKey == item.key)
+                                      loading: draft.loadingKey == item.key,
+                                      locked: model.locks(mix: item.picks))
                     }
                     .buttonStyle(.plain)
-                    .contextMenu { menu(item) }
+                    .contextMenu { if !model.locks(mix: item.picks) { menu(item) } }
                     .id(slot)
                 }
             }
@@ -653,16 +665,20 @@ struct MixesRow: View {
                     afterMenu { open(item.picks[0]) }
                 }
             }
+            // The builder and pinning are the full app's, also from the
+            // favorites' card, whose menu shows while the rest are locked.
             Button("Create Mix", systemImage: MenuSymbol.createMix) {
-                navigator.open(.mixer(item.picks))
+                if model.permitted(.mixes) { navigator.open(.mixer(item.picks)) }
             }
             if let pinned = item.pinned {
                 Button("Edit Mix", systemImage: "pencil") {
-                    afterMenu { navigator.open(.mix(MixRoute(mixID: pinned.id))) }
+                    if model.permitted(.mixes) { afterMenu { navigator.open(.mix(MixRoute(mixID: pinned.id))) } }
                 }
             } else {
                 Button("Pin…", systemImage: "pin") {
-                    pinning = PinRequest(picks: item.picks, style: item.style, editing: nil)
+                    if model.permitted(.mixes) {
+                        pinning = PinRequest(picks: item.picks, style: item.style, editing: nil)
+                    }
                 }
             }
         }
@@ -686,6 +702,8 @@ struct RecentMixCard: View {
     /// The player is paused, so a playing card shows a pause glyph.
     let paused: Bool
     let loading: Bool
+    /// Mixes are locked: a lock stands where the style's glyph would.
+    var locked = false
 
     /// The most art a card shows; the last stands for the rest too.
     static let maxShown = 4
@@ -734,7 +752,10 @@ struct RecentMixCard: View {
                 // player is paused; the ring around the card says which.
                 HStack(spacing: 6) {
                     Group {
-                        if loading {
+                        if locked {
+                            Image(systemName: "lock.fill")
+                                .accessibilityLabel("Locked")
+                        } else if loading {
                             ProgressView().controlSize(.mini)
                         } else if playing {
                             // Both glyphs always laid out, one faded in: the

@@ -351,9 +351,11 @@ Album grids widen their tile minimum on a regular width. The Mac runs iPad
 points at 77%, so a 1400pt Mac window is ~1818 iPad points.
 
 **The full app is a purchase** (`Purchases.swift`, `Access` in PlexKit,
-`UnlockView.swift`, `notes/payments.md`): browsing and streaming are free
-for good; downloads, CarPlay, Siri and the widgets are free for a 14-day
-trial and then one non-consumable. `AppRuntime.purchases` reads StoreKit
+`UnlockView.swift`, `notes/payments.md`): browsing and streaming at the
+original quality are free for good, and so are hearts and Siri; mixes,
+listeners, downloads, CarPlay, the widgets and the streaming quality
+setting (`Access.Feature`, in the order the offer lists them) are free
+for a 14-day trial and then one non-consumable. `AppRuntime.purchases` reads StoreKit
 (`AppTransaction` for a copy bought while the app had a price,
 `Transaction.latest(for:)` for the two products) into `Access.Facts`, kept
 in `UserDefaults` so a launch with no App Store has the last answer, and
@@ -367,17 +369,67 @@ nothing is offered, a product with no record leaves the saved fact alone,
 and only a refund takes the unlock away. `Purchases.paidUntil` is when
 the app's price went to free, nil while it has one (every production copy
 is then a buyer's): **set it in the build that ships the day the price
-changes**. The gates: `Downloads.permit` turns away every new pin and
+changes**. **The screens read `model.locked` and a tap asks
+`model.permitted(_:)`**, which has already raised the offer when it
+answers false; the runtime sets both from `purchases.isFull`
+(`followAccess`), and `locked` passes itself to `Downloads.locked` and
+`ListenerRoster.locked`. **Locked, nobody is listening**: `roster.active`
+is empty and `isActive` false, so `roster.hidden` hides nothing on any
+screen, and the listeners, their vetoes and who was listening are kept
+and apply again unlocked. The chips draw off with no menu, and a chip,
+the plus, a menu's Listeners item (one button in the submenu's place)
+and Settings' Listeners row (a lock where the chevron was) raise the
+offer. **Locked, the mix row stays** so what unlocking brings back is in
+view: each card wears a lock where its style glyph was and has no menu,
+and a card, the Mix button, Create Mix (`LibraryActions.open` turns
+away `LibraryRoute.opensMixer`), a `ctunes://mix/` link that lands on
+the builder and both `MixDraft.play`s ask `permitted(.mixes)`. Play,
+Shuffle and Mix Albums on one album, artist, playlist or the favorites
+stay free from its page and menu and are still recorded as recents.
+**Favorites are free throughout**, hearts included (a heart is the
+server's own rating, which every Plex client sets), so **the
+favorites' own card is no mix**: `model.locks(mix:)` and
+`permitted(mix:)` let a card whose picks are the favorites alone draw
+and play as ever, its menu's ways into the builder (Create Mix, Edit
+Mix, Pin…) still asking `permitted(.mixes)`. A lock on that card
+beside a heart that worked only confused. **Locked, every stream is the
+original** (`AudioPlayer.streamQualityLocked`, set by the runtime;
+everything but Settings reads `effectiveStreamQuality`), the choice
+kept for the unlock; Settings' Streaming Quality, Download Quality and
+Download on Cellular rows show the value in effect with a lock where
+the control was and raise the offer (`lockedSetting`). **Siri and the
+Shortcuts app are free**: `IntentPlayback.ready()` asks nothing of
+`purchases`; only `play(mixID:)`, the widgets' tap and a Shortcuts
+action, throws `IntentFailure.locked`, for any pin but the favorites
+alone, since a pinned mix is a mix.
+**The widgets are part of the full app**: the feed carries `locked`
+(`WidgetFeedWriter.setLocked`), which they draw as a lock linking to
+`ctunes://unlock`. The other gates:
+`Downloads.permit` turns away every new pin and
 retry (`permitted()`, also asked by the model's playlist, favorites and
 artist pins) and `Downloads.locked` holds the cache's pin queue
 (`TrackCache.setPinsAllowed`), so a reconcile fetches nothing either
-while files already down keep playing; `CarPlayController` shows a
+while files already down keep playing. **The pinned root never grows
+under the lock**: a pinned track the window fetches because it is
+playing lands in the cache root, a pin over a cached file leaves it
+there, and both are taken over when pins are allowed again. **Locked, nothing on the
+browsing screens reads as downloaded**: `Downloads.state` answers
+`.none`, so no tile or row carries a mark, the cover's button is the
+bare arrow and every menu's item is Download, all of which raise the
+offer; the Downloaded filter reads off whatever was stored and its chip
+raises the offer too. What plays is unchanged (`hasDownloads`,
+`canPlay`), and the Storage page alone reads `Downloads.onDisk`, so the
+files can still be seen and removed. `CarPlayController` shows a
 message root, read when the car connects and only ever raised after, so a
-trial that ends mid-drive keeps its screen; `IntentPlayback.ready()`
-throws `IntentFailure.locked`; and the widget feed carries `locked`
-(`WidgetFeedWriter.setLocked`), which the widgets draw as a lock linking
-to `ctunes://unlock`. The offer is one view, `UnlockView`, as a sheet
-(`Purchases.offer`) and as Settings' Full Version page; it states the
+trial that ends mid-drive keeps its screen. **The home screen says where
+the trial stands** (`FullVersionLine`, under the listener chips on the
+browse root): "Free trial · N days left" while it runs, the count in the
+accent for the last three days, "Free trial ended" after, "Try
+everything free for 14 days" before one starts, nothing once unlocked
+or before the App Store has answered; a tap opens the offer, never a
+purchase. The offer is one view, `UnlockView`, as a sheet
+(`Purchases.offer`) and as Settings' Full Version page (one row in
+every state, its lock open while the full app is); it states the
 trial's length, what stops and the price before the trial starts, which
 the guideline requires. **The sheet is presented by the topmost host**
 (`hostsUnlockOffer()`: the library, Settings, the Now Playing
@@ -727,7 +779,8 @@ in `allListeners` (what is saved and synced) and answers for one,
 `hidden` and every count carry only that library's, and a toggle files
 the veto under it. A veto from another library is neither listed nor
 applied. A decoded veto with no library (from before this) is dropped.
-`roster.hidden` is a `VetoSet` of the active
+`roster.hidden` (empty while the full app is locked, `roster.locked`)
+is a `VetoSet` of the active
 listeners' keys per kind, with one rule everywhere: an item is hidden by
 its own veto or any wider one (`hides(album)`, `hides(track)`), and
 playing a collection skips only what is hidden *inside* it
@@ -946,7 +999,7 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_RESUME` | `1` plays the queue restored from the last session once the server answers, so every screen shows a track playing (the App Store shots) |
 | `CTUNES_DEV_LISTENERS_SHEET` | `1` opens the Listeners sheet once albums load; `detail` opens the page of the first listener with a veto, else the first listener's |
 | `CTUNES_DEV_SETTINGS` | `1` opens the Settings sheet once albums load; `storage` opens it on the Storage page, `full` on the Full Version page |
-| `CTUNES_DEV_ACCESS` | `fresh`, `trial`, `ending` (two minutes left), `expired` or `unlocked`: starts in that state of the trial with its notices not yet shown, so `fresh` puts the welcome sheet up and `expired` the "trial ended" one. The simulator has no App Store account, so without it the app is simply open. With `CTUNES_DEV_PIN` the download is turned away and the offer goes up |
+| `CTUNES_DEV_ACCESS` | `fresh`, `trial`, `ending` (two minutes left), `expired` or `unlocked`: starts in that state of the trial with its notices not yet shown, so `fresh` puts the welcome sheet up and `expired` the "trial ended" one. The simulator has no App Store account, so without it the app is simply open. With `CTUNES_DEV_PIN` the download is turned away and the offer goes up, for an album already down as well, as a tap on its cover would; `CTUNES_DEV_MIX` and `CTUNES_DEV_LISTENERS_SHEET` are turned away the same way |
 | `CTUNES_DEV_REVIEW` | `1` makes the rating request 15s after launch as if an album had just started, with the listening counted as done and no version as asked; the trial, the offer and what is on screen are still checked, logged under category `Review`. Needs `CTUNES_DEV_ACCESS=trial` or `unlocked`: the simulator's App Store never answers |
 | `CTUNES_DEV_SCROLL` | a point offset, scrolls the browse root, album, artist or Favorites page there once it loads, to see the collapsed title over artwork and the toolbar icons |
 | `CTUNES_DEV_OFFLINE` | `1` skips discovery and opens the saved library with the connection unreachable; "Try again" and the retry timer connect for real |

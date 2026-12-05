@@ -116,6 +116,39 @@ final class AppModel {
     /// waits on iCloud.
     private(set) var roster = ListenerRoster()
 
+    /// The full app is locked (`Purchases`; set by the runtime, which owns
+    /// them). Mixes, listeners and downloads are part of it, and this is
+    /// what their screens read: locked, no veto applies and nobody reads
+    /// as listening (`ListenerRoster.locked`), the mix cards and the
+    /// builder raise the offer, and nothing reads as downloaded
+    /// (`Downloads.locked`).
+    var locked = false {
+        didSet {
+            guard locked != oldValue else { return }
+            roster.locked = locked
+            downloads.locked = locked
+        }
+    }
+    /// Asks whether a part of the full app may be used. False has already
+    /// told the person why (the unlock offer goes up), so the caller just
+    /// stops. Set by the runtime.
+    @ObservationIgnored var permit: (@MainActor (Access.Feature) -> Bool)?
+
+    /// Whether `feature` may be used; see `permit`.
+    @discardableResult
+    func permitted(_ feature: Access.Feature) -> Bool { permit?(feature) ?? true }
+
+    /// Whether a card of these picks is locked with the full app. The
+    /// favorites alone are not a mix: they are free everywhere, so their
+    /// card plays like the Favorites page's own Shuffle, and a lock on it
+    /// beside a heart that works only confused.
+    func locks(mix picks: [MixPick]) -> Bool { locked && picks != [.favorites] }
+
+    /// Whether a mix of these picks may play: the favorites alone always,
+    /// anything else as `permitted(.mixes)`, which raises the offer.
+    @discardableResult
+    func permitted(mix picks: [MixPick]) -> Bool { picks == [.favorites] || permitted(.mixes) }
+
     /// The play buttons at the top of the Music screen: mixes saved from
     /// the builder, in their order. Per library, since every pick is that
     /// library's content: one list per account and library under
@@ -841,6 +874,7 @@ final class AppModel {
                 roster = .starter(paletteSize: ListenerPalette.colors.count)
             }
             roster.library = libraryID
+            roster.locked = locked
             if NSUbiquitousKeyValueStore.default.data(forKey: key) == nil {
                 pushListenersToCloud()
             }
@@ -848,6 +882,7 @@ final class AppModel {
             seedDevelopmentListeners()
         } else {
             roster = ListenerRoster(library: libraryID)
+            roster.locked = locked
         }
         libraryChanged(force: true)
     }
@@ -1137,6 +1172,8 @@ final class AppModel {
     /// Hearts are read-only with no server: a queued toggle would need an
     /// outbox. The library asks for the favorites again after the write,
     /// and the pinned group follows the saved list through `libraryDidSave`.
+    /// Free with or without the full app: a heart is the server's own
+    /// rating, which every Plex client sets.
     func toggleFavorite(_ track: PlexTrack) async {
         guard let library, library.isConnected else { return }
         let previous = favoriteOverrides[track.ratingKey]

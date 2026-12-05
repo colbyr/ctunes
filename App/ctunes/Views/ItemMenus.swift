@@ -55,6 +55,14 @@ enum LibraryRoute: Hashable {
     /// "Create a mix" on a card or an item's menu.
     case mixer([MixPick])
     case favorites
+
+    /// Whether the route lands on the mixer, which the full app gates.
+    var opensMixer: Bool {
+        switch self {
+        case .mix, .mixer: true
+        case .artist, .album, .playlist, .favorites: false
+        }
+    }
 }
 
 /// The work behind the menu items. Built by each menu from the environment
@@ -162,6 +170,9 @@ struct LibraryActions {
 
     func download(_ album: PlexAlbum, known: [PlexTrack]?) async {
         guard let library = model.library, library.isConnected else { return }
+        // Asked before the fetch, so a locked download raises the offer
+        // at the tap rather than once the track list is in.
+        guard model.downloads.permitted() else { return }
         let tracks = await model.tracks(of: album, known: known)
         guard !tracks.isEmpty else { return }
         model.downloads.pin(album, tracks: tracks, section: model.selectedSection?.key ?? "", library: library)
@@ -185,11 +196,14 @@ struct LibraryActions {
     /// finishes the job); while a pin is coming down, Stop; while it
     /// waits, Retry and Cancel; once it is down, Remove. Cancel and Remove
     /// ask first; Stop is the one that doesn't, since it is in flight.
+    /// With the full app locked nothing reads as downloaded, so every
+    /// item offers Download, which the unlock offer answers; removing a
+    /// file is the Storage page's.
     @ViewBuilder
     func downloadItems(pinned: Bool, state: DownloadState, download: @escaping () -> Void, remove: @escaping @MainActor () -> Void) -> some View {
         if !offline {
             Section {
-                if !pinned {
+                if !pinned || model.downloads.locked {
                     Button(action: download) {
                         Label("Download", systemImage: "arrow.down.circle")
                     }
@@ -223,8 +237,10 @@ struct LibraryActions {
     }
 
     /// Navigation from inside the Now Playing cover closes it first; the
-    /// column stays where it is.
+    /// column stays where it is. The mixer is part of the full app:
+    /// locked, Create Mix raises the offer over whatever is up instead.
     func open(_ route: LibraryRoute) {
+        if route.opensMixer, !model.permitted(.mixes) { return }
         if nowPlaying.isShown, !nowPlaying.isColumn { nowPlaying.isShown = false }
         navigator.open(route)
     }
@@ -758,12 +774,23 @@ struct TrackMenu: View {
 /// album and artist pages toggle. A listener whose wider veto already
 /// covers the item (the album's artist, say) shows off and disabled with
 /// the reason, since flipping it here couldn't change what they hear.
-/// Works offline; the roster never leaves the phone.
+/// Works offline; the roster never leaves the phone. With the full app
+/// locked it is one item, which raises the offer.
 struct ListenersMenu: View {
     let model: AppModel
     let scope: VetoScope
 
     var body: some View {
+        if model.locked {
+            Button { model.permitted(.listeners) } label: {
+                Label("Listeners", systemImage: "person.2")
+            }
+        } else {
+            menu
+        }
+    }
+
+    private var menu: some View {
         Menu {
             Section("Who hears \(scope.veto.title)") {
                 ForEach(model.roster.listeners) { listener in

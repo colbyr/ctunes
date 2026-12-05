@@ -94,22 +94,17 @@ struct SettingsSheet: View {
 
     // MARK: - Sections
 
-    /// The trial and the unlock, at the head of the list while there is
-    /// something to do about them. A copy bought while the app had a
-    /// price sees nothing here: nothing changed for it.
+    /// The trial and the unlock, at the head of the list: one row in
+    /// every state, its lock open while the full app is (a running trial
+    /// or the unlock) and closed otherwise. A copy bought while the app
+    /// had a price sees nothing here: nothing changed for it.
     @ViewBuilder private var fullVersionSection: some View {
         let access = purchases.access.settled()
-        if access == .unlocked {
-            if !purchases.boughtWhilePaid {
-                Section {
-                    LabeledContent("Full Version", value: "Unlocked")
-                }
-            }
-        } else {
+        if access != .unlocked || !purchases.boughtWhilePaid {
             Section {
                 NavigationLink(value: Page.fullVersion) {
                     HStack(spacing: 12) {
-                        Image(systemName: "lock.open")
+                        Image(systemName: access.isFull() ? "lock.open" : "lock")
                             .foregroundStyle(Color.accentText)
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
@@ -194,37 +189,60 @@ struct SettingsSheet: View {
         )
     }
 
+    /// The streaming quality is part of the full app: locked, the row
+    /// says what streams (the original) and raises the offer.
     @ViewBuilder private var playbackSection: some View {
         Section {
-            Picker("Streaming Quality", selection: Binding(
-                get: { player.streamQuality },
-                set: { player.streamQuality = $0 }
-            )) {
-                ForEach(StreamQuality.allCases, id: \.self) { quality in
-                    Text(quality.label).tag(quality)
+            if model.locked {
+                lockedSetting("Streaming Quality", value: StreamQuality.original.label) {
+                    model.permitted(.streamingQuality)
                 }
+            } else {
+                Picker("Streaming Quality", selection: Binding(
+                    get: { player.streamQuality },
+                    set: { player.streamQuality = $0 }
+                )) {
+                    ForEach(StreamQuality.allCases, id: \.self) { quality in
+                        Text(quality.label).tag(quality)
+                    }
+                }
+                .pickerStyle(.navigationLink)
+                .disabled(offline)
             }
-            .pickerStyle(.navigationLink)
-            .disabled(offline)
         } header: {
             Text("Playback")
+        } footer: {
+            if model.locked {
+                Text("Streams play at their original quality. Choosing a lower bitrate is part of the full version.")
+            }
         }
     }
 
     /// The download quality mirrors the streaming one but is its own
     /// setting: downloads mostly happen at home. The cellular switch
-    /// gates the whole pump, pins and the play cache alike.
+    /// gates the whole pump, pins and the play cache alike. Locked, both
+    /// read as they were left and raise the offer: there is nothing new
+    /// to download for them to decide.
     @ViewBuilder private var downloadsSection: some View {
         @Bindable var downloads = model.downloads
         Section {
-            Picker("Download Quality", selection: $downloads.quality) {
-                ForEach(StreamQuality.allCases, id: \.self) { quality in
-                    Text(quality.label).tag(quality)
+            if model.locked {
+                lockedSetting("Download Quality", value: downloads.quality.label) {
+                    _ = model.downloads.permitted()
                 }
+                lockedSetting("Download on Cellular", value: downloads.allowsCellular ? "On" : "Off") {
+                    _ = model.downloads.permitted()
+                }
+            } else {
+                Picker("Download Quality", selection: $downloads.quality) {
+                    ForEach(StreamQuality.allCases, id: \.self) { quality in
+                        Text(quality.label).tag(quality)
+                    }
+                }
+                .pickerStyle(.navigationLink)
+                Toggle("Download on Cellular", isOn: $downloads.allowsCellular)
+                    .tint(Color.amber)
             }
-            .pickerStyle(.navigationLink)
-            Toggle("Download on Cellular", isOn: $downloads.allowsCellular)
-                .tint(Color.amber)
         } header: {
             Text("Downloads")
         } footer: {
@@ -232,7 +250,27 @@ struct SettingsSheet: View {
         }
     }
 
+    /// A setting that belongs to the full app, while it is locked: its
+    /// name, the value in effect, a lock where the control was, and the
+    /// offer on a tap, which this sheet hosts.
+    private func lockedSetting(_ title: String, value: String, ask: @escaping () -> Void) -> some View {
+        Button(action: ask) {
+            HStack(spacing: 8) {
+                Text(title)
+                Spacer(minLength: 8)
+                Text(value).foregroundStyle(.secondary)
+                Image(systemName: "lock.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+
     private var downloadsFooter: String {
+        if model.locked {
+            return "Downloads are part of the full version. Music already downloaded keeps playing."
+        }
         var lines = ["Existing downloads keep their quality."]
         if !model.downloads.allowsCellular {
             // Off parks the play cache too, which is the part nobody
@@ -242,19 +280,37 @@ struct SettingsSheet: View {
         return lines.joined(separator: " ")
     }
 
+    /// Listeners are part of the full app: locked, the row keeps its
+    /// place and its names, wears a lock where the chevron was, and
+    /// raises the offer, which this sheet hosts.
     @ViewBuilder private var listenersSection: some View {
         Section {
-            NavigationLink(value: Page.listeners) {
-                HStack(spacing: 12) {
-                    Image(systemName: "person.2")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Listeners")
-                        Text(listenersSummary)
-                            .font(.caption).foregroundStyle(.secondary)
+            if model.locked {
+                Button { model.permitted(.listeners) } label: {
+                    HStack(spacing: 12) {
+                        listenersRow
+                        Spacer(minLength: 0)
+                        Image(systemName: "lock.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
                     }
                 }
+                .foregroundStyle(.primary)
+            } else {
+                NavigationLink(value: Page.listeners) { listenersRow }
+            }
+        }
+    }
+
+    private var listenersRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "person.2")
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Listeners")
+                Text(listenersSummary)
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }

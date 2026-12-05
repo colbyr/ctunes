@@ -54,7 +54,9 @@ final class Downloads {
     @ObservationIgnored var permit: (@MainActor () -> Bool)?
     /// The full app is locked: downloads are part of it. The pins stay
     /// and the files already down keep playing, but the cache fetches
-    /// nothing new for a pin, so one still coming down reads as waiting.
+    /// nothing new for a pin, and nothing on the browsing screens reads
+    /// as downloaded (`state`); only the Storage page still does
+    /// (`onDisk`), so the files can be removed.
     var locked = false {
         didSet { if locked != oldValue { applyGate() } }
     }
@@ -178,12 +180,58 @@ final class Downloads {
         !connected || !downloadsAllowed || locked ? state.waiting : state
     }
 
+    /// What the browsing screens draw: the marks on art, the row glyphs,
+    /// the menus. With the full app locked that is nothing, so the cover's
+    /// button is the bare arrow, and its tap (like the menus' Download)
+    /// is turned away with the offer. What plays is a separate question
+    /// (`hasDownloads`, `canPlay`): a file on disk still does.
+    private func shown(_ state: DownloadState) -> DownloadState {
+        locked ? .none : state
+    }
+
     func state(_ album: PlexAlbum) -> DownloadState {
-        settled(inventory.state(of: album))
+        shown(onDisk(album))
     }
 
     func state(artist key: String) -> DownloadState {
+        shown(onDisk(artist: key))
+    }
+
+    /// The favorites' badge.
+    var favoritesState: DownloadState {
+        guard let server else { return .none }
+        return shown(settled(inventory.favoritesState(server: server)))
+    }
+
+    func state(_ playlist: PlexPlaylist) -> DownloadState {
+        shown(onDisk(playlist))
+    }
+
+    /// The row glyph's state for one track, so a track reads like an album.
+    func state(_ track: PlexTrack) -> DownloadState {
+        shown(onDisk(track))
+    }
+
+    // What is pinned and how much of it is down whatever the lock: the
+    // Storage page, which stays the place to see and remove files once
+    // the full app is locked, and what there is to play with no server.
+
+    func onDisk(_ album: PlexAlbum) -> DownloadState {
+        settled(inventory.state(of: album))
+    }
+
+    func onDisk(artist key: String) -> DownloadState {
         settled(inventory.state(ofArtist: key, albums: albums))
+    }
+
+    func onDisk(_ playlist: PlexPlaylist) -> DownloadState {
+        settled(inventory.state(ofPlaylist: playlist))
+    }
+
+    func onDisk(_ track: PlexTrack) -> DownloadState {
+        if isDownloaded(track) { return .complete(undownloadable: 0) }
+        if isDownloading(track) { return .downloading(done: 0, total: 1, stalled: isWaiting(track)) }
+        return .none
     }
 
     /// An album pin, or an artist pin covering it.
@@ -200,35 +248,20 @@ final class Downloads {
         inventory.isTrackPinned(track)
     }
 
-    /// Every fetchable track is on disk.
-    func isDownloaded(_ album: PlexAlbum) -> Bool {
-        state(album).isComplete
+    func isPinned(_ playlist: PlexPlaylist) -> Bool {
+        inventory.isPlaylistPinned(playlist.ratingKey)
     }
 
     /// Something to play: a file down under any pin, or offline, any album
     /// with a file left from an earlier play.
     func hasDownloads(_ album: PlexAlbum) -> Bool {
-        state(album).hasFiles || available.contains(album.ratingKey)
-    }
-
-    /// The favorites' badge.
-    var favoritesState: DownloadState {
-        guard let server else { return .none }
-        return settled(inventory.favoritesState(server: server))
-    }
-
-    func state(_ playlist: PlexPlaylist) -> DownloadState {
-        settled(inventory.state(ofPlaylist: playlist))
-    }
-
-    func isPinned(_ playlist: PlexPlaylist) -> Bool {
-        inventory.isPlaylistPinned(playlist.ratingKey)
+        onDisk(album).hasFiles || available.contains(album.ratingKey)
     }
 
     /// Something to play: a saved item down under any pin, or offline,
     /// one with a file left from an earlier play.
     func hasDownloads(_ playlist: PlexPlaylist) -> Bool {
-        state(playlist).hasFiles || availablePlaylists.contains(playlist.ratingKey)
+        onDisk(playlist).hasFiles || availablePlaylists.contains(playlist.ratingKey)
     }
 
     /// Whether the file is in the pinned root right now.
@@ -248,13 +281,6 @@ final class Downloads {
     func isWaiting(_ track: PlexTrack) -> Bool {
         guard let server, inventory.isDownloading(track, server: server) else { return false }
         return !connected || !downloadsAllowed || locked || inventory.isFailed(track, server: server)
-    }
-
-    /// The row glyph's state for one track, so a track reads like an album.
-    func state(_ track: PlexTrack) -> DownloadState {
-        if isDownloaded(track) { return .complete(undownloadable: 0) }
-        if isDownloading(track) { return .downloading(done: 0, total: 1, stalled: isWaiting(track)) }
-        return .none
     }
 
     func bytes(_ track: PlexTrack) -> Int? {

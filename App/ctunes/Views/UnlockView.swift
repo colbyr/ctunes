@@ -26,13 +26,15 @@ struct UnlockView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 22) {
+            // Sized so six features, the buttons and the terms under
+            // them are all on a phone's first screen.
+            VStack(spacing: 18) {
                 Image("AppIconArt")
                     .resizable()
-                    .frame(width: 76, height: 76)
-                    .clipShape(.rect(cornerRadius: 17))
+                    .frame(width: 60, height: 60)
+                    .clipShape(.rect(cornerRadius: 14))
                     .shadow(color: .black.opacity(0.16), radius: 10, y: 5)
-                    .padding(.top, close == nil ? 8 : 28)
+                    .padding(.top, close == nil ? 8 : 22)
                 VStack(spacing: 8) {
                     Text(title)
                         .font(.title2.bold())
@@ -97,6 +99,9 @@ struct UnlockView: View {
         }
     }
 
+    /// What the full app is, as the terms name it mid-sentence.
+    private static let gated = "mixes, listeners, downloads, CarPlay, widgets and the streaming quality setting"
+
     /// The trial's terms, said before it starts and kept in view after.
     private var terms: String {
         let unlock = "you unlock the full app\(forPrice), a one-time purchase"
@@ -104,11 +109,11 @@ struct UnlockView: View {
         case .unlocked:
             return ""
         case .notStarted:
-            return "The trial lasts \(Access.trialDays) days and costs nothing. When it ends, downloads, CarPlay, Siri and widgets stop until \(unlock). Music already downloaded keeps playing, and browsing and streaming stay free. No subscription."
+            return "The trial lasts \(Access.trialDays) days and costs nothing. When it ends, \(Self.gated) stop until \(unlock). Music already downloaded keeps playing, and browsing and streaming stay free. No subscription."
         case .trial(let ends):
-            return "The trial ends \(ends.formatted(date: .long, time: .omitted)). After that, downloads, CarPlay, Siri and widgets stop until \(unlock). Music already downloaded keeps playing."
+            return "The trial ends \(ends.formatted(date: .long, time: .omitted)). After that, \(Self.gated) stop until \(unlock). Music already downloaded keeps playing."
         case .expired:
-            return "Downloads, CarPlay, Siri and widgets are off until \(unlock). Music already downloaded keeps playing, and browsing and streaming stay free."
+            return "Mixes, listeners, downloads, CarPlay, widgets and the streaming quality setting are off until \(unlock). Music already downloaded keeps playing, and browsing and streaming stay free."
         }
     }
 
@@ -119,9 +124,9 @@ struct UnlockView: View {
             ForEach(Access.Feature.allCases, id: \.self) { feature in
                 HStack(spacing: 14) {
                     Image(systemName: feature.symbol)
-                        .font(.body.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.chipInk)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 32, height: 32)
                         .background(Color.chip, in: .circle)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(feature.title).font(.subheadline.weight(.semibold))
@@ -129,9 +134,9 @@ struct UnlockView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, 7)
                 if feature != Access.Feature.allCases.last {
-                    Rectangle().fill(Color.divider).frame(height: 1).padding(.leading, 50)
+                    Rectangle().fill(Color.divider).frame(height: 1).padding(.leading, 46)
                 }
             }
         }

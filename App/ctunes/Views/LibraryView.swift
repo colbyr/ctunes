@@ -440,13 +440,16 @@ struct LibraryView: View {
                 let parts = raw.split(separator: "|", maxSplits: 1).map(String.init)
                 path.append(ArtistRoute(ratingKey: parts[0], title: parts.count > 1 ? parts[1] : "Artist"))
             }
-            // `edit` opens the first pinned mix's editor.
-            if ProcessInfo.processInfo.environment["CTUNES_DEV_MIX"] == "edit", let mix = model.shortcuts.first {
+            // `edit` opens the first pinned mix's editor. Both go through
+            // the gate a tap would: locked, the offer goes up instead.
+            if ProcessInfo.processInfo.environment["CTUNES_DEV_MIX"] == "edit", let mix = model.shortcuts.first,
+               model.permitted(.mixes) {
                 path.append(MixRoute(mixID: mix.id))
             }
             // `artist` or `album` opens the builder on that pool.
             if let raw = ProcessInfo.processInfo.environment["CTUNES_DEV_MIX"],
-               let kind = MixPickKind(rawValue: String(raw.prefix { $0 != ":" })) {
+               let kind = MixPickKind(rawValue: String(raw.prefix { $0 != ":" })),
+               model.permitted(.mixes) {
                 let subject: BrowseSubject = switch kind {
                 case .artist: .artists
                 case .album: .albums

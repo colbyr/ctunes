@@ -65,9 +65,9 @@ struct IntentPlayback {
         case .loading, .connecting: throw IntentFailure.connecting
         case .signedIn: break
         }
-        // Siri, the Shortcuts app and the widgets' buttons are part of the
-        // full app; asked last, so someone signed out hears that first.
-        guard runtime.purchases.isFull else { throw IntentFailure.locked }
+        // Siri and the Shortcuts app are free (`notes/payments.md`):
+        // nothing here asks whether the full app is open. A pinned mix
+        // is the exception, in `play(mixID:)`.
         guard let library = runtime.model.library else { throw IntentFailure.connecting }
         guard let section = runtime.model.selectedSection else { throw IntentFailure.noSection }
         return IntentPlayback(
@@ -132,9 +132,13 @@ struct IntentPlayback {
 
     /// A shortcut from the Music screen, as its card plays it: fetched
     /// fresh, every veto applied since a mix is a mixed bag, ordered by
-    /// its style. The widgets' tap. Returns the mix.
+    /// its style. The widgets' tap. Returns the mix. Mixes and the
+    /// widgets are part of the full app: a locked widget draws no button,
+    /// so this is the Shortcuts app's action being turned away, for
+    /// anything but the favorites alone, as on the Music screen.
     func play(mixID: UUID) async throws -> SavedMix {
         guard let mix = model.shortcut(mixID) else { throw IntentFailure.noSuchShortcut }
+        guard !model.locks(mix: mix.picks) else { throw IntentFailure.locked }
         let tracks = await model.tracks(of: mix.picks)
         if tracks.isEmpty, mix.picks == [.favorites], !offline { throw IntentFailure.noFavorites }
         try play(mix.style.ordered(playable(tracks, within: nil)))

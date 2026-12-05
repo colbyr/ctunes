@@ -63,7 +63,9 @@ struct MixBuilderView: View {
     @AppStorage("mixView.album") private var albumSort: AlbumView = .mostPlayed
     @AppStorage("mixView.playlist") private var playlistSort: AlbumView = .artist
     @AppStorage("mixLayout") private var layout: BrowseLayout = .grid
-    @AppStorage("mixDownloadedOnly.album") private var downloadedOnly = false
+    @AppStorage("mixDownloadedOnly.album") private var wantsDownloadedOnly = false
+    /// Off while the full app is locked, as on the root.
+    private var downloadedOnly: Bool { wantsDownloadedOnly && !model.downloads.locked }
 
     /// Debug-only preselection from `CTUNES_DEV_MIX=<kind>:<key>,<key>`,
     /// the keys taken as that kind once the pool loads. Nil without a
@@ -240,7 +242,7 @@ struct MixBuilderView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     AlbumBrowserControls(model: model, artists: byArtist, view: sort, layout: $layout,
-                                         scope: subject.scope, subject: $subject, downloadedOnly: $downloadedOnly)
+                                         scope: subject.scope, subject: $subject, downloadedOnly: $wantsDownloadedOnly)
                         .padding(.top, 8)
                         .id(Self.poolAnchor)
                     HiddenLine(model: model, count: hiddenCount, downloadedOnly: downloadedOnly)

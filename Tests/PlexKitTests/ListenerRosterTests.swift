@@ -31,6 +31,38 @@ struct ListenerRosterTests {
         PlexAlbum(ratingKey: key, title: "Album \(key)", parentRatingKey: artist, parentTitle: "Artist \(artist)", year: nil, thumb: nil)
     }
 
+    @Test("locked, nobody reads as listening and nothing is hidden; unlocked, it all comes back")
+    func locked() {
+        var (roster, laura, kids) = roster()
+        roster.toggleActive(laura.id)
+        let hidden = roster.hidden
+        #expect(!hidden.isEmpty)
+
+        roster.locked = true
+        #expect(roster.hidden.isEmpty)
+        #expect(roster.active.isEmpty)
+        #expect(!roster.isActive(laura.id))
+        #expect(!roster.hides(.artist("av")))
+        // The roster itself is untouched: the vetoes are still listed.
+        #expect(roster.vetoers(of: .artist("bd")).map(\.name) == ["Laura", "Kids"])
+        #expect(roster.activeIDs == [laura.id])
+
+        roster.locked = false
+        #expect(roster.hidden == hidden)
+        #expect(roster.isActive(laura.id))
+        #expect(!roster.isActive(kids.id))
+    }
+
+    @Test("the lock is never saved")
+    func lockedIsNotSaved() throws {
+        var (roster, laura, _) = roster()
+        roster.toggleActive(laura.id)
+        roster.locked = true
+        let decoded = try JSONDecoder().decode(ListenerRoster.self, from: JSONEncoder().encode(roster))
+        #expect(!decoded.locked)
+        #expect(decoded.activeIDs == [laura.id])
+    }
+
     @Test("nobody listening hides nothing")
     func idle() {
         let (roster, _, _) = roster()

@@ -11,7 +11,9 @@ enum DownloadRoute: Hashable {
 /// the phone's own capacity, the downloads by artist, album and track with
 /// a way to remove any of them, and the play cache with its size. Reads
 /// the inventory mirror; every row is a pin as the store holds it, so an
-/// album under an artist appears on the artist's page and not here.
+/// album under an artist appears on the artist's page and not here. With
+/// the full app locked this is the one place a download still shows
+/// (`Downloads.onDisk`), so the space can be had back.
 struct StorageList: View {
     let model: AppModel
     @Environment(AudioPlayer.self) private var player
@@ -192,7 +194,7 @@ struct StorageList: View {
                 round: true,
                 title: pin.title,
                 subtitle: DownloadText.summary(
-                    state: downloads.state(artist: pin.key),
+                    state: downloads.onDisk(artist: pin.key),
                     bytes: bytes(of: pin.albums),
                     unit: "album", count: pin.albums.count
                 ),
@@ -222,7 +224,7 @@ struct StorageList: View {
                 round: false,
                 title: album.title,
                 subtitle: DownloadText.summary(
-                    state: downloads.state(album),
+                    state: downloads.onDisk(album),
                     bytes: inventory.statuses[album.ratingKey]?.bytes ?? 0,
                     unit: "track", count: album.leafCount ?? inventory.statuses[album.ratingKey]?.known
                 ),
@@ -251,7 +253,7 @@ struct StorageList: View {
             round: false,
             title: pin.playlist.title,
             subtitle: DownloadText.summary(
-                state: downloads.state(pin.playlist),
+                state: downloads.onDisk(pin.playlist),
                 bytes: status?.bytes ?? 0,
                 unit: "track", count: status?.known ?? pin.playlist.leafCount
             ),
@@ -353,7 +355,7 @@ struct DownloadedArtistPage: View {
                 round: false,
                 title: album.title,
                 subtitle: DownloadText.summary(
-                    state: downloads.state(album),
+                    state: downloads.onDisk(album),
                     bytes: downloads.inventory.statuses[album.ratingKey]?.bytes ?? 0,
                     unit: "track", count: album.leafCount ?? downloads.inventory.statuses[album.ratingKey]?.known
                 ),
@@ -383,7 +385,7 @@ struct DownloadedAlbumPage: View {
     @State private var tracks: [PlexTrack] = []
 
     private var downloads: Downloads { model.downloads }
-    private var state: DownloadState { downloads.state(album) }
+    private var state: DownloadState { downloads.onDisk(album) }
 
     var body: some View {
         List {
@@ -487,7 +489,7 @@ private struct DownloadedTrackRow: View {
             // the original.
             Text([downloads.quality(track)?.label, DownloadText.bytes(bytes)].compactMap { $0 }.joined(separator: " · "))
         } else if downloads.isDownloading(track) {
-            Image(systemName: TrackDownloadGlyph.symbol(downloads.state(track)))
+            Image(systemName: TrackDownloadGlyph.symbol(downloads.onDisk(track)))
         } else if track.part?.cacheKey == nil {
             Image(systemName: "nosign")
         } else {

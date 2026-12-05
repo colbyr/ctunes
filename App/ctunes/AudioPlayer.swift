@@ -86,6 +86,16 @@ final class AudioPlayer {
         }
     }
     private static let streamQualityKey = "streamQuality"
+    /// The setting is part of the full app (`Access`, set by the runtime):
+    /// locked, every stream and the prefetch window are the original
+    /// whatever was chosen, and the choice is kept for the unlock. Like a
+    /// change of the setting, it takes effect on the next item.
+    var streamQualityLocked = false {
+        didSet { if streamQualityLocked != oldValue { prefetch() } }
+    }
+    /// The quality streams are asked for at: the setting, or the original
+    /// while it is locked. Everything but Settings reads this one.
+    var effectiveStreamQuality: StreamQuality { streamQualityLocked ? .original : streamQuality }
     /// Bytes the cache root is trimmed to. Per device, kept in UserDefaults
     /// under `trackCacheLimit`; the cache is built with it at launch and
     /// told when it changes, which evicts at once.
@@ -578,7 +588,7 @@ final class AudioPlayer {
         // Offline there are no sources; an empty window is fine, since
         // `retain` leaves pins alone. At the streaming quality: a copy as
         // good as the stream, never an original behind a cap.
-        let quality = streamQuality
+        let quality = effectiveStreamQuality
         let sources = tracks.compactMap { library.trackSource(for: $0, quality: quality) }
         Task { await cache.retain(window: sources) }
     }
@@ -641,7 +651,7 @@ final class AudioPlayer {
             // streaming quality asks (a pinned one as it is, and anything
             // on disk with no server), else the stream, else nothing.
             if let part = track.part {
-                switch library.availability(of: track, quality: streamQuality) {
+                switch library.availability(of: track, quality: effectiveStreamQuality) {
                 case .local(let url):
                     playable = (track, part, url, url)
                 case .stream:
@@ -663,7 +673,7 @@ final class AudioPlayer {
         }
         guard let (track, part, local, url) = playable else { return }
         currentItemIsLocal = local != nil
-        currentItemIsTranscode = local == nil && streamQuality.bitrate != nil
+        currentItemIsTranscode = local == nil && effectiveStreamQuality.bitrate != nil
         if currentItemIsLocal {
             Task { await cache.touch(server: server, part: part) }
         }
@@ -690,7 +700,7 @@ final class AudioPlayer {
     /// found them. A fresh key per item sidesteps that, and the server
     /// tears down the client's previous transcode on its own either way.
     private func remoteURL(for track: PlexTrack) -> URL? {
-        library?.streamURL(for: track, quality: streamQuality, sessionIdentifier: UUID().uuidString)
+        library?.streamURL(for: track, quality: effectiveStreamQuality, sessionIdentifier: UUID().uuidString)
     }
 
     /// Builds the player item for `url` and watches it fail. The first range
@@ -703,7 +713,7 @@ final class AudioPlayer {
         // The URL itself carries the Plex token, so log only where it points.
         let source = currentItemIsLocal
             ? "local" + (TrackCache.quality(ofFile: url).bitrate.map { "(\($0)k)" } ?? "")
-            : streamQuality.bitrate.map { "stream(\($0)k)" } ?? "stream"
+            : effectiveStreamQuality.bitrate.map { "stream(\($0)k)" } ?? "stream"
         log.info("load item \(source, privacy: .public) autoPlay=\(autoPlay) retry=\(self.itemLoadRetries)")
         let item = AVPlayerItem(url: url)
         itemBaseURL = currentItemIsLocal ? nil : library?.serverURL
@@ -761,7 +771,7 @@ final class AudioPlayer {
         if currentItemIsLocal, let track = currentTrack, library != nil {
             log.error("cached file failed to load, evicting and streaming")
             currentItemIsLocal = false
-            currentItemIsTranscode = streamQuality.bitrate != nil
+            currentItemIsTranscode = effectiveStreamQuality.bitrate != nil
             Task { await cache.evict(fileAt: url) }
             guard let streamURL = remoteURL(for: track) else {
                 advance(wrapping: false)
@@ -849,7 +859,7 @@ final class AudioPlayer {
 
     private var nextEntryIsOnDisk: Bool {
         guard let library, let next = queue.upcoming.first?.item else { return false }
-        if case .local = library.availability(of: next, quality: streamQuality) { return true }
+        if case .local = library.availability(of: next, quality: effectiveStreamQuality) { return true }
         return false
     }
 

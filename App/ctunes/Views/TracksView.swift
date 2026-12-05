@@ -245,7 +245,10 @@ struct TracksView: View {
             tracks = fetched
         }
         loaded = true
-        if let pin = Self.autoPin, library.isConnected, !tracks.isEmpty, !model.downloads.isPinned(album) {
+        // Locked, an album already down is asked for again, as a tap on
+        // its cover's arrow would: the offer goes up.
+        if let pin = Self.autoPin, library.isConnected, !tracks.isEmpty,
+           !model.downloads.isPinned(album) || model.downloads.locked {
             switch pin {
             case "artist":
                 if let key = album.parentRatingKey {

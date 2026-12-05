@@ -7,11 +7,17 @@ import SwiftUI
 /// toggle, a chip like the listeners' since it narrows the page the same
 /// way. An optional accessory sits pinned at the trailing edge, outside
 /// the scroll.
+///
+/// Listeners are part of the full app: locked, every chip reads as off
+/// (the roster answers that nobody is listening) and a tap on any of
+/// them, the plus included, raises the offer instead.
 struct ListenerChips<Trailing: View>: View {
     let model: AppModel
     /// Every artist in the library, for the Listeners sheet's veto lists.
     let artists: [AlbumGroup]
-    /// The Downloaded filter, on the screens that have one.
+    /// The Downloaded filter, on the screens that have one: the choice
+    /// as stored, which the screen reads as off while the full app is
+    /// locked.
     var downloadedOnly: Binding<Bool>? = nil
     @ViewBuilder let trailing: Trailing
     @State private var sheet: ListenersSheetTarget?
@@ -23,18 +29,24 @@ struct ListenerChips<Trailing: View>: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     if let downloadedOnly {
+                        // Downloads are the full app's: locked, the chip
+                        // reads off whatever was chosen before, and a tap
+                        // raises the offer instead of filtering.
+                        let active = downloadedOnly.wrappedValue && !model.downloads.locked
                         Button {
+                            guard model.downloads.permitted() else { return }
                             withAnimation(.snappy) { downloadedOnly.wrappedValue.toggle() }
                         } label: {
-                            IconChip(active: downloadedOnly.wrappedValue, systemImage: "arrow.down.circle")
+                            IconChip(active: active, systemImage: "arrow.down.circle")
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Downloaded only")
-                        .accessibilityAddTraits(downloadedOnly.wrappedValue ? .isSelected : [])
+                        .accessibilityAddTraits(active ? .isSelected : [])
                     }
                     ForEach(model.roster.listeners) { listener in
                         let active = model.roster.isActive(listener.id)
                         Button {
+                            guard model.permitted(.listeners) else { return }
                             withAnimation(.snappy) { model.toggleListening(listener.id) }
                         } label: {
                             FilterChip(active: active) {
@@ -44,10 +56,15 @@ struct ListenerChips<Trailing: View>: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(active ? "\(listener.name) is listening" : "\(listener.name) is not listening")
-                        .contextMenu { ListenerChipMenu(model: model, listener: listener) { sheet = $0 } }
+                        .contextMenu {
+                            if !model.locked {
+                                ListenerChipMenu(model: model, listener: listener) { sheet = $0 }
+                            }
+                        }
                     }
                     if model.roster.listeners.count <= 1 {
                         Button {
+                            guard model.permitted(.listeners) else { return }
                             sheet = .list
                         } label: {
                             Image(systemName: "plus")

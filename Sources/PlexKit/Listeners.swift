@@ -264,6 +264,11 @@ public struct ListenerRoster: Codable, Sendable, Equatable {
     public private(set) var activeIDs: Set<UUID> = []
     /// The library open; nil (none chosen yet) has no vetoes. Never saved.
     public var library: LibraryID?
+    /// Listeners are part of the full app (`Access`): locked, nobody
+    /// reads as listening, so nothing is hidden anywhere. The listeners,
+    /// their vetoes and who was listening are kept as they are and apply
+    /// again when it opens. Never saved.
+    public var locked = false
 
     public init(listeners: [Listener] = [], activeIDs: Set<UUID> = [], library: LibraryID? = nil) {
         allListeners = listeners
@@ -301,9 +306,9 @@ public struct ListenerRoster: Codable, Sendable, Equatable {
 
     public var activeNames: [String] { active.map(\.name) }
 
-    /// Active listeners in roster order.
+    /// Active listeners in roster order; none while locked.
     public var active: [Listener] {
-        listeners.filter { activeIDs.contains($0.id) }
+        locked ? [] : listeners.filter { activeIDs.contains($0.id) }
     }
 
     /// The union of the active listeners' vetoes.
@@ -328,7 +333,7 @@ public struct ListenerRoster: Codable, Sendable, Equatable {
         allListeners.first { $0.id == id }?.scoped(to: library)
     }
 
-    public func isActive(_ id: UUID) -> Bool { activeIDs.contains(id) }
+    public func isActive(_ id: UUID) -> Bool { !locked && activeIDs.contains(id) }
 
     @discardableResult
     public mutating func add(name: String, paletteSize: Int) -> Listener {

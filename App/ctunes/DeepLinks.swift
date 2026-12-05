@@ -27,7 +27,10 @@ final class DeepLinks {
             route = .favorites
         case "mix":
             guard let key, let id = UUID(uuidString: key), let mix = model.shortcut(id) else { return }
-            route = Self.route(for: mix, model: model, catalog: catalog)
+            let opened = Self.route(for: mix, model: model, catalog: catalog)
+            // A single pick's own page is free; the builder is not.
+            if opened.opensMixer, !model.permitted(.mixes) { return }
+            route = opened
         case "album":
             guard let album = catalog.albums.first(where: { $0.ratingKey == key }) else { return }
             route = .album(album)

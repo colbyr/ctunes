@@ -6,8 +6,10 @@ import SwiftUI
 
 /// What this Apple ID has paid for, read from StoreKit and kept between
 /// launches (`notes/payments.md`). The app is free to download: browsing
-/// and streaming are free for good, and downloads, CarPlay, Siri and the
-/// widgets are the full app, free for 14 days and then one purchase.
+/// and streaming at the original quality are free for good, hearts and
+/// Siri with them, and mixes, listeners, downloads, CarPlay, the
+/// widgets and the streaming quality setting are the full app, free for
+/// 14 days and then one purchase.
 /// `Access` in PlexKit is what the reads add up to; this is the reads,
 /// the two products and the sheet that offers them.
 ///
@@ -424,33 +426,42 @@ final class Purchases {
 extension Access.Feature {
     var title: String {
         switch self {
+        case .mixes: "Mixes"
+        case .listeners: "Listeners"
         case .downloads: "Downloads"
         case .carPlay: "CarPlay"
-        case .siri: "Siri"
         case .widgets: "Widgets"
+        case .streamingQuality: "Streaming Quality"
         }
     }
 
     var detail: String {
         switch self {
+        case .mixes: "Shuffle artists, albums and playlists together"
+        case .listeners: "Hide what someone in the car won't listen to"
         case .downloads: "Albums, playlists and favorites, offline"
         case .carPlay: "Your library on the car's screen"
-        case .siri: "Ask for any artist, album, song or playlist"
-        case .widgets: "Your shortcuts on the Home and Lock Screen"
+        case .widgets: "Your mixes on the Home and Lock Screen"
+        case .streamingQuality: "Stream at a lower bitrate to save data"
         }
     }
 
     var symbol: String {
         switch self {
+        case .mixes: "square.stack"
+        case .listeners: "person.2"
         case .downloads: "arrow.down.circle"
         case .carPlay: "car"
-        case .siri: "waveform"
         case .widgets: "square.grid.2x2"
+        case .streamingQuality: "waveform"
         }
     }
 
     /// "Downloads are", "CarPlay is".
     var needsFullApp: String {
-        self == .downloads || self == .widgets ? "\(title) are part of the full app" : "\(title) is part of the full app"
+        switch self {
+        case .mixes, .listeners, .downloads, .widgets: "\(title) are part of the full app"
+        case .carPlay, .streamingQuality: "\(title) is part of the full app"
+        }
     }
 }

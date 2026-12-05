@@ -33,7 +33,7 @@ struct NowPlayingIdleView: View {
         return catalog.albums.filter { album in
             guard (album.leafCount ?? 0) >= Self.minimumTracks, !hidden.hides(album) else { return false }
             guard offline else { return true }
-            if case .complete = model.downloads.state(album) { return true }
+            if case .complete = model.downloads.onDisk(album) { return true }
             return false
         }
     }
