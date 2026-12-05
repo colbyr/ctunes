@@ -955,8 +955,9 @@ final class AppModel {
     /// on, so its card reads Playing for as long as that queue lasts.
     private(set) var playingMix: (key: String, entry: PlayQueue<PlexTrack>.Entry.ID)?
     /// Called as a whole collection starts from a screen: the runtime's
-    /// cue that picking music is done (`ReviewRequests`). The car and
-    /// Siri play without recording, so they never cue it.
+    /// cue that picking music is done (`ReviewRequests`). Siri plays
+    /// without recording, so it never cues it; the car records, and
+    /// the request is turned away while a car is connected.
     @ObservationIgnored var collectionStarted: (@MainActor () -> Void)?
 
     /// One more play of these picks, which `player` has just started:

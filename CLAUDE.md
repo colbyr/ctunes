@@ -186,9 +186,19 @@ scene: `CarPlaySceneDelegate` is named in `App/Info.plist` under the
 `CPTemplateApplicationSceneSessionRoleApplication` role, which is why
 `UIApplicationSupportsMultipleScenes` is on (an iPad can open several
 windows; all share the runtime). `CarPlayController` builds a tab bar of
-four `CPListTemplate`s (On Rotation, Artists, Recently Added, Favorites)
+four `CPListTemplate`s (Mixes, On Rotation, Artists, Playlists)
 from the same library fetches as the browse root, minus listener vetoes,
-and hands taps to `AudioPlayer`; Now Playing is the system's, fed by the
+and hands taps to `AudioPlayer`. **Four tabs, not five**: a small screen
+draws the bar as titles with no icons and cut three of five short, the
+widest being Recently Added, which On Rotation covers. **Mixes is the
+phone's row of cards as a list**: the pins in their order, then the ten
+latest recents, a row playing in one tap (`model.tracks(of:)`, every
+veto, the style's order), its art the one pick's cover or up to four
+tiled; a row whose every pick is hidden is left out. The favorites are
+the first row of Playlists, as their tile leads on the phone, and push a
+list of their own. **A whole collection played from the car is recorded
+like one from a page** (`recordMix`), so it is a recent in the car and
+on the phone. Now Playing is the system's, fed by the
 same now-playing info and remote commands as the lock screen, so shuffle
 and repeat there are `MPRemoteCommandCenter` events. The entitlement
 `com.apple.developer.carplay-audio` is in `App/ctunes.entitlements`; a
@@ -444,9 +454,10 @@ Review, a development build) or in a debug build.
 **The app asks for an App Store rating** (`ReviewRequests.swift`, owned
 by `AppRuntime`; `ReviewTiming` in PlexKit, tested): five seconds after a
 whole album, playlist or mix starts from a screen (`AppModel.recordMix`
-calls `collectionStarted`; the car and Siri don't record, so they never
-cue it), when `ReviewTiming.isDue` says so: whole collections played on
-five different days, the first a week or more ago (read from the recent
+calls `collectionStarted`; Siri doesn't record, and the car's cue is
+turned away below), when `ReviewTiming.isDue` says so: whole
+collections played on five different days, the car's included, the
+first a week or more ago (read from the recent
 mixes' play dates, no counter of its own), the full app open (bought or
 inside the trial, never an ended trial or one not started), once per
 version (`review.askedVersion`). Not in a launch where the unlock offer
@@ -593,8 +604,8 @@ Updated by `updatedAt`, Most Played by `viewCount`, Back Catalog) and the
 Downloaded filter come for free. There is no separate playlists page:
 under the root's Playlists subject the Favorites tile leads, then a New
 Playlist tile (online only), then the playlists, deleted from the item
-menu; the CarPlay tab bar gets a Playlists tab (Recently Added's slot
-when the car shows four). `AppModel.playlists` is the section's list
+menu; the CarPlay tab bar has a Playlists tab, the favorites its first
+row. `AppModel.playlists` is the section's list
 (`/playlists?playlistType=audio&sectionID=`), fetched with the browse
 root's other requests and after every write, so the Add to Playlist
 submenu is synchronous; `playlistGeneration` bumps on every write and

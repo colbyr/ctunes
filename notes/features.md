@@ -116,8 +116,10 @@ controls rather than line by line.
 
 ## CarPlay
 
-- Tabs: On Rotation, Artists (A to Z with an index), Recently Added, Favorites, Playlists
-- Recently Added is dropped on a car that shows four tabs
+- Tabs: Mixes, On Rotation, Artists (A to Z with an index), Playlists
+- Mixes: the pinned mixes, then what was played lately, each playing in one tap
+- Favorites lead the Playlists tab
+- What is played in the car shows up in the phone's recents
 - Album, artist and playlist screens with Play and Shuffle or Mix Albums
 - Now Playing with Shuffle, Repeat, Up Next and a button to the artist
 - Screens for connecting, signed out, choosing a library and an unreachable server

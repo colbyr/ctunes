@@ -1,6 +1,7 @@
 import CarPlay
 import Observation
 import PlexKit
+import SwiftUI
 import UIKit
 
 /// Drives the car screen from the shared model and player. Templates, not
@@ -24,14 +25,19 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     /// The root tabs, filled once the library answers and refilled when it
     /// is swapped. Kept across swaps so a phone that walks from Wi-Fi to
     /// cellular mid-browse doesn't lose its place in the stack.
+    private let mixesList = CPListTemplate(title: "Mixes", sections: [])
     private let rotationList = CPListTemplate(title: "On Rotation", sections: [])
     private let artistsList = CPListTemplate(title: "Artists", sections: [])
-    private let recentList = CPListTemplate(title: "Recently Added", sections: [])
-    private let favoritesList = CPListTemplate(title: "Favorites", sections: [])
     private let playlistsList = CPListTemplate(title: "Playlists", sections: [])
+    /// No tab of its own: the row at the head of Playlists pushes it, as
+    /// the Favorites tile leads the playlists on the phone. One list kept
+    /// filled like a tab, so a heart or a veto lands on it while it is up.
+    private let favoritesList = CPListTemplate(title: "Favorites", sections: [])
     private var tabBar: CPTabBarTemplate?
 
     private var albums: [PlexAlbum] = []
+    /// By `PlexAlbum.artistKey`: what an artist pick has left to play.
+    private var albumsByArtist: [String: [PlexAlbum]] = [:]
     private var artists: [PlexArtist] = []
     private var favorites: [PlexTrack] = []
     private var rotation: Rotation = .none
@@ -51,6 +57,14 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
 
     /// A car screen holds about eight rows; sixty albums is already a scroll.
     private static let albumLimit = min(60, Int(CPListTemplate.maximumItemCount))
+    /// How much of what was played lately follows the pins.
+    private static let recentLimit = 10
+
+    /// What a mix's row carries in `userInfo`, where a track's row carries
+    /// its rating key, so `markPlaying` can tell which queue it started.
+    private struct MixRow {
+        let key: String
+    }
 
     init(interfaceController: CPInterfaceController, runtime: AppRuntime) {
         interface = interfaceController
@@ -62,6 +76,7 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
         configureLists()
         configureNowPlaying()
         followModel()
+        followMixes()
         followPlayer()
     }
 
@@ -77,23 +92,22 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     // MARK: - Root
 
     private func configureLists() {
+        mixesList.tabImage = UIImage(systemName: "square.stack")
         rotationList.tabImage = UIImage(systemName: "arrow.trianglehead.2.clockwise")
         artistsList.tabImage = UIImage(systemName: "music.microphone")
-        recentList.tabImage = UIImage(systemName: "clock")
-        favoritesList.tabImage = UIImage(systemName: "heart.fill")
         playlistsList.tabImage = UIImage(systemName: "music.note.list")
-        for list in tabs {
+        for list in tabs + [favoritesList] {
             list.emptyViewTitleVariants = ["Loading…"]
         }
     }
 
-    /// Five tabs when the car shows five; when it shows four, Playlists
-    /// takes Recently Added's slot, since On Rotation already covers
-    /// what's new to me.
+    /// Four tabs, most used first. Five were too many: a small screen
+    /// draws the bar as titles alone and cut three of them short, the
+    /// widest being Recently Added, which On Rotation already covers.
+    /// Mixes lead because a row there starts music in one tap; the
+    /// favorites are a pin among them and the first row of Playlists.
     private var tabs: [CPListTemplate] {
-        CPTabBarTemplate.maximumTabCount >= 5
-            ? [rotationList, artistsList, recentList, favoritesList, playlistsList]
-            : [rotationList, artistsList, playlistsList, favoritesList]
+        Array([mixesList, rotationList, artistsList, playlistsList].prefix(CPTabBarTemplate.maximumTabCount))
     }
 
     /// Re-evaluates the root on every state, library, section or veto
@@ -117,6 +131,20 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
                 // Bought or started on the phone with the car connected.
                 if change.full { self.unlocked = true }
                 self.apply(generation: change.generation)
+            }
+        })
+    }
+
+    /// The Mixes tab alone follows the pins and what was played, so a mix
+    /// started anywhere moves to the head of Recent without the other
+    /// three lists refilling under whoever is scrolling them.
+    private func followMixes() {
+        let model = model
+        observers.append(Task { @MainActor [weak self] in
+            let changes = Observations { (pins: model.shortcuts, recents: model.recentMixes) }
+            for await _ in changes {
+                guard let self else { return }
+                self.renderMixes()
             }
         })
     }
@@ -228,6 +256,7 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
                 await playlists
                 guard let self, !Task.isCancelled else { return }
                 self.albums = albums
+                self.albumsByArtist = Dictionary(grouping: albums, by: \.artistKey)
                 self.artists = artistList
                 self.favorites = favoriteTracks
                 self.rotation = Rotation(history: history, albums: albums)
@@ -244,13 +273,11 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
         let hidden = model.roster.hidden
         let visible = albums.filter { !hidden.hides($0) }
 
+        renderMixes()
+
         let onRotation = AlbumView.mostPlayed.sorted(visible, rotation: rotation).prefix(Self.albumLimit)
         rotationList.emptyViewTitleVariants = ["Nothing played yet"]
         rotationList.updateSections([CPListSection(items: onRotation.map(albumItem))])
-
-        let recent = AlbumView.recentlyAdded.sorted(visible).prefix(Self.albumLimit)
-        recentList.emptyViewTitleVariants = ["No albums"]
-        recentList.updateSections([CPListSection(items: recent.map(albumItem))])
 
         artistsList.emptyViewTitleVariants = ["No artists"]
         artistsList.updateSections(artistSections(artists.filter { !hidden.artists.contains($0.ratingKey) }))
@@ -260,11 +287,74 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
         favoritesList.emptyViewSubtitleVariants = ["Heart a track on your iPhone and it shows up here."]
         favoritesList.updateSections(favoriteSections(hearted))
 
-        // A to Z: the car has no arrange chip.
-        let playlists = AlbumView.artist.sorted(model.playlists).prefix(Int(CPListTemplate.maximumItemCount))
-        playlistsList.emptyViewTitleVariants = ["No playlists"]
-        playlistsList.emptyViewSubtitleVariants = ["Make one on your iPhone and it shows up here."]
-        playlistsList.updateSections(playlists.isEmpty ? [] : [CPListSection(items: playlists.map(playlistItem))])
+        // The favorites lead, as their tile does on the phone, then the
+        // playlists A to Z: the car has no arrange chip.
+        let playlists = AlbumView.artist.sorted(model.playlists).prefix(Int(CPListTemplate.maximumItemCount) - 1)
+        playlistsList.updateSections([CPListSection(items: [favoritesItem(count: hearted.count)] + playlists.map(playlistItem))])
+    }
+
+    /// The phone's row of mix cards as a list: the pins in their order,
+    /// then what was played lately, the last played first. A row plays
+    /// in one tap. One whose every pick is hidden for the people
+    /// listening is left out, as its card is on the phone.
+    private func renderMixes() {
+        guard loadedGeneration != nil else { return }
+        let hidden = model.roster.hidden
+        let shown = RecentMixItem.all(model, pinned: model.shortcuts).filter { mix in
+            mix.picks.isEmpty || !mix.picks.allSatisfy { isHidden($0, by: hidden) }
+        }
+        let pins = shown.filter { $0.pinned != nil }
+        let recents = shown.filter { $0.pinned == nil }.prefix(Self.recentLimit)
+        var sections: [CPListSection] = []
+        if !pins.isEmpty {
+            sections.append(CPListSection(items: pins.map { mixItem($0, hidden: hidden) }))
+        }
+        if !recents.isEmpty {
+            sections.append(CPListSection(items: recents.map { mixItem($0, hidden: hidden) }, header: "Recent", sectionIndexTitle: nil))
+        }
+        mixesList.emptyViewTitleVariants = ["No mixes yet"]
+        mixesList.emptyViewSubtitleVariants = ["Pin a mix on your iPhone and it shows up here."]
+        mixesList.updateSections(sections)
+    }
+
+    /// Whether a pick has nothing left for the people listening: an
+    /// artist or album by its own veto or a wider one, an artist with
+    /// every album vetoed, the favorites with every heart vetoed. A
+    /// playlist's tracks aren't known here, and not knowing keeps the row.
+    private func isHidden(_ pick: MixPick, by hidden: VetoSet) -> Bool {
+        if pick.isHidden(by: hidden) { return true }
+        switch pick {
+        case .favorites:
+            return !favorites.isEmpty && !favorites.contains { !hidden.hides($0) }
+        case .artist(let key, _, _):
+            let theirs = albumsByArtist[key] ?? []
+            return !theirs.isEmpty && !theirs.contains { !hidden.hides($0) }
+        case .playlist, .album:
+            return false
+        }
+    }
+
+    /// The line under a mix. For one pick, what it holds for the people
+    /// listening, an album its artist and year; for several, what is in
+    /// it, with the picks the listeners hide left out.
+    private func detail(of mix: RecentMixItem, hidden: VetoSet) -> String? {
+        guard mix.picks.count == 1 else {
+            let shown = mix.picks.filter { !isHidden($0, by: hidden) }
+            return SavedMix(name: "", picks: shown, style: mix.style).caption
+        }
+        switch mix.picks[0] {
+        case .favorites:
+            return PlexPlaylist.trackCount(favorites.filter { !hidden.hides($0) }.count)
+        case .playlist(let key, _, _):
+            return model.playlists.first { $0.ratingKey == key }?.subtitle
+        case .artist(let key, _, _):
+            let count = (albumsByArtist[key] ?? []).filter { !hidden.hides($0) }.count
+            return count == 0 ? nil : "\(count) album\(count == 1 ? "" : "s")"
+        case .album(let key, _, _, let artist, _):
+            let album = albums.first { $0.ratingKey == key }
+            let line = [album?.parentTitle ?? artist, album?.year.map(String.init)].compactMap { $0 }
+            return line.isEmpty ? nil : line.joined(separator: " · ")
+        }
     }
 
     /// Alphabetical, one section per initial with an index letter, capped
@@ -289,8 +379,12 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
             (a.element.lastRatedAt ?? -1, -a.offset) > (b.element.lastRatedAt ?? -1, -b.offset)
         }.map(\.element)
         let actions = CPListSection(items: [
-            actionItem("Shuffle Favorites", symbol: "shuffle") { [weak self] in self?.shuffle(ordered) },
-            actionItem("Play", symbol: "play.fill") { [weak self] in self?.play(ordered) },
+            actionItem("Shuffle Favorites", symbol: "shuffle") { [weak self] in
+                self?.play(ordered, as: .shuffle, of: [.favorites])
+            },
+            actionItem("Play", symbol: "play.fill") { [weak self] in
+                self?.play(ordered, as: .play, of: [.favorites])
+            },
         ])
         let rows = ordered.prefix(Int(CPListTemplate.maximumItemCount) - 2).map { track in
             trackItem(track, detail: track.grandparentTitle, in: ordered)
@@ -304,11 +398,12 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     /// row runs until the fetch is back, which `completion` ends.
     private func showAlbum(_ album: PlexAlbum) async {
         let tracks = await tracks(of: album)
+        let pick = MixPick(album: album)
         var sections: [CPListSection] = []
         if !tracks.isEmpty {
             sections.append(CPListSection(items: [
-                actionItem("Play", symbol: "play.fill") { [weak self] in self?.play(tracks) },
-                actionItem("Shuffle", symbol: "shuffle") { [weak self] in self?.shuffle(tracks) },
+                actionItem("Play", symbol: "play.fill") { [weak self] in self?.play(tracks, as: .play, of: [pick]) },
+                actionItem("Shuffle", symbol: "shuffle") { [weak self] in self?.play(tracks, as: .shuffle, of: [pick]) },
             ]))
             let rows = tracks.prefix(Int(CPListTemplate.maximumItemCount) - 2).map { track in
                 trackItem(track, detail: track.trackArtist ?? Self.duration(track), in: tracks)
@@ -329,16 +424,17 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
         // artist's list rather than shown; the tracks are filtered too.
         let hidden = model.roster.hidden
         let shown = albums.filter { !hidden.hides($0, within: .artist) }
+        let pick = MixPick.artist(ratingKey: ratingKey, title: title, thumb: artists.first { $0.ratingKey == ratingKey }?.thumb)
         var sections: [CPListSection] = []
         if !shown.isEmpty, !hidden.artists.contains(ratingKey) {
             sections.append(CPListSection(items: [
                 actionItem("Mix Albums", symbol: "square.stack") { [weak self] in
                     guard let self else { return }
-                    self.mixAlbums(await self.tracks(ofArtist: ratingKey))
+                    self.play(await self.tracks(ofArtist: ratingKey), as: .mixAlbums, of: [pick])
                 },
                 actionItem("Shuffle", symbol: "shuffle") { [weak self] in
                     guard let self else { return }
-                    self.shuffle(await self.tracks(ofArtist: ratingKey))
+                    self.play(await self.tracks(ofArtist: ratingKey), as: .shuffle, of: [pick])
                 },
             ]))
             sections.append(CPListSection(items: AlbumView.artist.sorted(shown).map(albumItem)))
@@ -351,11 +447,12 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     /// The playlist's tracks under Play and Shuffle, every veto dropped.
     private func showPlaylist(_ playlist: PlexPlaylist) async {
         let tracks = await tracks(of: playlist)
+        let pick = MixPick(playlist: playlist)
         var sections: [CPListSection] = []
         if !tracks.isEmpty {
             sections.append(CPListSection(items: [
-                actionItem("Play", symbol: "play.fill") { [weak self] in self?.play(tracks) },
-                actionItem("Shuffle", symbol: "shuffle") { [weak self] in self?.shuffle(tracks) },
+                actionItem("Play", symbol: "play.fill") { [weak self] in self?.play(tracks, as: .play, of: [pick]) },
+                actionItem("Shuffle", symbol: "shuffle") { [weak self] in self?.play(tracks, as: .shuffle, of: [pick]) },
             ]))
             let rows = tracks.prefix(Int(CPListTemplate.maximumItemCount) - 2).map { track in
                 trackItem(track, detail: track.trackArtist ?? track.grandparentTitle, in: tracks)
@@ -390,14 +487,18 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
         interface.pushTemplate(template, animated: true, completion: nil)
     }
 
-    /// Now Playing is one shared template: pushing it twice is an error,
-    /// so an instance already in the stack is popped back to instead.
     private func showNowPlaying() {
-        let nowPlaying = CPNowPlayingTemplate.shared
-        if interface.templates.contains(where: { $0 === nowPlaying }) {
-            interface.pop(to: nowPlaying, animated: true, completion: nil)
+        show(CPNowPlayingTemplate.shared)
+    }
+
+    /// Now Playing and the favorites are one template each: pushing one
+    /// twice is an error, so an instance already in the stack is popped
+    /// back to instead.
+    private func show(_ template: CPTemplate) {
+        if interface.templates.contains(where: { $0 === template }) {
+            interface.pop(to: template, animated: true, completion: nil)
         } else {
-            push(nowPlaying)
+            push(template)
         }
     }
 
@@ -413,6 +514,38 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
             }
         }
         loadArtwork(album.thumb, into: item)
+        return item
+    }
+
+    /// A mix plays where it stands, in the style it was pinned or last
+    /// played in, which its name starts with as on the widgets: there is
+    /// no chevron because there is nothing to open. `userInfo` carries
+    /// its key so `markPlaying` can find the row later.
+    private func mixItem(_ mix: RecentMixItem, hidden: VetoSet) -> CPListItem {
+        let item = CPListItem(text: "\(mix.style.verb) \(mix.name)", detailText: detail(of: mix, hidden: hidden))
+        item.userInfo = MixRow(key: mix.key)
+        item.playingIndicatorLocation = .trailing
+        item.isPlaying = model.isPlaying(mix: mix.key, player: player)
+        item.handler = { [weak self] _, completion in
+            Task { @MainActor in
+                await self?.play(mix)
+                completion()
+            }
+        }
+        loadArtwork(for: mix.picks, into: item)
+        return item
+    }
+
+    /// The favorites at the head of Playlists, which open their own list.
+    private func favoritesItem(count: Int) -> CPListItem {
+        let item = CPListItem(text: "Favorites", detailText: PlexPlaylist.trackCount(count))
+        item.accessoryType = .disclosureIndicator
+        item.setImage(glyphTile("heart.fill", color: .heart))
+        item.handler = { [weak self] _, completion in
+            guard let self else { return completion() }
+            self.show(self.favoritesList)
+            completion()
+        }
         return item
     }
 
@@ -487,13 +620,17 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     }
 
     private func markPlaying(_ key: String?) {
-        var templates = interface.templates
+        // The favorites are kept filled whether or not they are up.
+        var templates: [CPTemplate] = interface.templates + [favoritesList]
         if let tabBar { templates += tabBar.templates }
         for case let list as CPListTemplate in templates {
             for section in list.sections {
                 for case let item as CPListItem in section.items {
-                    guard let rowKey = item.userInfo as? String else { continue }
-                    item.isPlaying = rowKey == key
+                    if let rowKey = item.userInfo as? String {
+                        item.isPlaying = rowKey == key
+                    } else if let mix = item.userInfo as? MixRow {
+                        item.isPlaying = model.isPlaying(mix: mix.key, player: player)
+                    }
                 }
             }
         }
@@ -511,9 +648,64 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
         Task { @MainActor [weak item] in
             guard let image = await ImageLoader.shared.image(for: url) else { return }
             let fitted = await Task.detached(priority: .userInitiated) {
-                image.filling(size, scale: scale)
+                UIImage.tiled([image], in: size, scale: scale)
             }.value
             item?.setImage(fitted)
+        }
+    }
+
+    /// A mix's art: its one pick's own cover, the favorites' heart, or up
+    /// to four of the picks' covers tiled into the row's square, where
+    /// the card on the phone lays them side by side. The mixer's glyph
+    /// stands in until the covers load, and for a mix with none.
+    private func loadArtwork(for picks: [MixPick], into item: CPListItem) {
+        if picks == [.favorites] { return item.setImage(glyphTile("heart.fill", color: .heart)) }
+        if picks.count == 1 { return loadArtwork(picks[0].thumb, into: item) }
+        item.setImage(glyphTile("square.stack", color: .mix))
+        guard let library = model.library, !picks.isEmpty else { return }
+        let size = CPListItem.maximumImageSize
+        let scale = interface.carTraitCollection.displayScale
+        let shown = picks.prefix(4).map { pick in (favorites: pick.kind == .favorites, url: library.artworkURL(pick.thumb)) }
+        let heart = shown.contains { $0.favorites } ? glyphTile("heart.fill", color: .heart) : nil
+        Task { @MainActor [weak item] in
+            var covers: [UIImage] = []
+            for pick in shown {
+                if pick.favorites {
+                    if let heart { covers.append(heart) }
+                } else if let url = pick.url, let image = await ImageLoader.shared.image(for: url) {
+                    covers.append(image)
+                }
+            }
+            guard !covers.isEmpty else { return }
+            let tiled = await Task.detached(priority: .userInitiated) {
+                UIImage.tiled(covers, in: size, scale: scale)
+            }.value
+            item?.setImage(tiled)
+        }
+    }
+
+    /// Art for what the server has no picture of: a glyph in its accent
+    /// on a wash of the same, as `FavoritesArt` draws the heart on the
+    /// phone, in the colors of the car's appearance.
+    private func glyphTile(_ symbol: String, color: Color) -> UIImage {
+        let traits = interface.carTraitCollection
+        let size = CPListItem.maximumImageSize
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = traits.displayScale
+        let ground = UIColor(Color.parchmentTop).resolvedColor(with: traits)
+        let ink = UIColor(color).resolvedColor(with: traits)
+        let glyph = UIImage(
+            systemName: symbol,
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: size.width * 0.4, weight: .semibold)
+        )?.withTintColor(ink, renderingMode: .alwaysOriginal)
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let square = CGRect(origin: .zero, size: size)
+            ground.setFill()
+            context.fill(square)
+            ink.withAlphaComponent(0.16).setFill()
+            context.fill(square, blendMode: .normal)
+            guard let glyph else { return }
+            glyph.draw(at: CGPoint(x: square.midX - glyph.size.width / 2, y: square.midY - glyph.size.height / 2))
         }
     }
 
@@ -528,29 +720,47 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     }
 
     /// The whole list from the top, or from one of its tracks, then Now
-    /// Playing. Nothing to play is an alert, never silence.
-    private func play(_ tracks: [PlexTrack], from track: PlexTrack? = nil) {
-        guard let library = model.library else { return }
+    /// Playing. Nothing to play is an alert, never silence, and false.
+    @discardableResult
+    private func play(_ tracks: [PlexTrack], from track: PlexTrack? = nil, orSay nothing: String? = nil) -> Bool {
+        guard let library = model.library else { return false }
         let tracks = playable(tracks)
-        guard !tracks.isEmpty else { return nothingToPlay() }
+        guard !tracks.isEmpty else {
+            nothingToPlay(nothing)
+            return false
+        }
         let start = track.flatMap { track in tracks.firstIndex { $0.id == track.id } } ?? 0
         player.play(tracks, startingAt: start, library: library)
         showNowPlaying()
+        return true
     }
 
-    /// Every shuffle in the app is the spread shuffle.
-    private func shuffle(_ tracks: [PlexTrack]) {
-        play(tracks.spreadShuffled())
+    /// A whole collection in one of the styles (every shuffle is the
+    /// spread shuffle, Mix Albums whole albums in shuffled order),
+    /// recorded as a recent mix the way its page on the phone records
+    /// it: what was put on in the car is there to play again, on the
+    /// Mixes tab and on the phone.
+    private func play(_ tracks: [PlexTrack], as style: PlayStyle, of picks: [MixPick], orSay nothing: String? = nil) {
+        guard play(style.ordered(tracks), orSay: nothing) else { return }
+        model.recordMix(picks, style: style, player: player)
     }
 
-    /// Whole albums front to back, the album order shuffled.
-    private func mixAlbums(_ tracks: [PlexTrack]) {
-        play(tracks.albumShuffled())
+    /// A mix as its card on the phone plays it: fetched fresh, since
+    /// hearts and playlists change, and minus every veto, since a mix is
+    /// a mixed bag.
+    private func play(_ mix: RecentMixItem) async {
+        let fetched = await model.tracks(of: mix.picks)
+        let hidden = model.roster.hidden
+        let unhearted = fetched.isEmpty && mix.picks == [.favorites] && !offline
+        play(
+            fetched.filter { !hidden.hides($0) }, as: mix.style, of: mix.picks,
+            orSay: unhearted ? "No favorites yet. Heart a track on your iPhone." : nil
+        )
     }
 
-    private func nothingToPlay() {
+    private func nothingToPlay(_ message: String? = nil) {
         let alert = CPAlertTemplate(
-            titleVariants: [offline ? "Nothing here is downloaded." : "Nothing to play."],
+            titleVariants: [message ?? (offline ? "Nothing here is downloaded." : "Nothing to play.")],
             actions: [CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
                 self?.interface.dismissTemplate(animated: true, completion: nil)
             }]
@@ -612,16 +822,35 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
 }
 
 private extension UIImage {
-    /// Aspect-filled into `size` points at `scale`. Covers are square, so
-    /// this is a resize; anything else is cropped to the row's square.
-    func filling(_ size: CGSize, scale: CGFloat) -> UIImage {
+    /// Up to four images in `size` points at `scale`, each aspect-filled
+    /// into its slot and cropped at the centre: one fills the square
+    /// (covers are square, so that is a resize), two take a half each,
+    /// three a half and two quarters, four a quarter each.
+    static func tiled(_ images: [UIImage], in size: CGSize, scale: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
-        let ratio = max(size.width / self.size.width, size.height / self.size.height)
-        let drawn = CGSize(width: self.size.width * ratio, height: self.size.height * ratio)
-        let origin = CGPoint(x: (size.width - drawn.width) / 2, y: (size.height - drawn.height) / 2)
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            draw(in: CGRect(origin: origin, size: drawn))
+        let half = CGSize(width: size.width / 2, height: size.height / 2)
+        func slot(_ column: Int, _ row: Int, tall: Bool = false) -> CGRect {
+            CGRect(x: CGFloat(column) * half.width, y: CGFloat(row) * half.height,
+                   width: half.width, height: tall ? size.height : half.height)
+        }
+        let slots: [CGRect]
+        switch images.count {
+        case ...1: slots = [CGRect(origin: .zero, size: size)]
+        case 2: slots = [slot(0, 0, tall: true), slot(1, 0, tall: true)]
+        case 3: slots = [slot(0, 0, tall: true), slot(1, 0), slot(1, 1)]
+        default: slots = [slot(0, 0), slot(1, 0), slot(0, 1), slot(1, 1)]
+        }
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            for (image, slot) in zip(images, slots) {
+                let ratio = max(slot.width / image.size.width, slot.height / image.size.height)
+                let drawn = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+                context.cgContext.saveGState()
+                context.cgContext.clip(to: slot)
+                image.draw(in: CGRect(x: slot.midX - drawn.width / 2, y: slot.midY - drawn.height / 2,
+                                      width: drawn.width, height: drawn.height))
+                context.cgContext.restoreGState()
+            }
         }
     }
 }

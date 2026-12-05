@@ -54,8 +54,8 @@ Apple's approval first. CarPlay is one of them.
   `AppRuntime.shared`. They follow the model through `Observations`.
 - **`CarPlaySceneDelegate`** (`App/ctunes/CarPlay/`): builds a
   `CarPlayController` on connect and tears it down on disconnect.
-- **`CarPlayController`**: a `CPTabBarTemplate` with four lists, On
-  Rotation, Artists, Recently Added and Favorites, from the same fetches the
+- **`CarPlayController`**: a `CPTabBarTemplate` with four lists, Mixes, On
+  Rotation, Artists and Playlists (below), from the same fetches the
   browse root and Favorites make (`albums`, `artists`, `favoriteTracks`,
   `playHistory` scored by `Rotation`), minus the active listeners' vetoes.
   An album drills to Play, Shuffle and its tracks; an artist to Mix Albums,
@@ -76,8 +76,47 @@ Apple's approval first. CarPlay is one of them.
   into `CPListItem.maximumImageSize` at the car's display scale off the
   main actor.
 
-Out of scope for now: mixes, search, section switching, the Downloaded-only
-filter, and Siri intents.
+Out of scope for now: building a mix, search, section switching and the
+Downloaded-only filter.
+
+## The tabs (2026-12-05)
+
+It started as four tabs and grew to five when playlists landed: On
+Rotation, Artists, Recently Added, Favorites, Playlists. On an 800×480
+screen the bar is drawn as titles with no icons, and five of them cut
+"Artists", "Favorites" and "Playlists" short. Now four, 32 characters of
+title against 50:
+
+- **Mixes**, first: the phone's row of mix cards as a list. The pins in
+  their order, then a "Recent" section of the ten latest recents
+  (`RecentMixItem.all`, the last played first). A row plays in one tap,
+  in the style it was pinned or last played in, which its title starts
+  with ("Shuffle Favorites"); the line under it is the track or album
+  count, an album's artist and year, or what a mix of several holds. Its
+  art is the one pick's cover, the heart drawn as `FavoritesArt` draws
+  it, or up to four of the picks' covers tiled. A row whose every pick
+  is hidden for the people listening is left out, as on the phone, save
+  that a playlist's tracks aren't fetched to find out. The row whose
+  queue is on shows the playing indicator.
+- **On Rotation** and **Artists**, as before.
+- **Playlists**, with a Favorites row at its head, as the Favorites tile
+  leads the playlists on the phone. It pushes the old Favorites tab's
+  list, which is kept filled whether or not it is up.
+
+Recently Added went: it was the widest title and On Rotation covers what
+is new and played.
+
+A whole collection started in the car (Play, Shuffle or Mix Albums on an
+album, artist, playlist or the favorites, or a mix's row; not a track
+tap) is now recorded through `AppModel.recordMix`, as its page on the
+phone records it. Without that the car's own Recent section never showed
+what was put on in the car. The review request that `recordMix` cues is
+turned away while a car is connected, as it already was for a play from
+the phone with the car attached; the days it counts now include days of
+listening in the car.
+
+Not yet seen on a car screen when this was written: the terminal can't
+open one (Testing, below).
 
 ## Testing
 
