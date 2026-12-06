@@ -1,0 +1,42 @@
+Colby’s Infinite Disc Changer is a music player for Plex Media Server. It plays music from a Plex server the user already runs. The app has no content, accounts or servers of its own, so it needs a Plex account and a server to test. We've set both up for you.
+
+NEW IN 1.2.0: FREE, WITH TWO IN-APP PURCHASES
+The app is changing from paid to free: its price becomes Free when this version is released. Two non-consumable in-app purchases are submitted with it:
+- "14-day Trial" (com.colbyr.ctunes.trial14), $0: starts a free trial of the full app, as Guideline 3.1.1 describes.
+- "Full Version" (com.colbyr.ctunes.unlock): a one-time unlock of the full app.
+Free: browsing, search, streaming at original quality, playlists, favorites and Siri.
+Full version: mixes, listeners, downloads, CarPlay, widgets and the streaming quality setting.
+People who bought the app while it had a price keep everything with no purchase (AppTransaction's original app version).
+
+DEMO ACCOUNT
+A Plex account made for App Review, with access to a demo server that holds a small library of royalty-free and Creative Commons music ("Demo Music").
+
+These are the same as the Sign-In Information above. Users sign in with their existing Plex account, which is why the app has no account creation or Sign in with Apple.
+
+SIGNING IN
+1. Open the app and tap "Sign in with Plex".
+2. iOS opens Plex's own sign-in page (plex.tv) in a sheet. Sign in there with the account above. The password goes to Plex, never to the app.
+3. The sheet closes on its own once Plex approves the sign-in. If it ends on a Plex web page instead, close the sheet; the app still picks up the sign-in.
+4. The app connects to the demo server and opens the Demo Music library. If iOS asks for Local Network access, either answer works: the demo server is reached over the internet.
+
+WHERE THE PURCHASES ARE
+1. The first time the library opens, a sheet titled "Try everything free for 14 days" offers Start Free Trial, Unlock Now, Not Now and Restore Purchase. It states the trial's length, what stops when it ends and the price.
+2. The same offer is always at Settings (gear icon) > Full Version, and behind the pill under the home screen's title.
+3. With no trial or unlock, a locked feature opens it too (touch and hold an album, then Download).
+
+SEEING THE TRIAL END
+A review can't wait out 14 days, so sandbox and TestFlight copies have a switch. In Settings, touch and hold the version line at the very bottom for two seconds and a Tester section appears. Its Access row sets the state (New Install, Trial, Trial Ended, Unlocked). With anything but Real chosen, Start Free Trial and Unlock are pretend and nothing goes to the App Store; choose Real for an actual sandbox purchase. The section never appears, and is never honoured, in a copy from the App Store.
+
+SUGGESTED TEST PATH
+1. Browse: the home screen lists the library's albums. Tap an album to see its tracks, or use Search.
+2. Play: tap any track. The player appears at the bottom of the screen; tap it to open Now Playing.
+3. Background audio: lock the device or go to the Home Screen. Playback continues, and the Lock Screen and Control Center controls work. The audio background mode is used only for music playback.
+4. Start the trial from the sheet, or from Settings > Full Version.
+5. Downloads: touch and hold an album and tap Download. Downloaded albums play without a connection.
+6. Mixes: tap Mix at the top of the home screen, tap two or more albums, then Shuffle in the bar at the bottom.
+7. CarPlay (optional): Mixes, On Rotation, Artists and Playlists. With no trial or unlock it shows "Unlock on your iPhone".
+
+OTHER NOTES
+- Colby’s Infinite Disc Changer is an independent app and is not affiliated with or endorsed by Plex, Inc. "for Plex" describes what it works with.
+- The app collects no data. It talks only to plex.tv, to sign in, to the user's own Plex server, and to the App Store through StoreKit.
+- Questions: disc-changer@colbyr.com

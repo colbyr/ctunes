@@ -1,33 +1,40 @@
-I wanted a music player for my Plex library that works the way I like. This is it.
+I wanted a music player for my Plex library that works the way I like.
 
-I'm the real audience here, but, if it suit you too, welcome aboard. Pay once and it's yours. No subscription, no ads, no tracking, and no server in the middle.
+I'm the audience, but, if it suits you too, welcome aboard. Playing your library is free. The rest is free for 14 days, then one purchase unlocks it. No subscription, no ads, no tracking, and no server in the middle.
 
-LOAD THE CHANGER
+FREE TO PLAY
 • Sign in with Plex and your server is found for you
 • Browse albums, artists and playlists as a grid or a list, sorted by On Rotation, Recently Added, A to Z or Back Catalog
 • One search across artists, albums, playlists and songs
+• Stream every track at its original quality
 • Album and artist pages tinted to match the cover art
 • Heart tracks, and create, rename and reorder playlists
+• Shuffle spreads out artists and albums, so one record doesn't hog the queue
+• Ask Siri to play any artist, album, song or playlist, without opening the app
+• Lock Screen, Control Center, headphone and AirPlay controls
+
+THE FULL VERSION
+Everything below is free for your first 14 days. After that, one purchase unlocks it all. Without it you can still browse and play your library, and music you've already downloaded still plays.
+
+MIXES
+• Pick some artists, albums or playlists, then Play, Shuffle or Mix Albums
+• Pin a mix to play it again in one tap: in the app, from a widget or in the car
 
 TAILOR TRACKS FOR WHO'S LISTENING
 • Add a listener for each person you listen with
 • Hide artists, albums or tracks for each listener
 • Choose who's listening and the library adjusts, in the app and in the car
-• Listeners and Shortcuts sync through your own iCloud account
+• Listeners and pinned mixes sync through your own iCloud account
 
-QUICK MIX
-• Pick some artists, albums or playlists, then Play, Shuffle or Mix Albums
-• Save a mix as a Shortcut and play it from Home, a widget or Siri
-• Shuffle spreads out artists and albums, so one record doesn't hog the queue
-
-EVERYTHING ELSE
-• CarPlay with On Rotation, Artists, Recently Added, Favorites and Playlists
+DOWNLOADS
 • Download albums, playlists and favorites, in original quality or 320, 192 or 128 kbps
 • Keep Favorites Downloaded, so they're always on hand
 • No signal? Browse your saved library and play what's downloaded
-• Ask Siri to play any artist, album, song or playlist, without opening the app
-• Home Screen and Lock Screen widgets for your Shortcuts
-• Lock Screen, Control Center, headphone and AirPlay controls
+
+CARPLAY, WIDGETS AND MORE
+• CarPlay with Mixes, On Rotation, Artists and Playlists
+• Home Screen and Lock Screen widgets for your pinned mixes
+• A streaming quality setting: 320, 192 or 128 kbps, to save data away from home
 
 RUNS ON
 • iPhone, iPad and Mac

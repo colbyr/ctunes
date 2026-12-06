@@ -305,21 +305,26 @@ and their gate seen through a dev hook, never pressed.
    1.1.0 reads as bought for good.
 5. Listing copy, below.
 6. **The in-app purchases' review screenshot** is the welcome sheet
-   with four features; shoot it again with the six it lists now.
-7. Review notes: the demo Plex account as before
-   (`notes/app-review-account.md`), plus that the trial starts from the
-   sheet over the library and Settings → Full Version.
+   with the six features it lists, shot again on 2026-12-06
+   (`CTUNES_DEV_ACCESS=fresh`). The unlock's description and review
+   note name the same six.
+7. Review notes: `app-store-listing/review-notes.txt`. The demo Plex
+   account as before (`notes/app-review-account.md`), the two products,
+   where the offer shows, and the Tester switch for seeing a trial
+   that has ended.
 
 ## Listing copy
 
-`app-store-listing/promotion.txt` and `description.txt` both lead with
-"Pay once". That becomes "Try everything free for 14 days. After that, one
-purchase unlocks it for good: no subscription, no ads, no tracking." No
-dollar figure in the listing: the price differs by territory. The
-description sells mixes and listeners first, and both are now part of
-the full version: say which parts are free (browsing, streaming,
-playlists, favorites) and which the trial covers, or the first review
-is "it locked my mixes".
+The listing's text is `app-store-listing/*.txt`, on the 1.2.0 record
+since 2026-12-06: `description.txt`, `promotion.txt`, `whats-new.txt`
+and `review-notes.txt`, with `in-app-purchases.txt` for the two
+products. The description says which parts are free (FREE TO PLAY:
+browsing, search, streaming, playlists, favorites, Siri) and which the
+trial covers (THE FULL VERSION), or the first review is "it locked my
+mixes". **Nothing promises that anything stays free or unlocked**: no
+"for good", "forever" or "for as long as you like", in the listing or
+in the app, since what is free may change. No dollar figure either:
+the price differs by territory.
 
 ## What to expect, and what to watch
 

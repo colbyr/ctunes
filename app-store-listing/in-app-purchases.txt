@@ -1,0 +1,9 @@
+com.colbyr.ctunes.trial14
+Display name: 14-day Trial
+Description: Everything in Disc Changer, free for 14 days
+Review note: Starts the 14-day free trial of the full app (Guideline 3.1.1). Offered on the sheet shown the first time a library opens, and in Settings > Full Version.
+
+com.colbyr.ctunes.unlock
+Display name: Full Version
+Description: Mixes, listeners, downloads, CarPlay and widgets
+Review note: One-time unlock of mixes, listeners, downloads, CarPlay, widgets and the streaming quality setting. Offered on the same sheet as the trial, and in Settings > Full Version.

@@ -1,1 +1,1 @@
-I built a music player for my own Plex library. It turned out pretty good, so here it is. Pay once: no subscription, no ads, no tracking.
+Play your Plex library free in a fast, native player. Mixes, Listeners, Downloads, CarPlay and Widgets are free for 14 days, then one purchase. No subscription, no ads.
