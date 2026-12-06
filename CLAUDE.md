@@ -386,10 +386,15 @@ anyone**: until `AppTransaction` has answered once the app is open and
 nothing is offered, a product with no record leaves the saved fact alone,
 an `AppTransaction` that fails verification (a wrong clock does it) is
 an answer only when there was none and takes nothing back, and only a
-refund takes the unlock away. `Purchases.paidUntil` is when
-the app's price went to free, nil while it has one (every production copy
-is then a buyer's): **set it in the build that ships the day the price
-changes**. **The screens read `model.locked` and a tap asks
+refund takes the unlock away. **A copy was bought when its first
+version was one that was sold** (`Access.paidVersions`:
+`AppTransaction.originalAppVersion` is 1.0, 1.0.1 or 1.1.0, as the build
+numbers 37, 1 and 13 that iOS reports or the marketing versions Apple
+documents for macOS), never by a date, so the release keeps an order and
+no deadline: the first free version goes on sale, then the price goes to
+free. **No later build may be numbered 1, 13 or 37**: the project's
+build number starts at 38 and `scripts/testflight.sh` refuses less.
+**The screens read `model.locked` and a tap asks
 `model.permitted(_:)`**, which has already raised the offer when it
 answers false; the runtime sets both from `purchases.isFull`
 (`followAccess`), and `locked` passes itself to `Downloads.locked` and

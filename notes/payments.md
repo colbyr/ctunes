@@ -40,7 +40,7 @@ costing buyers").
 | Mechanism | Apple's own trial for a non-subscription app (Guideline 3.1.1): a $0 non-consumable named "14-day Trial" | The old note said a one-time purchase's trial needs a home-made clock. It doesn't: the clock is that transaction's signed purchase date, which survives a reinstall and follows the Apple ID to a second device. |
 | Subscription | Still none | 3.1.2(a), above. "Pay once" stays in the pitch. |
 | Price | $9.99, unchanged | One change at a time, or the numbers can't say which one worked. |
-| Earlier buyers | Unlocked for good | `AppTransaction.originalPurchaseDate` before a cutoff (below). |
+| Earlier buyers | Unlocked for good | `AppTransaction.originalAppVersion` is a version that was sold (below). |
 | Family Sharing | On for the unlock | As the paid app had it. It can't be turned off once on. |
 
 ## Agreed 2026-11-30
@@ -155,16 +155,27 @@ StoreKit and keeps them in `UserDefaults`:
 
 | Fact | Read from |
 |---|---|
-| Bought while the app had a price | `AppTransaction.shared`: production, and `originalPurchaseDate` before `Purchases.paidUntil` |
+| Bought while the app had a price | `AppTransaction.shared`: production, and `originalAppVersion` in `Access.paidVersions` |
 | The unlock is owned | `Transaction.latest(for: "com.colbyr.ctunes.unlock")`, not revoked |
 | When the trial started | `Transaction.latest(for: "com.colbyr.ctunes.trial14")`, its `originalPurchaseDate` |
 
-- **A date, not a build number, for earlier buyers.** The first sketch
-  compared `originalAppVersion` to the first free build, which needs the
-  release and the price change to land together. `paidUntil` is a date
-  set a little past the change and has no such race. **It is nil while
-  the app still has a price**, when every production copy is a buyer's,
-  so this build changes nothing for anyone who paid.
+- **The first version, not a date, for earlier buyers** (changed
+  2026-12-06, before 1.2.0 was submitted). A copy was bought when
+  `originalAppVersion` is one of the versions that were sold:
+  `Access.paidVersions`, 1.0, 1.0.1 and 1.1.0, as the build numbers iOS
+  reports (37, 1, 13: they never ran in order, so it is a list and not
+  "older than") and as the marketing versions Apple documents for an app
+  running in macOS, since nobody has seen which one the iPad app reports
+  on a Mac. It was a date first, `paidUntil`, set a little past the
+  price change: that had to be guessed before App Review, and a release
+  that slipped past it left a build in which a copy paid for afterwards
+  read as never bought. The version needs only an order kept (Release,
+  below) and leaves one gap: a copy of the first free version bought in
+  the minutes before the price changes is offered the trial. At this
+  volume a refund or a promo code for the unlock covers it.
+  **No later build may be numbered 1, 13 or 37**, or a free copy reads
+  as bought: `CURRENT_PROJECT_VERSION` is 38, Xcode only raises it on
+  upload, and `scripts/testflight.sh` refuses a lower one.
 - **Sandbox and TestFlight report a fixed 2013 purchase date**, so only a
   production receipt can say "bought". A tester's purchases are sandbox
   ones: Start Free Trial and Unlock cost nothing there.
@@ -284,15 +295,14 @@ and their gate seen through a dev hook, never pressed.
    off. Neither has been submitted for review.
 2. A first in-app purchase is reviewed with an app version: attach both
    to 1.2.0's submission.
-3. **Set `Purchases.paidUntil`** to a day or two past the planned price
-   change, in the build that is submitted. Left nil, every copy from the
-   store is unlocked for good. **Set to 2026-12-07 00:00 UTC** for a
-   change planned for 2026-12-05. If the release slips past that date,
-   move it before submitting: a copy paid for after it reads as never
-   bought and is offered the trial.
-4. Release that version by hand, and change the price to Free the same
-   hour. **The price never goes to free over 1.1.0**: that gives the
-   whole app away with no way to take it back.
+3. **Submit a build numbered 38 or more**, never build 20 or any other
+   below it: those read earlier buyers by a date that has passed. No
+   date is set anywhere, so how long App Review takes changes nothing.
+4. Release that version by hand, and change the price to Free as soon
+   as it is on sale, in that order. A copy bought in between is offered
+   the trial. **The price never goes to free over 1.1.0**: that gives
+   the whole app away with no way to take it back, since a free copy of
+   1.1.0 reads as bought for good.
 5. Listing copy, below.
 6. **The in-app purchases' review screenshot** is the welcome sheet
    with four features; shoot it again with the six it lists now.

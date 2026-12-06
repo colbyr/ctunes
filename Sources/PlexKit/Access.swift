@@ -81,12 +81,22 @@ public enum Access: Codable, Equatable, Sendable {
         return Int((ends.timeIntervalSince(now) / 86_400).rounded(.up))
     }
 
-    /// Whether a copy first downloaded at `originalPurchase` was paid
-    /// for. `paidUntil` is when the app's price went to free; nil while
-    /// it still has one, when every copy from the store was bought.
-    public static func boughtWhilePaid(originalPurchase: Date, paidUntil: Date?) -> Bool {
-        guard let paidUntil else { return true }
-        return originalPurchase < paidUntil
+    /// The versions the App Store sold while the app had a price, as
+    /// `AppTransaction.originalAppVersion` reports them: the build
+    /// number on iOS and iPadOS (1.0 was build 37, 1.0.1 build 1, 1.1.0
+    /// build 13) and, since Apple documents the marketing version for an
+    /// app running in macOS, those too. 1.2.0 is the first free version
+    /// and is here in neither form. **No later build may be numbered 1,
+    /// 13 or 37**: a free copy first downloaded at one would read as
+    /// bought. The project's build number starts at 38 for that reason,
+    /// and `scripts/testflight.sh` refuses a lower one.
+    public static let paidVersions: Set<String> = ["37", "1", "13", "1.0", "1.0.1", "1.1.0"]
+
+    /// Whether a copy first downloaded as `originalAppVersion` was paid
+    /// for. Ask it of a production receipt only: the sandbox reports
+    /// "1.0" for every copy.
+    public static func boughtWhilePaid(originalAppVersion: String) -> Bool {
+        paidVersions.contains(originalAppVersion.trimmingCharacters(in: .whitespaces))
     }
 
     /// A state a tester asks for in place of the real one, since nobody

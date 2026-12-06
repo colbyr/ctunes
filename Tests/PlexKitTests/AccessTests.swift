@@ -64,13 +64,28 @@ struct AccessTests {
         #expect(Access.trial(ends: Self.now.addingTimeInterval(14 * Self.day)).daysLeft(at: Self.now) == 14)
     }
 
-    @Test("every copy was bought until the price goes to free, then only those before it")
-    func paidUntil() {
-        let cutoff = Self.now
-        #expect(Access.boughtWhilePaid(originalPurchase: Self.now, paidUntil: nil))
-        #expect(Access.boughtWhilePaid(originalPurchase: cutoff.addingTimeInterval(-1), paidUntil: cutoff))
-        #expect(!Access.boughtWhilePaid(originalPurchase: cutoff, paidUntil: cutoff))
-        #expect(!Access.boughtWhilePaid(originalPurchase: cutoff.addingTimeInterval(Self.day), paidUntil: cutoff))
+    @Test("a copy first downloaded as 1.0, 1.0.1 or 1.1.0 was bought, by build number or by version")
+    func paidVersions() {
+        // The builds those three shipped as, which is what iOS reports.
+        for build in ["37", "1", "13"] {
+            #expect(Access.boughtWhilePaid(originalAppVersion: build))
+        }
+        // What Apple documents for an app running in macOS.
+        for version in ["1.0", "1.0.1", "1.1.0"] {
+            #expect(Access.boughtWhilePaid(originalAppVersion: version))
+        }
+        #expect(Access.boughtWhilePaid(originalAppVersion: " 13 "))
+    }
+
+    @Test("a copy first downloaded free was not bought")
+    func freeVersions() {
+        // 1.2.0's TestFlight builds, the first free build and what follows.
+        for build in ["14", "20", "36", "38", "39", "137", "100"] {
+            #expect(!Access.boughtWhilePaid(originalAppVersion: build))
+        }
+        for version in ["1.2.0", "1.2.1", "1.10.0", "2.0", "1.1", "1.1.0.1", ""] {
+            #expect(!Access.boughtWhilePaid(originalAppVersion: version))
+        }
     }
 
     @Test("an override is dated from when it was set, so an ending trial does end")

@@ -24,18 +24,6 @@ final class Purchases {
     static let trialID = "com.colbyr.ctunes.trial14"
     /// The one-time unlock.
     static let unlockID = "com.colbyr.ctunes.unlock"
-    /// When the app's price went to free. Nil while it still has one,
-    /// when every copy from the App Store was bought and is unlocked.
-    /// **Set this in the build that ships the day the price changes**, a
-    /// day or two past the change: whoever downloads free in the gap
-    /// keeps the app, which costs nothing worth guarding, and nobody who
-    /// paid can land on the wrong side of it.
-    ///
-    /// 2026-12-07 00:00 UTC, two days past a price change planned for
-    /// 2026-12-05. **Move it later if the change slips past it**: a copy
-    /// paid for after this date reads as never bought.
-    static let paidUntil: Date? = Date(timeIntervalSince1970: 1_796_601_600)
-
     /// Why the unlock sheet is up.
     enum Offer: Hashable, Identifiable {
         /// The first time a library opens: the trial, the price, or not now.
@@ -269,9 +257,14 @@ final class Purchases {
         do {
             switch try await AppTransaction.shared {
             case .verified(let app):
+                // A copy first downloaded as a version that was sold was
+                // paid for (`Access.paidVersions`). Nothing here turns on
+                // a date, so the release has only an order to keep: the
+                // first free version goes on sale, then the price goes
+                // to free.
                 let sandbox = app.environment != .production
-                let bought = !sandbox
-                    && Access.boughtWhilePaid(originalPurchase: app.originalPurchaseDate, paidUntil: Self.paidUntil)
+                let bought = !sandbox && Access.boughtWhilePaid(originalAppVersion: app.originalAppVersion)
+                log.info("app transaction: first version \(app.originalAppVersion, privacy: .public), bought \(bought)")
                 update { $0.sandbox = sandbox; $0.facts.boughtWhilePaid = bought; $0.answered = true }
             case .unverified:
                 // A receipt that doesn't check out bought nothing: with

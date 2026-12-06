@@ -19,6 +19,17 @@ SCHEME=ctunes
 DD=build/DerivedData
 ARCHIVE=build/ctunes.xcarchive
 
+# Builds 1, 13 and 37 were sold while the app had a price, and the app reads
+# a copy first downloaded as one of them as bought (Access.paidVersions).
+# Xcode only raises the number on upload, so a floor in the project keeps
+# every later build clear of them.
+FLOOR=38
+LOWEST="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9][0-9]*\);.*/\1/p' "$PROJECT/project.pbxproj" | sort -n | head -1)"
+if [ "${LOWEST:-0}" -lt "$FLOOR" ]; then
+  echo "CURRENT_PROJECT_VERSION is ${LOWEST:-unset} in $PROJECT: it has to be $FLOOR or more, or a free copy can read as bought" >&2
+  exit 1
+fi
+
 op_read() { "$(dirname "$0")/op-read.sh" "$ITEM" "$1"; }
 
 KEY_ID="$(op_read username | tr -d '[:space:]')"
