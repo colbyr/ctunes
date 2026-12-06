@@ -163,7 +163,7 @@ struct UnlockView: View {
                     .font(.footnote)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
-            } else if purchases.productsFailed, purchases.override == nil {
+            } else if productMissing, purchases.override == nil {
                 HStack(spacing: 6) {
                     Text("The App Store isn't answering.")
                     Button("Try Again") { Task { await purchases.loadProducts() } }
@@ -186,6 +186,14 @@ struct UnlockView: View {
             .foregroundStyle(.secondary)
             .padding(.top, 4)
         }
+    }
+
+    /// A load came back without a product one of these buttons sells:
+    /// both before a trial, the unlock alone after. That button is
+    /// disabled, and this is what says why.
+    private var productMissing: Bool {
+        let needed = access == .notStarted ? [Purchases.trialID, Purchases.unlockID] : [Purchases.unlockID]
+        return purchases.productsFailed && needed.contains { purchases.products[$0] == nil }
     }
 
     private func prominent(_ title: String, id: String) -> some View {
@@ -274,6 +282,8 @@ private struct UnlockNotices: ViewModifier {
 
 private struct UnlockOfferHost: ViewModifier {
     @State private var id = UUID()
+    /// The window this host is in, which can be known before it appears.
+    @State private var scene: String?
     /// Read off the runtime rather than the environment: UIKit re-hosts
     /// an open presentation without the inherited environment when a Mac
     /// window crosses the compact boundary.
@@ -283,10 +293,28 @@ private struct UnlockOfferHost: ViewModifier {
         content
             // Appearing can be reported more than once for one stay on
             // screen; a host is in the list once.
-            .onAppear { if !purchases.hosts.contains(id) { purchases.hosts.append(id) } }
-            .onDisappear { purchases.hosts.removeAll { $0 == id } }
+            .onAppear {
+                if !purchases.hosts.contains(where: { $0.id == id }) {
+                    purchases.hosts.append(Purchases.Host(id: id, scene: scene))
+                }
+            }
+            .onDisappear { purchases.hosts.removeAll { $0.id == id } }
+            // With two windows open the offer goes up in the one that
+            // asked (`Purchases.presents`).
+            .readsScene { found in
+                scene = found
+                if let index = purchases.hosts.firstIndex(where: { $0.id == id }),
+                   purchases.hosts[index].scene != found {
+                    purchases.hosts[index].scene = found
+                }
+            }
             .sheet(item: Binding(
-                get: { purchases.hosts.last == id ? purchases.offer : nil },
+                get: {
+                    // Read by every host, presenting or not: one that
+                    // never read the offer wouldn't hear it go up.
+                    let offer = purchases.offer
+                    return purchases.presents(id) ? offer : nil
+                },
                 set: { purchases.offer = $0 }
             )) { offer in
                 UnlockSheet(purchases: purchases, offer: offer)

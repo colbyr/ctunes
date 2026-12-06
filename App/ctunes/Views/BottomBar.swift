@@ -313,29 +313,3 @@ private struct SearchPill: View {
         .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
-
-/// Hands the view's window to `onWindow` once it is attached.
-private struct WindowReader: UIViewRepresentable {
-    let onWindow: (UIWindow?) -> Void
-
-    func makeUIView(context: Context) -> View { View(onWindow: onWindow) }
-    func updateUIView(_ view: View, context: Context) { view.onWindow = onWindow }
-
-    final class View: UIView {
-        var onWindow: (UIWindow?) -> Void
-
-        init(onWindow: @escaping (UIWindow?) -> Void) {
-            self.onWindow = onWindow
-            super.init(frame: .zero)
-            isUserInteractionEnabled = false
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError() }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            onWindow(window)
-        }
-    }
-}

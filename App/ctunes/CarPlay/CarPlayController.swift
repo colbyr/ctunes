@@ -660,8 +660,11 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     /// stands in until the covers load, and for a mix with none.
     private func loadArtwork(for picks: [MixPick], into item: CPListItem) {
         if picks == [.favorites] { return item.setImage(glyphTile("heart.fill", color: .heart)) }
-        if picks.count == 1 { return loadArtwork(picks[0].thumb, into: item) }
-        item.setImage(glyphTile("square.stack", color: .mix))
+        if picks.count == 1, picks[0].thumb != nil { return loadArtwork(picks[0].thumb, into: item) }
+        // One pick the server has no picture of (a playlist with no
+        // composite, an artist with no portrait) gets its kind's glyph,
+        // not an empty slot beside rows that have tiles.
+        item.setImage(glyphTile(picks.count == 1 ? picks[0].kind.symbol : "square.stack", color: .mix))
         guard let library = model.library, !picks.isEmpty else { return }
         let size = CPListItem.maximumImageSize
         let scale = interface.carTraitCollection.displayScale

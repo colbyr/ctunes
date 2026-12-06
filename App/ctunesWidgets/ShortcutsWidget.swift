@@ -38,10 +38,16 @@ struct ShortcutsProvider: TimelineProvider {
     }
 
     private static func entry() -> ShortcutsEntry {
-        guard let feed = WidgetFeed.read(), !feed.cards.isEmpty else {
+        // The lock before the cards: a locked app with every pin removed
+        // has a feed with none, and the samples would hide the lock.
+        let feed = WidgetFeed.read()
+        if feed?.locked == true {
+            return ShortcutsEntry(date: .now, cards: [], sample: false, locked: true)
+        }
+        guard let feed, !feed.cards.isEmpty else {
             return ShortcutsEntry(date: .now, cards: samples, sample: true)
         }
-        return ShortcutsEntry(date: .now, cards: feed.cards, sample: false, locked: feed.locked == true)
+        return ShortcutsEntry(date: .now, cards: feed.cards, sample: false)
     }
 
     private static let samples: [WidgetFeed.Card] = [

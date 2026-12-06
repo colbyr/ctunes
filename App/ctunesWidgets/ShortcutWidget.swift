@@ -44,11 +44,14 @@ struct ShortcutProvider: AppIntentTimelineProvider {
     }
 
     private func entry(for configuration: SelectMixIntent) -> ShortcutEntry {
-        guard let feed = WidgetFeed.read(), !feed.cards.isEmpty else {
-            return ShortcutEntry(date: .now, card: .placeholder, sample: true)
-        }
-        if feed.locked == true {
+        // The lock before the cards: a locked app with every pin removed
+        // has a feed with none, and the sample would hide the lock.
+        let feed = WidgetFeed.read()
+        if feed?.locked == true {
             return ShortcutEntry(date: .now, card: nil, sample: false, locked: true)
+        }
+        guard let feed, !feed.cards.isEmpty else {
+            return ShortcutEntry(date: .now, card: .placeholder, sample: true)
         }
         guard let chosen = configuration.mix else {
             return ShortcutEntry(date: .now, card: feed.cards[0], sample: false)

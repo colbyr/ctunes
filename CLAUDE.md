@@ -375,12 +375,18 @@ for a 14-day trial and then one non-consumable. `AppRuntime.purchases` reads Sto
 in `UserDefaults` so a launch with no App Store has the last answer, and
 `Access` is what they add up to: `unlocked`, `trial(ends:)`,
 `expired(ended:)` or `notStarted`. **Everything asks `purchases.isFull`**,
-which reads a trial against the clock. The trial's clock is the purchase
+which reads a trial against the clock, and `Purchases` settles a running
+trial the moment it ends (`settleAtTrialEnd`, a task that waits it out):
+what follows `isFull` through `Observations` hears only `access` change,
+so without it the locks waited for the next scene activation while music
+played on. The trial's clock is the purchase
 date of the $0 product `com.colbyr.ctunes.trial14` (Guideline 3.1.1), the
 unlock is `com.colbyr.ctunes.unlock`. **A read that fails never locks
 anyone**: until `AppTransaction` has answered once the app is open and
 nothing is offered, a product with no record leaves the saved fact alone,
-and only a refund takes the unlock away. `Purchases.paidUntil` is when
+an `AppTransaction` that fails verification (a wrong clock does it) is
+an answer only when there was none and takes nothing back, and only a
+refund takes the unlock away. `Purchases.paidUntil` is when
 the app's price went to free, nil while it has one (every production copy
 is then a buyer's): **set it in the build that ships the day the price
 changes**. **The screens read `model.locked` and a tap asks
@@ -450,11 +456,16 @@ one closed while the trial ran comes back when it ends. Locked, the Mix
 button goes grey with a lock where its stack was and the Downloaded
 chip fades. The offer is one view, `UnlockView`, as a sheet
 (`Purchases.offer`) and as Settings' Full Version page (one row in
-every state, its lock open while the full app is); it states the
+every state once the App Store has answered, its lock open while the
+full app is); it states the
 trial's length, what stops and the price before the trial starts, which
 the guideline requires. **The sheet is presented by the topmost host**
 (`hostsUnlockOffer()`: the library, Settings, the Now Playing
-presentation), since a sheet can't go up from under another. The welcome
+presentation), since a sheet can't go up from under another, **in the
+window that asked** (`Purchases.presents`): with two windows open that
+is the one touched last (`TouchedScene`, a recognizer on each window
+that fails at once), since every visible scene is foreground-active and
+has a key window of its own. The welcome
 and the "trial ended" notice go up once each, over a library that has
 loaded (`pendingNotice`). **A tester's override** (`Access.Override`,
 Settings' Tester section behind a 1.5s press on the version line) forces
@@ -475,7 +486,7 @@ version (`review.askedVersion`). Not in a launch where the unlock offer
 has been up (`Purchases.offeredThisLaunch`), not before the App Store
 has answered (`hasAnswer`), not with a CarPlay scene connected, and only
 in a window in front with nothing presented over it but Now Playing
-(`quietForReview()` on `PresentedNowPlaying`, counted against the
+(`quietForReview()` on `PresentedNowPlaying`, counted against that
 window's presented view controllers), since starting an album lands
 there. It goes through `AppStore.requestReview(in:)` on the scene, not a
 view's `requestReview`, so nothing hangs off `LibraryView`. **The system

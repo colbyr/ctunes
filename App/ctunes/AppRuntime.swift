@@ -194,7 +194,7 @@ final class AppRuntime {
     /// the model, which doesn't know the player: stop playback and drop
     /// the cached audio when it happens.
     private func followModel() {
-        let model = model, player = player, catalog = catalog
+        let model = model, player = player, catalog = catalog, purchases = purchases
         Task { @MainActor in
             var generation = model.libraryGeneration
             var connection = model.connection
@@ -217,6 +217,10 @@ final class AppRuntime {
                 if current.state != state {
                     let signedOut = current.state == .signedOut && state == .signedIn
                     state = current.state
+                    // No library to present the offer over: one asked
+                    // for by a widget's link as the app launched would
+                    // otherwise rise unasked after the next sign-in.
+                    if current.state == .signedOut { purchases.offer = nil }
                     if signedOut { await player.signOut() }
                 }
             }

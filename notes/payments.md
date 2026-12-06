@@ -165,11 +165,21 @@ StoreKit and keeps them in `UserDefaults`:
   answered once, the app is open and nothing is offered. A product with
   no record leaves the saved fact alone (a device that hasn't heard from
   the store says the same thing as one that never bought), and only a
-  refund or a family member leaving takes the unlock away.
+  refund or a family member leaving takes the unlock away. An
+  `AppTransaction` that comes back unverified is an answer only when
+  there was none before (nothing bought, so the trial is offered) and
+  takes nothing back: a wrong device clock fails the check on a copy
+  that was paid for, and it used to overwrite the saved "bought".
 - **The trial's own clock is the device's.** Someone who sets the date
   back to dodge $9.99 was not going to pay it. `isFull` reads the clock
   on every ask, so a trial doesn't outlive its end in a process that
-  stays in memory playing music.
+  stays in memory playing music. **The asks that are observed need a
+  push**: `followAccess` and the car follow `isFull` through
+  `Observations`, which fires when `access` changes, not when the clock
+  passes `ends`, so the locks, the stream quality and the widgets' feed
+  waited for the next scene activation. `Purchases.settleAtTrialEnd`
+  waits the trial out and resolves again at its end, which also puts
+  the "trial ended" sheet up in an app that is in front.
 - **Before the trial starts the sheet says** how long it is, what stops
   after, and the price (3.1.1): `UnlockView.terms`. The price is
   `Product.displayPrice`, never a string in the app.
@@ -201,6 +211,14 @@ StoreKit and keeps them in `UserDefaults`:
 - **The sheet goes up from the topmost host** (`hostsUnlockOffer()`): the
   library, Settings and the Now Playing presentation each present it
   while they are up, since a sheet can't go up from under another.
+  **With two windows open it is the topmost host in the window that
+  asked** (`Purchases.presents`), which is the one touched last
+  (`TouchedScene` in `WindowScenes.swift`): the last host of them all
+  could be in the other window, where the sheet rose unseen. UIKit
+  doesn't say which window is in use (both scenes are foreground-active,
+  each with its own key window since iPadOS 15), so a recognizer on
+  each window notes where a touch begins and fails at once. Not tried
+  with two windows: the simulator can't be tapped from the terminal.
 
 ## Testing
 
@@ -261,7 +279,10 @@ and their gate seen through a dev hook, never pressed.
    to 1.2.0's submission.
 3. **Set `Purchases.paidUntil`** to a day or two past the planned price
    change, in the build that is submitted. Left nil, every copy from the
-   store is unlocked for good.
+   store is unlocked for good. **Set to 2026-12-07 00:00 UTC** for a
+   change planned for 2026-12-05. If the release slips past that date,
+   move it before submitting: a copy paid for after it reads as never
+   bought and is offered the trial.
 4. Release that version by hand, and change the price to Free the same
    hour. **The price never goes to free over 1.1.0**: that gives the
    whole app away with no way to take it back.

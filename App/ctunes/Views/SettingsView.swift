@@ -100,7 +100,7 @@ struct SettingsSheet: View {
     /// had a price sees nothing here: nothing changed for it.
     @ViewBuilder private var fullVersionSection: some View {
         let access = purchases.access.settled()
-        if access != .unlocked || !purchases.boughtWhilePaid {
+        if purchases.hasAnswer, access != .unlocked || !purchases.boughtWhilePaid {
             Section {
                 NavigationLink(value: Page.fullVersion) {
                     HStack(spacing: 12) {
@@ -152,7 +152,7 @@ struct SettingsSheet: View {
             } header: {
                 Text("Tester")
             } footer: {
-                Text("TestFlight only. With anything but Real chosen, Start Free Trial and Unlock are pretend: nothing goes to the App Store. An ended trial is noticed the next time the app comes to the front.")
+                Text("TestFlight only. With anything but Real chosen, Start Free Trial and Unlock are pretend: nothing goes to the App Store. A trial that runs out is noticed as it ends.")
             }
         }
     }

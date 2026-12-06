@@ -26,10 +26,12 @@ final class ReviewRequests {
     private let model: AppModel
     private let purchases: Purchases
     /// The presentations a request may go up over, by the id each took
-    /// (`quietForReview`): Now Playing, which is where starting an album
-    /// lands. Anything else up (Settings, a menu's prompt, the offer)
-    /// means the person is in the middle of something.
-    var quiet: Set<UUID> = []
+    /// (`quietForReview`), and the window each is in: Now Playing, which
+    /// is where starting an album lands. Anything else up (Settings, a
+    /// menu's prompt, the offer) means the person is in the middle of
+    /// something. By window, since Now Playing up in one says nothing
+    /// about what is up in another.
+    var quiet: [UUID: String] = [:]
     private var pending: Task<Void, Never>?
     private let defaults = UserDefaults.standard
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ctunes", category: "Review")
@@ -122,7 +124,7 @@ final class ReviewRequests {
                     return false
                 }
                 let depth = scene.windows.map(Self.presentations).max() ?? 0
-                return depth == 0 || (depth == 1 && !quiet.isEmpty)
+                return depth == 0 || (depth == 1 && quiet.values.contains(scene.session.persistentIdentifier))
             }
     }
 
@@ -153,10 +155,16 @@ extension View {
 
 private struct QuietForReview: ViewModifier {
     @State private var id = UUID()
+    /// The window this presentation is in, known once it is attached.
+    @State private var scene: String?
 
     func body(content: Content) -> some View {
         content
-            .onAppear { AppRuntime.shared.reviews.quiet.insert(id) }
-            .onDisappear { AppRuntime.shared.reviews.quiet.remove(id) }
+            .readsScene { found in
+                scene = found
+                AppRuntime.shared.reviews.quiet[id] = found
+            }
+            .onAppear { if let scene { AppRuntime.shared.reviews.quiet[id] = scene } }
+            .onDisappear { AppRuntime.shared.reviews.quiet[id] = nil }
     }
 }

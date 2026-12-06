@@ -30,7 +30,11 @@ final class Purchases {
     /// day or two past the change: whoever downloads free in the gap
     /// keeps the app, which costs nothing worth guarding, and nobody who
     /// paid can land on the wrong side of it.
-    static let paidUntil: Date? = nil
+    ///
+    /// 2026-12-07 00:00 UTC, two days past a price change planned for
+    /// 2026-12-05. **Move it later if the change slips past it**: a copy
+    /// paid for after this date reads as never bought.
+    static let paidUntil: Date? = Date(timeIntervalSince1970: 1_796_601_600)
 
     /// Why the unlock sheet is up.
     enum Offer: Hashable, Identifiable {
@@ -53,8 +57,9 @@ final class Purchases {
 
     /// The two products as the App Store prices them here, by id.
     private(set) var products: [String: Product] = [:]
-    /// The last load came back with nothing: no App Store, or the
-    /// products aren't there to sell.
+    /// The last load came back short: no App Store, or one of the two
+    /// isn't there to sell. The sheet says so when it is a product one
+    /// of its buttons needs.
     private(set) var productsFailed = false
     /// What is in flight: a product's id, or `restore`.
     private(set) var working: String?
@@ -63,16 +68,43 @@ final class Purchases {
 
     /// The sheet to show, presented by the topmost host.
     var offer: Offer? {
-        didSet { if offer != nil { offeredThisLaunch = true } }
+        didSet {
+            guard offer != nil else { return }
+            offeredThisLaunch = true
+            offerScene = TouchedScene.id
+        }
     }
     /// The offer has been up since launch, whatever raised it. A rating
     /// isn't asked for in the same sitting (`ReviewRequests`).
     @ObservationIgnored private(set) var offeredThisLaunch = false
+    /// The window the offer was asked for in: the one touched last as it
+    /// went up. Nil when nothing has been touched (a notice, a link).
+    /// Observed, so every host hears when the offer moves to its window.
+    private var offerScene: String?
+
+    /// A view that can present the offer, and the window it is in once
+    /// it knows (`readsScene`).
+    struct Host: Equatable {
+        let id: UUID
+        var scene: String?
+    }
     /// The views that can present the offer, in the order they came on
     /// screen (`hostsUnlockOffer`). The last one presents it: a sheet
     /// can't be put up from under another sheet, so Settings and Now
     /// Playing each host it while they are up.
-    var hosts: [UUID] = []
+    var hosts: [Host] = []
+
+    /// Whether the host `id` is the one to present the offer: the last to
+    /// come up in the window that asked, since an iPad or a Mac can have
+    /// two windows open and the last host of them all may be in the
+    /// other. A host that doesn't know its window yet counts for any, and
+    /// with nothing touched or no host in that window it is the last of
+    /// them all, so one window reads as plain `hosts.last`.
+    func presents(_ id: UUID) -> Bool {
+        guard let offerScene else { return hosts.last?.id == id }
+        let there = hosts.last { $0.scene == nil || $0.scene == offerScene }
+        return (there ?? hosts.last)?.id == id
+    }
 
     /// What the App Store last said, kept so a launch with no connection
     /// has the same answer.
@@ -105,6 +137,8 @@ final class Purchases {
     private var bannerClosedIn: String?
 
     @ObservationIgnored private var updates: Task<Void, Never>?
+    /// The wait for a running trial's end (`settleAtTrialEnd`).
+    @ObservationIgnored private var trialEnd: Task<Void, Never>?
     @ObservationIgnored private let defaults = UserDefaults.standard
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ctunes", category: "Purchases")
 
@@ -195,6 +229,29 @@ final class Purchases {
         if resolved != access {
             log.info("access: \(String(describing: resolved), privacy: .public)")
             access = resolved
+            settleAtTrialEnd()
+        }
+    }
+
+    /// Settles a running trial the moment it ends. `isFull` reads the
+    /// clock on every ask, but what follows it (`AppRuntime.followAccess`:
+    /// the locks, the stream quality, the widgets' feed) hears only
+    /// `access` change, and nothing changed it in an app that stayed up,
+    /// or played on in the background, past the end.
+    private func settleAtTrialEnd() {
+        trialEnd?.cancel()
+        trialEnd = nil
+        guard case .trial(let ends) = access else { return }
+        trialEnd = Task { [weak self] in
+            // Until the wall clock agrees: it can be set under the wait.
+            while ends > .now {
+                do {
+                    try await Task.sleep(for: .seconds(max(1, ends.timeIntervalSinceNow)))
+                } catch {
+                    return
+                }
+            }
+            self?.resolve()
         }
     }
 
@@ -217,8 +274,13 @@ final class Purchases {
                     && Access.boughtWhilePaid(originalPurchase: app.originalPurchaseDate, paidUntil: Self.paidUntil)
                 update { $0.sandbox = sandbox; $0.facts.boughtWhilePaid = bought; $0.answered = true }
             case .unverified:
-                // A receipt that doesn't check out bought nothing.
-                update { $0.sandbox = false; $0.facts.boughtWhilePaid = false; $0.answered = true }
+                // A receipt that doesn't check out bought nothing: with
+                // no answer before it, this is the answer, and nothing
+                // was bought. It takes nothing back either. A wrong
+                // clock fails the check on a copy that was paid for, and
+                // what a verified receipt said earlier stands.
+                log.info("app transaction unverified")
+                update { $0.answered = true }
             }
         } catch {
             log.info("no app transaction: \(String(describing: error), privacy: .public)")
@@ -333,12 +395,12 @@ final class Purchases {
         do {
             let found = try await Product.products(for: [Self.trialID, Self.unlockID])
             products = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            productsFailed = found.isEmpty
-            if found.count < 2 {
+            productsFailed = products.count < 2
+            if productsFailed {
                 log.error("products missing: found \(found.map(\.id).joined(separator: ","), privacy: .public)")
             }
         } catch {
-            productsFailed = products.isEmpty
+            productsFailed = products.count < 2
             log.error("products failed: \(String(describing: error), privacy: .public)")
         }
     }
@@ -405,12 +467,15 @@ final class Purchases {
             problem = error.localizedDescription
             return
         }
+        let before = access
         await refresh()
         if access == .unlocked {
             finished()
-        } else {
+        } else if access == before {
             problem = "No purchase found for this Apple Account."
         }
+        // Anything else is a trial that came back, started on another
+        // device: the sheet says where it stands, and that is no error.
     }
 
     /// Something was bought: the sheet has done its job.

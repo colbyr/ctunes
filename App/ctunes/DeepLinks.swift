@@ -21,8 +21,13 @@ final class DeepLinks {
         let key = url.pathComponents.dropFirst().first
         switch url.host() {
         case "unlock":
+            // Only where a library is up or on its way. Signed out there
+            // is nothing to present it over, and it would rise unasked
+            // after the next sign-in; a launch that turns out signed out
+            // drops it (`AppRuntime.followModel`).
             let purchases = AppRuntime.shared.purchases
-            if !purchases.isFull { purchases.offer = .status }
+            if case .linking = model.state { return }
+            if !purchases.isFull, model.state != .signedOut { purchases.offer = .status }
         case "favorites":
             route = .favorites
         case "mix":
