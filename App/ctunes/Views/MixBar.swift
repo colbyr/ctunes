@@ -110,7 +110,7 @@ final class MixDraft {
     /// The picks in the bar: played without opening Now Playing, after
     /// which the bar gives way to the mini player and the picks clear.
     /// Mixes are part of the full app: locked, this and a card's tap
-    /// raise the offer instead, unless the picks are the favorites alone.
+    /// raise the offer instead, unless there is only the one pick.
     func play(_ style: PlayStyle, actions: LibraryActions) {
         guard loadingStyle == nil, loadingKey == nil, actions.model.permitted(mix: picks) else { return }
         let picks = picks
@@ -484,11 +484,12 @@ struct RecentMixItem: Identifiable {
 /// way, opens it, edits a pinned one's picks, pins or unpins it.
 ///
 /// Mixes are part of the full app. Locked, the row stays as it was, so
-/// what unlocking brings back is in view: each card carries a lock in
-/// place of its style, has no menu, and like the Mix button raises the
-/// offer when tapped. The favorites' own card is the exception
-/// (`AppModel.locks(mix:)`): hearts are free, so it plays and keeps its
-/// menu, whose ways into the builder raise the offer.
+/// what unlocking brings back is in view: each card of two or more
+/// picks carries a lock in place of its style, has no menu, and like
+/// the Mix button raises the offer when tapped. A card of one pick is
+/// no mix (`AppModel.locks(mix:)`): one album, artist or playlist, or
+/// the favorites, plays free from its own page, so its card plays and
+/// keeps its menu, whose ways into the builder raise the offer.
 struct MixesRow: View {
     let model: AppModel
     let items: [RecentMixItem]
@@ -670,8 +671,8 @@ struct MixesRow: View {
                     afterMenu { open(item.picks[0]) }
                 }
             }
-            // The builder and pinning are the full app's, also from the
-            // favorites' card, whose menu shows while the rest are locked.
+            // The builder and pinning are the full app's, also from a
+            // card of one pick, whose menu shows while the mixes are locked.
             Button("Create Mix", systemImage: MenuSymbol.createMix) {
                 if model.permitted(.mixes) { navigator.open(.mixer(item.picks)) }
             }

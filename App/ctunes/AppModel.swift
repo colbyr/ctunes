@@ -138,16 +138,18 @@ final class AppModel {
     @discardableResult
     func permitted(_ feature: Access.Feature) -> Bool { permit?(feature) ?? true }
 
-    /// Whether a card of these picks is locked with the full app. The
-    /// favorites alone are not a mix: they are free everywhere, so their
-    /// card plays like the Favorites page's own Shuffle, and a lock on it
-    /// beside a heart that works only confused.
-    func locks(mix picks: [MixPick]) -> Bool { locked && picks != [.favorites] }
+    /// Whether a card of these picks is locked with the full app. One
+    /// pick is no mix: one album, artist or playlist, or the favorites,
+    /// plays whole for free from its own page and menu, which is how such
+    /// a card got among the recents, and a lock on it beside a page that
+    /// still plays only confused. Two or more are a mix, and so is an old
+    /// pin with none, which plays the whole library.
+    func locks(mix picks: [MixPick]) -> Bool { locked && picks.count != 1 }
 
-    /// Whether a mix of these picks may play: the favorites alone always,
-    /// anything else as `permitted(.mixes)`, which raises the offer.
+    /// Whether a mix of these picks may play: one pick always, anything
+    /// else as `permitted(.mixes)`, which raises the offer.
     @discardableResult
-    func permitted(mix picks: [MixPick]) -> Bool { picks == [.favorites] || permitted(.mixes) }
+    func permitted(mix picks: [MixPick]) -> Bool { picks.count == 1 || permitted(.mixes) }
 
     /// The play buttons at the top of the Music screen: mixes saved from
     /// the builder, in their order. Per library, since every pick is that

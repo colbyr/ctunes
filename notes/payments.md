@@ -78,10 +78,10 @@ costing buyers").
   page is a playlist like any other, and Play and Shuffle on it are a
   whole collection, below.
 - **Locked, the mix row stays where it is**, pins and recents alike,
-  each card with a lock where its style glyph was and no menu. A card,
-  the Mix button, Create Mix on any menu and a widget's link to a
-  multi-pick mix raise the offer. The favorites' own card is the one
-  that still plays, below. Nothing is deleted: pins, recents and the
+  each card of two or more picks with a lock where its style glyph was
+  and no menu. Such a card, the Mix button, Create Mix on any menu and
+  a widget's link to a multi-pick mix raise the offer. A card of one
+  pick still plays, below. Nothing is deleted: pins, recents and the
   builder's unplayed picks come back with the unlock.
 - **One collection played whole is free**: Play, Shuffle and Mix Albums
   on an album, an artist, a playlist or the favorites, from its page or
@@ -110,10 +110,15 @@ costing buyers").
   own rating, every Plex client sets it, and a heart that refuses reads
   as broken rather than basic. With the heart working, a lock on the
   Shuffle Favorites card was the confusing part, so a card whose picks
-  are the favorites alone is no mix (`AppModel.locks(mix:)`): it plays
-  locked, from the row and from `PlayMixIntent`. Its menu's Create Mix,
-  Edit Mix and Pin… still raise the offer. Every other card locks, a
-  recent of one album too, which the album's own page still plays.
+  are the favorites alone was made no mix.
+- **A card of one pick is no mix** (`AppModel.locks(mix:)`, 2026-12-05).
+  At first every card but the favorites' locked, a recent of one album
+  too, while the album's own page still played it and recorded the
+  play as that very recent: the same confusion as the heart. One pick,
+  a recent or a pin, plays locked, from the row and from
+  `PlayMixIntent`. Its menu's Create Mix, Edit Mix and Pin… still raise
+  the offer. Two or more picks lock, and so does an old pin with none,
+  which plays the whole library.
 - **Locked, every stream is the original.** The quality chosen is kept
   and applies again with the unlock; the prefetch window follows, so
   the play cache holds originals too. Settings shows Streaming Quality
@@ -203,7 +208,7 @@ StoreKit and keeps them in `UserDefaults`:
   Widgets: the feed carries `locked` and they draw a lock that links to
   `ctunes://unlock`, since a button that plays nothing is worse than
   saying so; `IntentPlayback.play(mixID:)` throws
-  `IntentFailure.locked` for any pin but the favorites alone. Siri and
+  `IntentFailure.locked` for a pin of anything but one pick. Siri and
   the rest of the Shortcuts app ask nothing.
 - **Expiry never cuts a drive.** The car's root is read when the car
   connects and only ever raised after that. The "trial ended" sheet goes

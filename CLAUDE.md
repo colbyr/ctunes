@@ -400,19 +400,21 @@ and apply again unlocked. The chips draw off with no menu, and a chip,
 the plus, a menu's Listeners item (one button in the submenu's place)
 and Settings' Listeners row (a lock where the chevron was) raise the
 offer. **Locked, the mix row stays** so what unlocking brings back is in
-view: each card wears a lock where its style glyph was and has no menu,
-and a card, the Mix button, Create Mix (`LibraryActions.open` turns
-away `LibraryRoute.opensMixer`), a `ctunes://mix/` link that lands on
-the builder and both `MixDraft.play`s ask `permitted(.mixes)`. Play,
-Shuffle and Mix Albums on one album, artist, playlist or the favorites
-stay free from its page and menu and are still recorded as recents.
-**Favorites are free throughout**, hearts included (a heart is the
-server's own rating, which every Plex client sets), so **the
-favorites' own card is no mix**: `model.locks(mix:)` and
-`permitted(mix:)` let a card whose picks are the favorites alone draw
-and play as ever, its menu's ways into the builder (Create Mix, Edit
-Mix, Pin…) still asking `permitted(.mixes)`. A lock on that card
-beside a heart that worked only confused. **Locked, every stream is the
+view: each card of two or more picks wears a lock where its style glyph
+was and has no menu, and such a card, the Mix button, Create Mix
+(`LibraryActions.open` turns away `LibraryRoute.opensMixer`), a
+`ctunes://mix/` link that lands on the builder and both
+`MixDraft.play`s ask `permitted(.mixes)`. Play, Shuffle and Mix Albums
+on one album, artist, playlist or the favorites stay free from its page
+and menu and are still recorded as recents, so **a card of one pick is
+no mix** (`model.locks(mix:)`, `permitted(mix:)`): a recent or a pin, it
+draws and plays as ever, its menu's ways into the builder (Create Mix,
+Edit Mix, Pin…) still asking `permitted(.mixes)`. A lock on it beside
+a page that still played the same album only confused. An old pin with
+no picks plays the whole library and locks. **Favorites are free
+throughout**, hearts included (a heart is the server's own rating,
+which every Plex client sets), and their card is one of those.
+**Locked, every stream is the
 original** (`AudioPlayer.streamQualityLocked`, set by the runtime;
 everything but Settings reads `effectiveStreamQuality`), the choice
 kept for the unlock; Settings' Streaming Quality, Download Quality and
@@ -420,8 +422,8 @@ Download on Cellular rows show the value in effect with a lock where
 the control was and raise the offer (`lockedSetting`). **Siri and the
 Shortcuts app are free**: `IntentPlayback.ready()` asks nothing of
 `purchases`; only `play(mixID:)`, the widgets' tap and a Shortcuts
-action, throws `IntentFailure.locked`, for any pin but the favorites
-alone, since a pinned mix is a mix.
+action, throws `IntentFailure.locked`, for a pin of anything but one
+pick, as its card is locked on the Music screen.
 **The widgets are part of the full app**: the feed carries `locked`
 (`WidgetFeedWriter.setLocked`), which they draw as a lock linking to
 `ctunes://unlock`. The other gates:
