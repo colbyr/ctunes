@@ -95,7 +95,7 @@ struct UnlockView: View {
         case .expired:
             "Your library still plays. Unlock\(forPrice) to bring the rest back. One purchase, no subscription."
         case .notStarted:
-            "Your library plays free for as long as you like. The rest is free for \(Access.trialDays) days, then one purchase\(price.map { " of \($0)" } ?? "")."
+            "Your library plays free. The rest is free for \(Access.trialDays) days, then one purchase\(price.map { " of \($0)" } ?? "")."
         }
     }
 
