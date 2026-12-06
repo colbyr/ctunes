@@ -708,7 +708,9 @@ struct RecentMixCard: View {
     /// The player is paused, so a playing card shows a pause glyph.
     let paused: Bool
     let loading: Bool
-    /// Mixes are locked: a lock stands where the style's glyph would.
+    /// Mixes are locked: a lock stands where the style's glyph would, and
+    /// the art and the name go grey and faint, like the Mix button
+    /// beside them. The lock alone was easy to miss under full-color art.
     var locked = false
 
     /// The most art a card shows; the last stands for the rest too.
@@ -750,8 +752,11 @@ struct RecentMixCard: View {
                 }
             }
             .frame(height: 44)
+            .saturation(locked ? 0.15 : 1)
+            .opacity(locked ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    .opacity(locked ? 0.55 : 1)
                 // The style by its glyph alone, the pin beside it. A
                 // playing mix shows a waveform that moves, the way the
                 // system marks what's playing, or a pause glyph while the

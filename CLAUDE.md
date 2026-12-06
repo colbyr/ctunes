@@ -401,7 +401,8 @@ the plus, a menu's Listeners item (one button in the submenu's place)
 and Settings' Listeners row (a lock where the chevron was) raise the
 offer. **Locked, the mix row stays** so what unlocking brings back is in
 view: each card of two or more picks wears a lock where its style glyph
-was and has no menu, and such a card, the Mix button, Create Mix
+was, its art and name greyed and faint (the lock alone was easy to
+miss), and has no menu, and such a card, the Mix button, Create Mix
 (`LibraryActions.open` turns away `LibraryRoute.opensMixer`), a
 `ctunes://mix/` link that lands on the builder and both
 `MixDraft.play`s ask `permitted(.mixes)`. Play, Shuffle and Mix Albums

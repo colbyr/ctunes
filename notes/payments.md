@@ -78,10 +78,12 @@ costing buyers").
   page is a playlist like any other, and Play and Shuffle on it are a
   whole collection, below.
 - **Locked, the mix row stays where it is**, pins and recents alike,
-  each card of two or more picks with a lock where its style glyph was
-  and no menu. Such a card, the Mix button, Create Mix on any menu and
-  a widget's link to a multi-pick mix raise the offer. A card of one
-  pick still plays, below. Nothing is deleted: pins, recents and the
+  each card of two or more picks with a lock where its style glyph was,
+  its art and name greyed and faint, and no menu. The lock alone was
+  too subtle under full-color art. Such a card, the Mix button, Create
+  Mix on any menu and a widget's link to a multi-pick mix raise the
+  offer. A card of one pick still plays, below. Nothing is deleted:
+  pins, recents and the
   builder's unplayed picks come back with the unlock.
 - **One collection played whole is free**: Play, Shuffle and Mix Albums
   on an album, an artist, a playlist or the favorites, from its page or
