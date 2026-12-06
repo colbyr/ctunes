@@ -109,11 +109,11 @@ struct UnlockView: View {
         case .unlocked:
             return ""
         case .notStarted:
-            return "The trial lasts \(Access.trialDays) days and costs nothing. When it ends, \(Self.gated) stop until \(unlock). Music already downloaded keeps playing, and browsing and streaming stay free. No subscription."
+            return "The trial lasts \(Access.trialDays) days and costs nothing. When it ends, \(Self.gated) stop until \(unlock). Music already downloaded keeps playing, and you can still browse and stream your library. No subscription."
         case .trial(let ends):
             return "The trial ends \(ends.formatted(date: .long, time: .omitted)). After that, \(Self.gated) stop until \(unlock). Music already downloaded keeps playing."
         case .expired:
-            return "Mixes, listeners, downloads, CarPlay, widgets and the streaming quality setting are off until \(unlock). Music already downloaded keeps playing, and browsing and streaming stay free."
+            return "Mixes, listeners, downloads, CarPlay, widgets and the streaming quality setting are off until \(unlock). Music already downloaded keeps playing, and you can still browse and stream your library."
         }
     }
 
