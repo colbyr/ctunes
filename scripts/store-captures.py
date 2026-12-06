@@ -6,13 +6,15 @@ hooks") and saves each screen under app-store-listing/raw/<set>/:
 
     scripts/store-captures.py               # every set
     scripts/store-captures.py iphone-pro    # one
+    scripts/store-captures.py --shot "album downloaded"   # one screen of each
 
 It installs the simulator build from build/DerivedData (`make sim`) first.
 Each simulator has to be booted and on the Demo Music library, with the
 listeners "Me" and "The Kids" set up; the rating keys below are that
 library's. The app signs in with the dev token from 1Password
 (scripts/plex-token.sh), as `make sim-run-live` does. A launch plays music,
-so mute the Mac.
+so mute the Mac. `album downloaded` pins the album on the simulator and
+leaves it pinned, so the home screens taken after it carry its badge.
 
 Two things the terminal can't do under Xcode 27:
   - the Duo's fold, set in DeviceHub before running. Open on its side this
@@ -20,12 +22,15 @@ Two things the terminal can't do under Xcode 27:
     skipped with a note.
   - the car's screen. No simulator shows one: DeviceHub's CarPlay wants a
     physical iPhone, and the simulated display powers on black. `carplay`
-    is taken by hand, from a phone.
+    is taken by hand: the screenshot button of CarPlay Simulator (Xcode's
+    Additional Tools) with a phone attached, saved under raw/carplay/
+    (`mixes.png`, `now playing.png`) and shared by every set.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -55,24 +60,28 @@ Shot = tuple[str, dict[str, str], int]
 HOME: Shot = ("home", PLAYING, 16)
 LISTENERS: Shot = ("home with listeners", {"RESUME": "1", "LISTENING": "Me,The Kids"}, 16)
 BUILDER: Shot = ("mix builder", {"MIX": MIX, **ME}, 14)
+# The album's page with its files down, behind the car's screen on the
+# fourth slide; on the iPad, beside the column playing it.
+DOWNLOADED: Shot = ("album downloaded", {"ALBUM": NEITHER_AND_BOTH, "PIN": "1", **PLAYING}, 16)
 
 SETS: dict[str, tuple[str, list[Shot]]] = {
     "iphone-pro": ("iPhone 18 Pro", [
         # The sheet over the album it plays; the launch also leaves the
         # queue the later screens resume.
         ("now playing", {"ALBUM": NEITHER_AND_BOTH, "AUTOPLAY": "1", "NOWPLAYING": "1", **ME}, 22),
-        HOME, LISTENERS, BUILDER,
+        HOME, LISTENERS, BUILDER, DOWNLOADED,
     ]),
     "ipad": ("iPad Pro 13-inch (M5)", [
         # Now Playing is the column on every page, so the fifth slide is
         # an album beside it.
         HOME, LISTENERS, ("mix builder", {"RESUME": "1", "MIX": MIX, **ME}, 16),
         ("now playing", {"ALBUM": SOUL_SIGHS, **PLAYING}, 16),
+        DOWNLOADED,
     ]),
     "iphone-duo": ("iPhone Duo", [
         ("open", PLAYING, 16),
         ("now playing", {"ALBUM": NEITHER_AND_BOTH, "AUTOPLAY": "1", "NOWPLAYING": "1", **ME}, 22),
-        LISTENERS, BUILDER,
+        LISTENERS, BUILDER, DOWNLOADED,
     ]),
 }
 # The Duo's two panels, as `simctl io enumerate` numbers them.
@@ -165,8 +174,58 @@ def take(udid: str, hooks: dict[str, str], wait: int, path: Path, display: str |
     sys.exit(f"{path.stem} never loaded: see {draft}")
 
 
-def capture(name: str, out: Path) -> None:
+def offline_store(udid: str) -> Path:
+    return Path(simctl("get_app_container", udid, BUNDLE, "data").strip(),
+                "Library/Application Support/ctunes/Offline")
+
+
+def pinned(udid: str) -> bool:
+    key = NEITHER_AND_BOTH.split("|")[0]
+    return any(key in json.loads(manifest.read_text()).get("albums", {})
+               for manifest in offline_store(udid).glob("*/manifest.json"))
+
+
+def downloaded(udid: str) -> tuple[int, int]:
+    """How many of the album's tracks are in the pinned folder, and how many
+    it has. A file there is a whole one: the cache moves it in when done."""
+    offline = offline_store(udid)
+    have = want = 0
+    for saved in offline.glob(f"*/albums/{NEITHER_AND_BOTH.split('|')[0]}.json"):
+        for track in json.loads(saved.read_text()):
+            # /library/parts/<id>/<stamp>/file.<ext>, kept as <id>-<stamp>.<ext>
+            _, _, _, part, stamp, _ = track["Media"][0]["Part"][0]["key"].split("/")
+            want += 1
+            have += any(offline.glob(f"Tracks/*/{part}-{stamp}*"))
+    return have, want
+
+
+def download(name: str, udid: str) -> None:
+    """Pin the album and wait for its files, so its page reads as downloaded
+    rather than part way there."""
+    for _ in range(4):
+        if pinned(udid):
+            break
+        # The hook pins only when the server has answered by the time the
+        # tracks load, and a saved copy under a minute old loads first and
+        # is not asked for again. So let it age and launch again.
+        launch(udid, {"ALBUM": NEITHER_AND_BOTH, "PIN": "1", **ME})
+        time.sleep(35)
+    else:
+        sys.exit(f"{name}: the album would not pin")
+    launch(udid, {"ALBUM": NEITHER_AND_BOTH, **ME})
+    have = want = 0
+    for _ in range(60):
+        time.sleep(5)
+        have, want = downloaded(udid)
+        if want and have == want:
+            return
+    sys.exit(f"{name}: the album has not downloaded ({have} of {want} tracks)")
+
+
+def capture(name: str, out: Path, only: list[str] | None = None) -> None:
     device, shots = SETS[name]
+    if only:
+        shots = [s for s in shots if s[0] in only]
     udid = booted(device)
     folder = out / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -183,15 +242,18 @@ def capture(name: str, out: Path) -> None:
         is_open = display == DUO_INNER
         skipped = [s[0] for s in shots if (s[0] == "open") != is_open]
         shots = [s for s in shots if (s[0] == "open") == is_open]
-        print(f"{name}: the Duo is {'open' if is_open else 'closed'}; "
-              f"not taken: {', '.join(skipped)}", file=sys.stderr)
+        if skipped:
+            print(f"{name}: the Duo is {'open' if is_open else 'closed'}; "
+                  f"not taken: {', '.join(skipped)}", file=sys.stderr)
 
-    if not any("AUTOPLAY" in hooks for _, hooks, _ in shots[:1]):
+    if shots and not any("AUTOPLAY" in hooks for _, hooks, _ in shots[:1]):
         # Nothing to resume until the album has been started once, and a
         # start that never loaded leaves the last session's queue playing.
         with tempfile.TemporaryDirectory() as tmp:
             take(udid, {"ALBUM": NEITHER_AND_BOTH, "AUTOPLAY": "1", **ME}, 12,
                  Path(tmp) / "the album to resume.png", display)
+    if any(shot == DOWNLOADED[0] for shot, _, _ in shots):
+        download(name, udid)
 
     for shot, hooks, wait in shots:
         path = folder / f"{shot}.png"
@@ -207,17 +269,22 @@ def capture(name: str, out: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("sets", nargs="*", help=f"default: all of {', '.join(SETS)}")
+    parser.add_argument("--shot", action="append", metavar="NAME",
+                        help="only this screen, e.g. \"album downloaded\"; repeat for several")
     parser.add_argument("--out", type=Path, default=RAW)
     args = parser.parse_args()
     for name in args.sets or SETS:
         if name not in SETS:
             sys.exit(f"no set named {name}")
+    for shot in args.shot or []:
+        if not any(shot == s[0] for name in args.sets or SETS for s in SETS[name][1]):
+            sys.exit(f"no screen named {shot}")
     if not APP.exists():
         sys.exit("no simulator build: run `make sim` first")
     global TOKEN
     TOKEN = dev_token()
     for name in args.sets or SETS:
-        capture(name, args.out)
+        capture(name, args.out, args.shot)
 
 
 if __name__ == "__main__":

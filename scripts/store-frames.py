@@ -11,7 +11,9 @@ pixel size:
     scripts/store-frames.py --out app-store-listing
 
 A slide whose capture is missing renders with an empty device naming the
-screen it wants, so the set can still be read through.
+screen it wants, so the set can still be read through. The CarPlay slide
+also draws the car's screen (raw/carplay/, shared by every set) in a frame
+of its own in front of the device.
 
 Needs Google Chrome and a network connection the first time (the headline
 is Inter, from Google Fonts). The capture is resized to its exact pixel size
@@ -60,6 +62,11 @@ class Layout:
     # screenshot leaves these out, though the panel shows them. Measured
     # off a frame of `simctl io recordVideo`, which does carry them.
     cutouts: tuple[tuple[float, float, float, float], ...] = ()
+    # A car's screen in front of the device: its frame's width and the air
+    # under it. Two go side by side. `car_left` is the frame's left edge,
+    # centred without one.
+    car: tuple[int, int] = (0, 0)
+    car_left: int | None = None
 
 
 IPHONE = Layout(
@@ -67,11 +74,13 @@ IPHONE = Layout(
     h1=34, sub=17, pill=(14, 8, 14), align="left", bezel=9,
     screen=(402, 874), radii=(62.6,) * 4,
     cutouts=((153.67, 14, 94.67, 36.67),),  # the Dynamic Island
+    car=(370, 28),
 )
 IPAD = Layout(
     canvas=(1032, 1376), scale=2, pad=(96, 88), header=250, gap=48,
     h1=68, sub=30, pill=(24, 12, 24), align="center", bezel=16,
     screen=(1032, 1376), radii=(30.7,) * 4,
+    car=(432, 72),  # two of them, each screen at the 800 pixels it was taken at
 )
 # The Duo closed: the outer display, hinge on the left, so those two corners
 # are nearly square.
@@ -80,6 +89,8 @@ DUO = Layout(
     h1=32, sub=16, pill=None, align="left", bezel=9,
     screen=(466, 678), radii=(6.8, 58, 58, 6.8),
     cutouts=((399.67, 29.33, 37, 37),),  # the front camera, heading the strip
+    # As wide as leaves the cover whole above it, and clear of the strip.
+    car=(300, 24), car_left=32,
 )
 # The Duo open on its side: the inner display, which shows no cutout.
 DUO_OPEN = Layout(
@@ -101,13 +112,15 @@ class Slide:
     # Draw the whole device, smaller, instead of letting it run off the
     # bottom: for a screen whose point is at its foot.
     whole: bool = False
+    # The car's screens to stand in front of the device, from raw/carplay/.
+    cars: tuple[str, ...] = ()
 
 
 PILLS = ("CarPlay", "Offline", "Mixes", "Pay once")
 MUSIC_PLAYER = "A music player for your <em>Plex</em> library"
 
 
-def slides(home: Slide) -> list[Slide]:
+def slides(home: Slide, cars: tuple[str, ...] = ("now playing",)) -> list[Slide]:
     return [
         home,
         Slide(
@@ -124,8 +137,9 @@ def slides(home: Slide) -> list[Slide]:
         ),
         Slide(
             "04 carplay and offline", "<em>CarPlay</em> and offline downloads",
-            "carplay", "CarPlay screen, or CarPlay beside the downloads list",
+            "album downloaded", "CarPlay beside a downloaded album",
             sub="Download albums, playlists and favorites for the drive",
+            cars=cars,
         ),
         Slide(
             "05 free to play", "Free to play. <em>Pay once</em> for the rest.",
@@ -138,8 +152,10 @@ def slides(home: Slide) -> list[Slide]:
 SETS: dict[str, tuple[Layout, list[Slide]]] = {
     "iphone-pro": (IPHONE, slides(Slide(
         "01 music player", MUSIC_PLAYER, "home", "Home screen", pills=PILLS))),
+    # The one artboard with room for two car screens at their own size.
     "ipad": (IPAD, slides(Slide(
-        "01 music player", MUSIC_PLAYER, "home", "Home screen", pills=PILLS))),
+        "01 music player", MUSIC_PLAYER, "home", "Home screen", pills=PILLS),
+        cars=("mixes", "now playing"))),
     "iphone-duo": (DUO, slides(Slide(
         "01 music player", MUSIC_PLAYER, "open",
         "Open state, landscape: now playing beside the library",
@@ -206,7 +222,52 @@ def device_html(layout: Layout, slide: Slide, capture: Path | None, work: Path) 
     return f'<div class="bezel" style="{box(bezel)}"></div>\n{screen}\n{cutouts}\n'
 
 
-def page(layout: Layout, slide: Slide, capture: Path | None, work: Path) -> str:
+def pixel_size(image: Path) -> tuple[int, int]:
+    words = subprocess.run(
+        ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(image)],
+        check=True, capture_output=True, text=True,
+    ).stdout.split()
+    return int(words[words.index("pixelWidth:") + 1]), int(words[words.index("pixelHeight:") + 1])
+
+
+def cars_html(layout: Layout, cars: list[Path], work: Path) -> str:
+    """The car's screens in a row across the foot of the artboard, over the
+    device, each in a frame the weight of the device's."""
+    if not cars:
+        return ""
+    width, height = layout.canvas
+    k = layout.scale
+    outer, foot = layout.car
+    bezel = layout.bezel
+    gap = layout.gap / 2
+    left = layout.car_left
+    if left is None:
+        left = (width - len(cars) * outer - (len(cars) - 1) * gap) / 2
+    parts = []
+    for index, car in enumerate(cars):
+        source_w, source_h = pixel_size(car)
+        pixel_w = round((outer - 2 * bezel) * k)
+        pixel_h = round(pixel_w * source_h / source_w)
+        w, h = pixel_w / k, pixel_h / k
+        x = snap(left + index * (outer + gap) + bezel, k)
+        y = snap(height - foot - bezel - h, k)
+        resized = work / f"car-{car.stem}-{pixel_w}.png"
+        subprocess.run(
+            ["sips", "-z", str(pixel_h), str(pixel_w), str(car), "--out", str(resized)],
+            check=True, capture_output=True,
+        )
+        radius = bezel * 1.5
+        parts.append(
+            f'<div class="bezel car" style="left:{css_px(x - bezel)};top:{css_px(y - bezel)};'
+            f'width:{css_px(w + 2 * bezel)};height:{css_px(h + 2 * bezel)};'
+            f'border-radius:{css_px(radius + bezel)}"></div>\n'
+            f'<img class="screen" src="{resized.as_uri()}" style="left:{css_px(x)};top:{css_px(y)};'
+            f'width:{css_px(w)};height:{css_px(h)};border-radius:{css_px(radius)}">\n'
+        )
+    return "".join(parts)
+
+
+def page(layout: Layout, slide: Slide, capture: Path | None, cars: list[Path], work: Path) -> str:
     width, height = layout.canvas
     top, side = layout.pad
     flex = "flex-start" if layout.align == "left" else "center"
@@ -241,6 +302,7 @@ h1 em {{ font-style: normal; color: #EDB84A; }}
 .bezel, .screen, .cutout {{ position: absolute; display: block; box-sizing: border-box; }}
 .bezel {{ background: #2E2A25;
   box-shadow: 0 0 0 1px #4A4338, 0 -12px 60px rgba(0, 0, 0, 0.5); }}
+.bezel.car {{ box-shadow: 0 0 0 1px #4A4338, 0 8px 60px rgba(0, 0, 0, 0.6); }}
 .screen.empty {{ background: #211D18; display: flex; flex-direction: column; align-items: center;
   gap: 10px; padding: {height * 0.2:.0f}px 32px 0; text-align: center; }}
 .screen.empty p {{ margin: 0; line-height: 1.4; }}
@@ -249,6 +311,7 @@ h1 em {{ font-style: normal; color: #EDB84A; }}
 <body><div class="canvas">
 <div class="head"><h1>{slide.headline}</h1>{under}</div>
 {device_html(layout, slide, capture, work)}
+{cars_html(layout, cars, work)}
 </div></body></html>
 """
 
@@ -267,11 +330,7 @@ def render(layout: Layout, source: Path, out: Path, work: Path) -> None:
         ],
         check=True, capture_output=True,
     )
-    size = subprocess.run(
-        ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(out)],
-        check=True, capture_output=True, text=True,
-    ).stdout.split()
-    got = (int(size[size.index("pixelWidth:") + 1]), int(size[size.index("pixelHeight:") + 1]))
+    got = pixel_size(out)
     want = (width * layout.scale, height * layout.scale)
     if got != want:
         sys.exit(f"{out}: rendered {got[0]}×{got[1]}, the store wants {want[0]}×{want[1]}")
@@ -296,8 +355,11 @@ def main() -> None:
                 if not capture.exists():
                     missing.append(capture)
                     capture = None
+                cars = [args.raw / "carplay" / f"{car}.png" for car in slide.cars]
+                missing += [car for car in cars if not car.exists()]
+                cars = [car for car in cars if car.exists()]
                 source = work / f"{name}-{slide.name}.html"
-                source.write_text(page(layout, slide, capture, work))
+                source.write_text(page(layout, slide, capture, cars, work))
                 out = args.out / name / f"{slide.name}.png"
                 render(layout, source, out, work)
                 print(out.relative_to(ROOT) if out.is_relative_to(ROOT) else out)
