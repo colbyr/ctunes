@@ -41,7 +41,7 @@ costing buyers").
 | Subscription | Still none | 3.1.2(a), above. "Pay once" stays in the pitch. |
 | Price | $9.99, unchanged | One change at a time, or the numbers can't say which one worked. |
 | Earlier buyers | Unlocked for good | `AppTransaction.originalAppVersion` is a version that was sold (below). |
-| Family Sharing | On for the unlock | As the paid app had it. It can't be turned off once on. |
+| Family Sharing | Off for the unlock | Decided 2026-12-06, against the first plan to match the paid app. It can't be turned off once on. |
 
 ## Agreed 2026-11-30
 
@@ -291,8 +291,8 @@ and their gate seen through a dev hook, never pressed.
    `com.colbyr.ctunes.trial14`, reference and display name "14-day Trial"
    (the guideline's naming convention), $0.00; and
    `com.colbyr.ctunes.unlock`, "Full Version", $9.99. **Family Sharing is
-   off on the unlock** and still to decide: once on it can't be turned
-   off. Neither has been submitted for review.
+   off on the unlock** and stays off (decided 2026-12-06): once on it
+   can't be turned off. Neither has been submitted for review.
 2. A first in-app purchase is reviewed with an app version: attach both
    to 1.2.0's submission.
 3. **Submit a build numbered 38 or more**, never build 20 or any other

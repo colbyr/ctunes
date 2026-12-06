@@ -1,1 +1,1 @@
-flac,lossless,offline,download,carplay,shuffle,mix,selfhosted,server,album,playlist,widget,plex
+flac,offline,download,carplay,shuffle,mix,selfhosted,server,album,playlist,widget,plex
