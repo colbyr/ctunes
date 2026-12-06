@@ -100,6 +100,9 @@ final class Purchases {
     private var welcomed: Bool
     /// The end date the "trial ended" sheet was last shown for.
     private var endedNoticed: Date?
+    /// The stretch of the trial the home screen's banner was closed in
+    /// (`TrialBanner`), nil while it is up.
+    private var bannerClosedIn: String?
 
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -111,6 +114,7 @@ final class Purchases {
         static let testerEnabled = "access.tester"
         static let welcomed = "access.welcomed"
         static let endedNoticed = "access.endedNoticed"
+        static let bannerClosedIn = "access.bannerClosedIn"
     }
 
     init() {
@@ -119,6 +123,7 @@ final class Purchases {
         testerEnabled = UserDefaults.standard.bool(forKey: Key.testerEnabled)
         welcomed = UserDefaults.standard.bool(forKey: Key.welcomed)
         endedNoticed = UserDefaults.standard.object(forKey: Key.endedNoticed) as? Date
+        bannerClosedIn = UserDefaults.standard.string(forKey: Key.bannerClosedIn)
         #if DEBUG
         // `CTUNES_DEV_ACCESS=fresh|trial|ending|expired|unlocked` starts
         // in that state for this launch, its notices not yet shown.
@@ -128,6 +133,10 @@ final class Purchases {
             testerEnabled = true
             welcomed = false
             endedNoticed = nil
+            // The banner up, or with `CTUNES_DEV_TRIAL_BANNER=hidden`
+            // closed in whatever state this is, for this launch.
+            bannerClosedIn = ProcessInfo.processInfo.environment["CTUNES_DEV_TRIAL_BANNER"] == "hidden"
+                ? Self.stretch(Access(state, setAt: .now)) : nil
         }
         #endif
         resolve()
@@ -294,6 +303,28 @@ final class Purchases {
         offer = notice
     }
 
+    // MARK: - The banner
+
+    /// The home screen's banner has been closed, which leaves its chip in
+    /// the bar. Kept per stretch of the trial: one closed while the trial
+    /// ran comes back when it ends, since what it says has changed.
+    var bannerHidden: Bool {
+        get { bannerClosedIn != nil && bannerClosedIn == Self.stretch(access.settled()) }
+        set {
+            bannerClosedIn = newValue ? Self.stretch(access.settled()) : nil
+            defaults.set(bannerClosedIn, forKey: Key.bannerClosedIn)
+        }
+    }
+
+    private static func stretch(_ access: Access) -> String? {
+        switch access {
+        case .notStarted: "notStarted"
+        case .trial: "trial"
+        case .expired: "expired"
+        case .unlocked: nil
+        }
+    }
+
     // MARK: - Buying
 
     /// Loads the products the first time the sheet needs their prices.
@@ -400,12 +431,15 @@ final class Purchases {
     /// Whether the Tester section shows.
     var showsTester: Bool { testerEnabled && canOverride }
 
-    /// The welcome and the "trial ended" sheet show again.
+    /// The welcome and the "trial ended" sheet show again, and the home
+    /// screen's banner with them.
     func forgetNotices() {
         welcomed = false
         endedNoticed = nil
+        bannerClosedIn = nil
         defaults.removeObject(forKey: Key.welcomed)
         defaults.removeObject(forKey: Key.endedNoticed)
+        defaults.removeObject(forKey: Key.bannerClosedIn)
     }
 
     // MARK: - Storage

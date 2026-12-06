@@ -68,6 +68,19 @@ extension Color {
             ? UIColor(white: 0, alpha: 0.22)
             : UIColor(red: 0x2B / 255, green: 0x21 / 255, blue: 0x1B / 255, alpha: 0.06)
     })
+    /// The shadow inside the band's edge, which sinks it into the page.
+    /// A blurred line half of which falls outside the band, so what shows
+    /// at the edge is about half this.
+    static let bandShade = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0, alpha: 0.55)
+            : UIColor(red: 0x2B / 255, green: 0x21 / 255, blue: 0x1B / 255, alpha: 0.22)
+    })
+    /// The trial's last days, on its ring: past amber, short of an error.
+    static let closing = dynamic(light: 0xC2410C, dark: 0xF28B50)
+    /// Amber as a glyph on a filled pill, which is ink by day and cream
+    /// by night: the reverse of `accentText`.
+    static let pillAccent = dynamic(light: 0xF2B33D, dark: 0x9A5F0F)
     /// The Now Playing pause/play disc: ink by day, amber by night.
     static let bigButton = dynamic(light: 0x2B211B, dark: 0xF2B33D)
 

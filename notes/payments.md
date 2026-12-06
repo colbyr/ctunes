@@ -122,12 +122,14 @@ costing buyers").
   tap. Download on Cellular stays in force as it was left: it only ever
   holds the cache back, and turning it on behind someone's back would
   spend their data.
-- **The home screen has a line for it** (`FullVersionLine`), under the
-  listener chips: the days left through the trial, in the accent for
-  the last three, "Free trial ended" after, and the way back to the
-  offer for someone who closed the welcome with Not Now. It opens the
-  offer rather than buying: a trial starts from the screen with its
-  terms.
+- **The home screen has a banner for it** (`TrialBanner`), under the
+  title: a ring that empties with the days left, in a warning color
+  for the last three, an ink pill with the price once the trial has
+  ended, and the way back to the offer for someone who closed the
+  welcome with Not Now. It opens the offer rather than buying: a trial
+  starts from the screen with its terms. Its × leaves only the ring,
+  in the bar beside Settings, which brings the banner back; one closed
+  while the trial ran comes back by itself when the trial ends.
 - **Nothing new lands in the downloads folder while locked.** The pin
   queue was already held; two side doors were not. A pinned track not
   yet down was fetched by the play cache when it came up to play and

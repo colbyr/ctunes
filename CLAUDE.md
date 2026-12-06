@@ -316,7 +316,11 @@ as toolbar items, which the strip stacks at its head under back; those
 pages and Quick Mix keep their Play and Shuffle cards off the page from
 the start (`iconsInBar`). On the Duo in every pose (a strip, or a
 fold: `LibraryNavigator.hasFold`) the root's band of mixes stops at the
-grid's edge, its rounded end shaded inward (`mixBand`). Open on its side (`centersTitles`, a
+grid's edge (`mixBand`). **The band is sunk into the page on every
+device**: shaded inward all the way round (`BandShade`, a blurred line
+cut to the band, dropped as if lit from above), over the cards so they
+slip under an end; beside the Now Playing column its leading end is left
+to the column's own shadow. Open on its side (`centersTitles`, a
 vertical bar in a landscape window) those pages centre their title and
 subtitle over the bar as a `.principal` item (`centeredStripTitle`),
 leaving the native subtitle empty; the album and artist pages do so
@@ -432,12 +436,19 @@ raises the offer too. What plays is unchanged (`hasDownloads`,
 files can still be seen and removed. `CarPlayController` shows a
 message root, read when the car connects and only ever raised after, so a
 trial that ends mid-drive keeps its screen. **The home screen says where
-the trial stands** (`FullVersionLine`, under the listener chips on the
-browse root): "Free trial · N days left" while it runs, the count in the
-accent for the last three days, "Free trial ended" after, "Try
-everything free for 14 days" before one starts, nothing once unlocked
-or before the App Store has answered; a tap opens the offer, never a
-purchase. The offer is one view, `UnlockView`, as a sheet
+the trial stands** (`TrialBanner`, a pill under the title on the browse
+root): a ring that empties clockwise around a lock (`TrialRing`, amber,
+`Color.closing` for the last three days), "N days left · Free trial"
+and an amber Unlock while it runs; "14 days free · Full version" and
+Start before one; an ink pill, "Trial ended" and "Unlock $9.99" after;
+nothing once unlocked or before the App Store has answered. A tap
+opens the offer, never a purchase. **Its × closes it and leaves the
+ring in the bar** ahead of Settings (`TrialChipItem`), which puts it
+back; after the trial that chip is an amber lock that opens the offer.
+Closed is kept per stretch of the trial (`Purchases.bannerHidden`), so
+one closed while the trial ran comes back when it ends. Locked, the Mix
+button goes grey with a lock where its stack was and the Downloaded
+chip fades. The offer is one view, `UnlockView`, as a sheet
 (`Purchases.offer`) and as Settings' Full Version page (one row in
 every state, its lock open while the full app is); it states the
 trial's length, what stops and the price before the trial starts, which
@@ -554,8 +565,9 @@ albums go to the slots with a rule first; 4
 tracks or more (no singles), nothing played in the past week, under the vetoes, downloads only when the
 server is unreachable, played whole and recorded as a recent mix.
 AirPlay there is the strip's, not the column's. Without the column the
-mini player swaps its transport for an amber Resume while
-`isRestored`, and opens the same idle view (`PresentedNowPlaying`),
+mini player keeps its play and next while `isRestored` (play resumes
+where it was; an amber Resume in their place was too loud), and opens
+the same idle view (`PresentedNowPlaying`),
 which turns into the player in place once it plays; Siri's Resume works after a cold launch.
 
 **Browsing** (`AlbumBrowse.swift`, `AlbumBrowserControls.swift`,
@@ -1011,6 +1023,7 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_LISTENERS_SHEET` | `1` opens the Listeners sheet once albums load; `detail` opens the page of the first listener with a veto, else the first listener's |
 | `CTUNES_DEV_SETTINGS` | `1` opens the Settings sheet once albums load; `storage` opens it on the Storage page, `full` on the Full Version page |
 | `CTUNES_DEV_ACCESS` | `fresh`, `trial`, `ending` (two minutes left), `expired` or `unlocked`: starts in that state of the trial with its notices not yet shown, so `fresh` puts the welcome sheet up and `expired` the "trial ended" one. The simulator has no App Store account, so without it the app is simply open. With `CTUNES_DEV_PIN` the download is turned away and the offer goes up, for an album already down as well, as a tap on its cover would; `CTUNES_DEV_MIX` and `CTUNES_DEV_LISTENERS_SHEET` are turned away the same way |
+| `CTUNES_DEV_TRIAL_BANNER` | `hidden` starts with the home screen's trial banner closed, leaving its chip in the bar; needs `CTUNES_DEV_ACCESS`, which otherwise puts the banner up |
 | `CTUNES_DEV_REVIEW` | `1` makes the rating request 15s after launch as if an album had just started, with the listening counted as done and no version as asked; the trial, the offer and what is on screen are still checked, logged under category `Review`. Needs `CTUNES_DEV_ACCESS=trial` or `unlocked`: the simulator's App Store never answers |
 | `CTUNES_DEV_SCROLL` | a point offset, scrolls the browse root, album, artist or Favorites page there once it loads, to see the collapsed title over artwork and the toolbar icons |
 | `CTUNES_DEV_OFFLINE` | `1` skips discovery and opens the saved library with the connection unreachable; "Try again" and the retry timer connect for real |

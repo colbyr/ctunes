@@ -541,18 +541,22 @@ struct MixesRow: View {
                 // tile for it: always first, at the left edge, there even
                 // with no mixes. Outlined, not a raised card, so it doesn't
                 // read as a mix.
+                // Locked it goes quiet and wears a lock like the cards,
+                // where the stack was: no room beside the word.
+                let locked = model.locked
                 Button {
                     if model.permitted(.mixes) { navigator.open(.mix(MixRoute())) }
                 } label: {
                     VStack(alignment: .leading) {
-                        Image(systemName: "square.stack")
-                            .font(.title2.weight(.semibold))
+                        Image(systemName: locked ? "lock.fill" : "square.stack")
+                            .font(locked ? .title3.weight(.semibold) : .title2.weight(.semibold))
+                            .foregroundStyle(locked ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.mix))
                         Spacer(minLength: 12)
                         Text("Mix")
                             .font(.headline)
                             .lineLimit(1)
                     }
-                    .foregroundStyle(Color.mix)
+                    .foregroundStyle(locked ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.mix))
                     .padding(.vertical, 12)
                     .padding(.horizontal, 10)
                     // 2pt in from its slot.
@@ -565,12 +569,13 @@ struct MixesRow: View {
                     // make a mix in rather than one to play.
                     .overlay {
                         RoundedRectangle(cornerRadius: 18)
-                            .strokeBorder(Color.mix.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                            .strokeBorder(locked ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.mix.opacity(0.55)),
+                                          style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     }
                     .contentShape(.rect(cornerRadius: 18))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open Mix")
+                .accessibilityLabel(locked ? "Mix, part of the full app" : "Open Mix")
                 .frame(width: Self.buttonWidth)
                 .id(Self.front)
                 // Read from the left: the newest cards beside the button,

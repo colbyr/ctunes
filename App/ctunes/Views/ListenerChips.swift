@@ -38,6 +38,8 @@ struct ListenerChips<Trailing: View>: View {
                             withAnimation(.snappy) { downloadedOnly.wrappedValue.toggle() }
                         } label: {
                             IconChip(active: active, systemImage: "arrow.down.circle")
+                                // Fainter while it can only raise the offer.
+                                .opacity(model.downloads.locked ? 0.6 : 1)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Downloaded only")

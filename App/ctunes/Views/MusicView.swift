@@ -44,6 +44,9 @@ struct MusicView: View {
     @AppStorage("browseSubject") private var subject: BrowseSubject = .albums
     @AppStorage("browseLayout") private var layout: BrowseLayout = .grid
 
+    /// Off the runtime rather than the environment, like the offer's hosts.
+    private var purchases: Purchases { AppRuntime.shared.purchases }
+
     /// Nothing answers: tiles with no file dim. A search still out is
     /// not offline; the banner says so once it has run a while.
     private var offline: Bool { model.connection == .unreachable }
@@ -307,6 +310,10 @@ struct MusicView: View {
                 // Who is listening, and the download filter, under the
                 // title: they decide the mixes as well as the grid.
                 VStack(alignment: .leading, spacing: 0) {
+                    // The trial's countdown, or the way to the offer,
+                    // right under the title; nothing once unlocked, and
+                    // only its ring in the bar once closed.
+                    TrialBanner(margin: Self.margin)
                     ListenerChips(model: model, artists: artists, downloadedOnly: $wantsDownloadedOnly)
                         .padding(.bottom, 8)
                     if let mode = bannerMode {
@@ -315,9 +322,6 @@ struct MusicView: View {
                         }
                         .padding(.init(top: 8, leading: Self.margin, bottom: 4, trailing: Self.margin))
                     }
-                    // The trial's countdown, or the way to the offer;
-                    // nothing once unlocked.
-                    FullVersionLine(margin: Self.margin)
                     // The mixes: the mixer's button, the pinned ones, then
                     // what was played here, a row that scrolls.
                     let mixes = RecentMixItem.all(model, pinned: visibleShortcuts).filter { $0.picks.isEmpty || !$0.picks.allSatisfy(isHidden) }
@@ -330,7 +334,8 @@ struct MusicView: View {
                     MixesRow(model: model, items: mixes, margin: Self.margin, open: open)
                         .padding(.vertical, 18)
                         .frame(maxWidth: .infinity)
-                        .mixBand(endsAt: stripBand ? Self.margin : nil, on: navigator.verticalBarEdge ?? .trailing)
+                        .mixBand(endsAt: stripBand ? Self.margin : nil, on: navigator.verticalBarEdge ?? .trailing,
+                                 underColumn: nowPlaying.isColumn)
                         .padding(.top, 8)
                 }
                 // The browser starts here: the chips with the arrange
@@ -408,6 +413,8 @@ struct MusicView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            // A closed trial banner's ring, ahead of Settings.
+            TrialChipItem(purchases: purchases, access: purchases.access.settled(), shown: purchases.bannerHidden)
             // Under a vertical strip the strip stacks it at its head.
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Settings", systemImage: "gearshape") { showingSettings = true }
@@ -710,29 +717,56 @@ private extension View {
     /// one where there is no strip) with those corners rounded and what
     /// scrolls past cut off there; the other end runs off the window.
     /// Full width it is a plain color, which runs into the safe area as a
-    /// clip can't. The end is shaded inward so it reads as an edge, not a
-    /// cut.
-    @ViewBuilder func mixBand(endsAt inset: CGFloat?, on edge: HorizontalEdge) -> some View {
+    /// clip can't.
+    ///
+    /// The band is sunk into the page: shaded inward all the way round
+    /// (`BandShade`), over the cards, so they slip under an end rather
+    /// than being sliced off. `underColumn` leaves the leading end to the
+    /// Now Playing column's own shadow, which already falls there; the
+    /// two together read as a smudge.
+    @ViewBuilder func mixBand(endsAt inset: CGFloat?, on edge: HorizontalEdge, underColumn: Bool) -> some View {
+        let open: HorizontalEdge.Set = underColumn ? .leading : []
         if let inset {
             let leading = edge == .leading
             let band = leading
                 ? UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 24)
                 : UnevenRoundedRectangle(bottomTrailingRadius: 24, topTrailingRadius: 24)
-            let shade = [Color.columnEdge.opacity(0), Color.columnEdge]
             background(Color.band, in: band)
-                // An inset shadow along the rounded end, the Now Playing
-                // column's soft edge turned inward, so the cards slip
-                // under it rather than being sliced off.
-                .overlay(alignment: leading ? .leading : .trailing) {
-                    LinearGradient(colors: leading ? shade.reversed() : shade,
-                                   startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 28)
-                        .allowsHitTesting(false)
-                }
+                .overlay { BandShade(band: band, open: open) }
                 .clipShape(band)
                 .padding(leading ? .leading : .trailing, inset)
         } else {
             background(Color.band)
+                .overlay {
+                    BandShade(band: Rectangle(), open: open)
+                        .ignoresSafeArea(.container, edges: .horizontal)
+                }
         }
+    }
+}
+
+/// The shadow just inside the band's edge, which is what makes it a
+/// recess rather than a stripe: a line along the edge, blurred, and cut
+/// to the band. It is dropped a little, as if lit from above, so the top
+/// edge shades deepest and the foot barely.
+private struct BandShade<Band: Shape>: View {
+    let band: Band
+    /// Ends that get no shade of their own: the line runs on past them,
+    /// outside the cut.
+    var open: HorizontalEdge.Set = []
+
+    private var overrun: CGFloat { 48 }
+
+    var body: some View {
+        Color.clear
+            .overlay {
+                band.stroke(Color.bandShade, lineWidth: 6)
+                    .padding(.leading, open.contains(.leading) ? -overrun : 0)
+                    .padding(.trailing, open.contains(.trailing) ? -overrun : 0)
+                    .blur(radius: 6)
+                    .offset(y: 1.5)
+            }
+            .clipShape(band)
+            .allowsHitTesting(false)
     }
 }
