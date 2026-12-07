@@ -333,6 +333,15 @@ final class AudioPlayer {
     }
 
     func resume() {
+        resume(afterMusicKit: false)
+    }
+
+    /// `afterMusicKit` (SPIKE): MusicKit's session interrupted ours and
+    /// still holds the audio, paused. An exclusive session can't take it
+    /// back from the background ("can't stop others…"), so the player
+    /// starts under a mixable one and the session is reclaimed once it is
+    /// audible, as at a handoff.
+    private func resume(afterMusicKit: Bool) {
         guard currentTrack != nil else { return }
         nowPlaying?.claim("resume")
         resumeAfterInterruption = false
@@ -351,7 +360,13 @@ final class AudioPlayer {
             updateNowPlayingPlaybackState()
             return
         }
-        activateSession()
+        if afterMusicKit, AppleMusicEngine.holdsMixableSession {
+            AppleMusicEngine.holdMixableSession(log: appleMusic.log)
+            claimsSessionOnStart = true
+            reclaimExclusiveSession()
+        } else {
+            activateSession()
+        }
         // Emptied while waiting for a server: try the entry again.
         guard player.currentItem != nil else {
             loadCurrentItem(autoPlay: true, startAt: currentTime)
@@ -780,6 +795,10 @@ final class AudioPlayer {
             appleMusic.log.notice("handoff MusicKit → AVPlayer (background=\(background), mixable=\(AppleMusicEngine.holdsMixableSession), session \(self.nowPlaying?.primacy ?? "off", privacy: .public))")
             claimsSessionOnStart = true
             appleMusic.stop()
+            // MusicKit's running, not AVPlayer's, which has yet to load:
+            // left true, the Plex track was published as playing from 0
+            // until the player's first status arrived.
+            playerIsRunning = false
             // In the background our session can't interrupt MusicKit's, so
             // the item is loaded only once MusicKit has gone quiet.
             if AppleMusicEngine.holdsMixableSession {
@@ -1524,10 +1543,33 @@ final class AudioPlayer {
                 pausedAt = nil
                 isPlaying = true
                 updateNowPlayingPlaybackState()
+            case .strayPlay:
+                strayPlayPressed()
             case .failed(let error):
                 appleMusic.log.error("entry failed (\(error, privacy: .public)), skipping")
                 advance(wrapping: false)
             }
+        }
+    }
+
+    /// SPIKE: MusicKit started playing after the queue had left it, and
+    /// the engine has paused it again (`AppleMusicEngine.guardsStrayPlay`).
+    /// It is the play button of a screen still on MusicKit's player, the
+    /// car's Now Playing, so it is taken as a press on our transport. As a
+    /// toggle: MusicKit's player reads paused on that screen whatever we
+    /// are doing, so play is all it ever sends.
+    private func strayPlayPressed() {
+        guard currentTrack != nil, !appleMusic.isActive else { return }
+        // MusicKit's session interrupts ours before its player starts
+        // (0.8s before, in the car), so by now the interruption may have
+        // marked us paused, and only its pending resume says we were
+        // playing when the button was pressed.
+        let wasPlaying = isPlaying || resumeAfterInterruption
+        appleMusic.log.notice("guard: taken as play/pause on our player (isPlaying=\(self.isPlaying), interrupted=\(self.resumeAfterInterruption), AVPlayer status \(self.player.timeControlStatus.rawValue)) → \(wasPlaying ? "pause" : "play", privacy: .public)")
+        if wasPlaying {
+            pause()
+        } else {
+            resume(afterMusicKit: true)
         }
     }
 

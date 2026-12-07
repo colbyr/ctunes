@@ -312,10 +312,142 @@ lock screen info, and nothing touches the two MediaPlayer centers.
 by eye. Not yet in the car and no log collected, so none of the five below
 is answered.
 
-**To test on the phone**, in the order that decides most. Logs: category
-`AppleMusic`; and `process == "mediaremoted"` lines naming `ctunes` with
-`playback state`, `ActiveNowPlayingClient`, `inferredNowPlayingClient` or
-`Sending command`.
+**In the car** (2026-12-05, 1.3.0 from TestFlight, on the session path; the
+phone's log read after, `build/car-2026-12-05.logarchive`, not in the repo).
+**The bet failed on its first question: a declared `.playing` does not stand
+while our process is silent.** What was seen: Plex → Apple Music still read
+paused (the song's title, album and art, the play glyph and 0:00 of 4:51,
+sixteen seconds in), a press of play on the car's screen put it right, and
+later a Plex track picked on the car's screen during a song left Now Playing
+on the song for good.
+
+- **mediaremoted still infers our player's state from our own audio.** The
+  session's `.playing(rate: 1)` arrives as `playbackRate changed to 1.000000`
+  and nothing more. The state is only ever `setting inferred playback state`:
+  `<Paused>` from the instant AVPlayer stops at a handoff (17:58:46.086) until
+  it is audible again (18:01:06.319). MusicKit's player gets explicit `setting
+  playback state` lines; ours never does. Problem 6 stands on this path as on
+  MediaPlayer's.
+- **The flags say nothing useful.** `applicationPrimary=true
+  systemPrimary=true` from the first claim to the end of the drive and every
+  later claim `asked=[]`, while the system's `ActiveNowPlayingClient` went to
+  MusicKit's player for every song (`selectionReason=is playing`) and back to
+  ours ~0.4s after AVPlayer started. The lock screen follows the active
+  client, so the phone's own controls went to MusicKit during a song
+  (`MediaRemoteUI` → `RemotePlayerService/com.colbyr.ctunes`), where the
+  padded queue caught them. `requestToBecomeSystemPrimary()` threw
+  `internalFailure` at the first claim, as in the simulator, and
+  `systemPrimary` turned true 100ms later by itself.
+- **The car's Now Playing binds to one of the app's two players and stays on
+  it** for the life of its template host (`CarPlayTemplateUIHost`): the one
+  active when it binds. This is the forum report's "whichever client it was
+  on".
+  - *Bound to ours* (17:57 to 18:02; a Plex track was playing when it bound).
+    Every content request (`handlePlaybackQueueRequest … for com.colbyr.ctunes
+    ❯ player`: ids 669, `am:660592599`, 602) and every press (seek, play,
+    pause, each a `session command`) came to ours, through four songs and
+    back. Title and art right, the song paused at 0:00.
+  - **The press of play that put it right changed nothing.** mediaremoted
+    logged the command to our player, its return 3ms later, and no change to
+    either player. The template seems to take its own Play as playing: its
+    next press was sent as Pause. Nothing of ours did it, so there is nothing
+    of ours to repeat.
+  - *Bound to MusicKit's* (19:07). The car reconnected, a new template host,
+    with the app in the background (`appState=2`) and a song as the current
+    entry, which the connect resumed. Its one content request went to
+    `RemotePlayerService/com.colbyr.ctunes`. A Plex track picked on its screen
+    at 19:07:30 played (exclusive again on attempt 1), ours became the active
+    client, the lock screen moved, and the car asked ours for nothing. Three
+    more picks, the same.
+  - **Then the car's play button restarted the song over the Plex track.**
+    Its Play at 19:07:40 went to MusicKit's player (`sendRemoteControlCommand
+    … for RemotePlayerService/com.colbyr.ctunes`), MusicKit played, and ours
+    was interrupted (rate 0 at 19:07:41.06) until the next pick. Our `stop()`
+    had reached MusicKit's player as a Pause and nothing more (19:07:30.969):
+    the song stayed loaded at 168s, `queue = []` having replaced only our copy
+    of the queue. And we were no longer watching, so nothing of ours logged
+    it. Three presses in two seconds (Play, Pause, Play): the template flips
+    its own button on each press without waiting for the player.
+  - The order inside one press: MusicKit's session was activated on the
+    command and interrupted ours at once (19:07:40.253), our audio faded for
+    0.7s, and MusicKit's player reported playing 0.8s after the press
+    (19:07:41.054), 13ms after our interruption notification. Pausing
+    MusicKit doesn't hand the session back: no end of interruption followed
+    its Pause at 19:07:41.088.
+  - The binding moved once, when its player went away: our process was
+    replaced at 17:58:23 (pid 511 → 915) and the template took the new
+    process's player. MusicKit's player was never removed in two hours, 42
+    minutes of them idle (one `RemotePlayerService` pid throughout).
+- A new queue over a song (`play`, which goes exclusive before the handoff)
+  worked from the car with the car's scene active (`background=false`): not
+  3a's refusal. Truly in the background (Siri, a widget, no car) is untested.
+
+**What this leaves.** The car's display is the two-players problem
+(FB24840951) on either path. Nothing in the iOS 27.2 SDK addresses it:
+`MediaSession` can't say it renders nothing itself, MusicKit has no
+now-playing controls, `CPNowPlayingTemplate` none to pick a player. Not tried,
+neither likely:
+
+- `RemoteMediaSession` (a declared state, behind an extension): MusicKit's
+  player would still exist and still be the active one.
+- Dropping our session for the length of a song, so the template rebinds to
+  MusicKit's player. The song would read right; the way back is then the
+  19:07 failure unless a new player of ours appearing moves the template.
+
+**The guard (built 2026-12-05, not yet on a phone).** After a handoff back
+the engine keeps its two change watchers on MusicKit, with no poll
+(`watchIdle`, `idleLook`). MusicKit reading playing once it has been seen
+quiet is a press sent to its player: it is paused again at once and
+`strayPlay` goes to the player (`strayPlayPressed`). Switch: "Guard against
+MusicKit playing over Plex" on the spike page (`amSpike.strayGuard`, on).
+
+- **The press is taken as play/pause, not play.** MusicKit's player reads
+  paused on that screen whatever ours is doing, so play is all it sends; taken
+  as play, a car on MusicKit's player could never pause a Plex track. "Were we
+  playing" is `isPlaying` or the interruption's pending resume, since the
+  interruption lands first.
+- Playing again goes through a mixable session and `reclaimExclusiveSession`,
+  as a handoff does: MusicKit's session still holds the audio, paused, and
+  from the background an exclusive one can't take it back.
+- `stop()` no longer empties the queue: our copy then follows MusicKit's, so
+  the idle lines can show where a next or previous sent to MusicKit's player
+  moves it. What those presses do there is unknown and unhandled: if one
+  makes MusicKit play it reads as a play press.
+- For 1.5s after the handoff MusicKit playing is taken as ours (its
+  wind-down, or the `play` of a song that was starting when the queue was
+  skipped on) and only paused. A press inside that window is lost.
+- Expected cost: MusicKit is audible from when it starts until the pause
+  lands, so a blip of the song, after the 0.7s fade of ours.
+- Every change MusicKit makes while idle is a line starting `idle`, every
+  firing one starting `guard`.
+- To try without a car: an Apple Music song, skip on to a Plex track, then
+  "Press play on MusicKit's player" on the spike page, which calls MusicKit's
+  `play` as the car's button did. Once should pause the Plex track, again
+  should play it. That is the app in front; the background case, which is
+  what the mixable path is for, needs the car.
+- In the simulator MusicKit never plays, so `CTUNES_DEV_STRAY_PLAY=1` makes
+  the finding up 6s and 12s after a handoff back. Run with
+  `CTUNES_DEV_APPLE_MUSIC=queue`: the first paused the Plex track, the second
+  played it and the session went exclusive again on attempt 1. The simulator
+  has no interruption, so that half is unproven, and so is the idle watch
+  seeing a real press. For the second there is the drive's own evidence that
+  our copy of MusicKit's state follows a play we didn't ask for: `resumed by
+  someone else` at 18:48:13 and at 19:07:14, the latter after 12 minutes
+  paused.
+
+A settle experiment (publish, claim and MusicKit's `play` again, a second
+apart after a handoff) was built before the log was read and removed after:
+the log answers what it asked. Fixed by reading: at the handoff back the Plex
+track was published as playing from 0 until AVPlayer's first status
+(`playerIsRunning` was still MusicKit's).
+
+**To test on the phone**, in the order that decides most. The 12-05 drive
+answers 1 (yes), 2 (ours still goes inferred `<Paused>` and nothing sets it
+back; the car's requests return for `player`) and 3 (the car's presses to
+whichever player it bound to, the lock screen's to MusicKit). 4 and 5 are
+open. Logs: category `AppleMusic`; and `process == "mediaremoted"` lines
+naming `ctunes` with `playback state`, `ActiveNowPlayingClient`,
+`sendRemoteControlCommand` or `handlePlaybackQueueRequest`.
 
 1. A Plex album alone. The spike page should read App primary yes; is System
    primary yes, and does the lock screen show the track and take presses? If
@@ -357,7 +489,10 @@ in place of emptying the player during a song.
   `-allowProvisioningUpdates` for `xcodebuild` to register it (added to
   `make device` on the branch).
 - Reading the phone's log: `sudo /usr/bin/log collect --device-udid <udid>
-  --last 15m --output x.logarchive`, then `log show x.logarchive`. Plain
+  --last 15m --output x.logarchive`, then `log show x.logarchive`. Root is
+  required for a phone, and the output's folder has to exist ("failed to
+  create archive: No such file or directory" otherwise): give an absolute
+  path. Two hours of a drive is ~550 MB. Plain
   `log show` on the Mac reads the Mac's log; zsh's builtin `log` shadows the
   binary in some shells. Useful predicates: our category `AppleMusic`;
   `process == "audiomxd"` with `INTERRUPTING` / `setIsPlayerMuted` / `is
@@ -374,8 +509,11 @@ Both rest on behaviour measured here rather than documented (a remote next
 moving the queue, iOS letting a playing client take the audio back), so each
 needs watching across iOS releases.
 
-In the car everything works but the display (problem 6). Lock screen previous
-works. Not yet tested: our now-playing writes off (the car's display rides on
+In the car everything works but the display (problem 6), and the session path
+doesn't change that (2026-12-05): the state is inferred from our audio there
+too. A car that connects during a song binds to MusicKit's player, shows the
+song through every Plex track after, and its play button restarts the song.
+Lock screen previous works. Not yet tested: our now-playing writes off (the car's display rides on
 it), Siri or a call during an Apple Music song, AirPods and headset buttons.
 
 ## Still to test in the car

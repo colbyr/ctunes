@@ -19,6 +19,7 @@ struct AppleMusicSpikeView: View {
     @State private var releasesSession = AppleMusicEngine.releasesSession
     @State private var padsQueue = AppleMusicEngine.padsQueue
     @State private var mixableSession = AppleMusicEngine.holdsMixableSession
+    @State private var guardsStrayPlay = AppleMusicEngine.guardsStrayPlay
     @State private var mediaSession = NowPlayingPublisher.isOnNextLaunch
     @State private var systemPrimary = NowPlayingPublisher.asksForSystemPrimary
 
@@ -51,6 +52,17 @@ struct AppleMusicSpikeView: View {
                     .onChange(of: padsQueue) { _, on in
                         AppleMusicEngine.padsQueue = on
                     }
+            }
+            Section {
+                Toggle("Guard against MusicKit playing over Plex", isOn: $guardsStrayPlay)
+                    .onChange(of: guardsStrayPlay) { _, on in
+                        AppleMusicEngine.guardsStrayPlay = on
+                    }
+                Button("Press play on MusicKit's player") { player.appleMusic.poke() }
+            } header: {
+                Text("After the handoff back")
+            } footer: {
+                Text("The car's Now Playing can stay on MusicKit's player after the queue has moved on to a Plex track, and its play button then starts the Apple Music song again. Guarded, MusicKit is paused at once and the press plays or pauses the Plex track. To try it without a car: play an Apple Music song, skip on to a Plex track, then press the button here. Logs: lines starting \"guard\" and \"idle\".")
             }
             Section {
                 Toggle("Publish through MediaSession", isOn: $mediaSession)

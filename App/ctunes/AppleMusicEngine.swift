@@ -41,6 +41,10 @@ final class AppleMusicEngine {
         /// screen talking to MusicKit directly, or an interruption.
         case pausedExternally
         case resumedExternally
+        /// MusicKit started playing after the queue had left it for a Plex
+        /// track, and has been paused again: a play pressed on a screen
+        /// that stayed on MusicKit's player (`guardsStrayPlay`).
+        case strayPlay
         case failed(Error)
     }
 
@@ -97,6 +101,19 @@ final class AppleMusicEngine {
     /// Bumped on every load and stop, so a slow `prepareToPlay` for an
     /// entry already left doesn't start it.
     private var generation = 0
+    /// Set by `stop`: MusicKit still holds the song, and nobody here is
+    /// playing it (`idleLook`).
+    private var isIdle = false
+    /// Not until MusicKit has been seen quiet after `stop`, and again
+    /// after each firing.
+    private var guardArmed = false
+    private var idleSince = ContinuousClock.now
+    /// How long after `stop` MusicKit playing is still our own doing: the
+    /// tail of its wind-down, or the `play` of a song that was starting
+    /// when the queue was skipped on, landing after the stop.
+    private static let idleGrace: Duration = .milliseconds(1500)
+    private var idleStatus: MusicKit.MusicPlayer.PlaybackStatus?
+    private var idleEntryID: String?
     let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ctunes", category: "AppleMusic")
 
     // MARK: - Transport
@@ -105,6 +122,7 @@ final class AppleMusicEngine {
         generation += 1
         let generation = generation
         isActive = true
+        isIdle = false
         activeKey = track.ratingKey
         activeDuration = track.durationSeconds ?? 0
         wantsPlaying = autoPlay
@@ -253,12 +271,14 @@ final class AppleMusicEngine {
         activeKey = nil
         poll?.cancel()
         poll = nil
-        queueWatch = nil
-        stateWatch = nil
         endTimer?.cancel()
         endTimer = nil
+        // Reaches MusicKit's player as a pause: the song stays loaded
+        // there, where it was (measured in the car, 2026-12-05). The queue
+        // is left alone too. Emptying it here only replaced our copy,
+        // which then no longer followed the one MusicKit kept.
         player.stop()
-        player.queue = []
+        watchIdle()
     }
 
     private func currentPosition() -> Int? {
@@ -312,7 +332,10 @@ final class AppleMusicEngine {
     }
 
     private func tick() {
-        guard isActive else { return }
+        guard isActive else {
+            idleLook()
+            return
+        }
         let status = player.state.playbackStatus
         let time = player.playbackTime
         let entryID = player.queue.currentEntry?.id
@@ -481,6 +504,114 @@ final class AppleMusicEngine {
         onEvent?(.ended)
     }
 
+    // MARK: - After the handoff back
+
+    /// Whether MusicKit is still watched once the queue has moved on to a
+    /// Plex track. Its player keeps the song, paused, and the system keeps
+    /// that player beside ours. A screen that stayed on it sends its play
+    /// there: the car's Now Playing did (FB24840951), and the song came
+    /// back over the Plex track, whose session it had interrupted
+    /// (2026-12-05). Watched, MusicKit is paused again at once and the
+    /// press is passed on as `strayPlay`.
+    static var guardsStrayPlay: Bool {
+        get { UserDefaults.standard.object(forKey: "amSpike.strayGuard") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "amSpike.strayGuard") }
+    }
+
+    /// Follows MusicKit's changes with no poll: nothing here is playing,
+    /// so there is no clock to keep.
+    private func watchIdle() {
+        isIdle = true
+        guardArmed = false
+        idleSince = .now
+        idleStatus = nil
+        idleEntryID = player.queue.currentEntry?.id
+        watchChanges()
+        // A stop that found MusicKit already paused is followed by no
+        // change, and the guard would never arm.
+        let generation = generation
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.idleGrace + .milliseconds(50))
+            guard let self, generation == self.generation else { return }
+            self.idleLook()
+        }
+        #if DEBUG
+        // MusicKit never plays in a simulator, so `CTUNES_DEV_STRAY_PLAY`
+        // makes the finding up, 6s and 12s after the handoff back.
+        if ProcessInfo.processInfo.environment["CTUNES_DEV_STRAY_PLAY"] != nil {
+            Task { [weak self] in
+                for _ in 0..<2 {
+                    try? await Task.sleep(for: .seconds(6))
+                    guard let self, generation == self.generation, self.isIdle else { return }
+                    self.log.notice("guard: faked (CTUNES_DEV_STRAY_PLAY)")
+                    self.strayPlay()
+                }
+            }
+        }
+        #endif
+    }
+
+    /// MusicKit, after the queue has left it. Every change is a line in
+    /// the log: what a next or previous pressed on that screen does to it
+    /// has not been seen.
+    private func idleLook() {
+        guard isIdle else { return }
+        let status = player.state.playbackStatus
+        let entryID = player.queue.currentEntry?.id
+        if status != idleStatus || entryID != idleEntryID {
+            log.notice("idle: MusicKit \(String(describing: self.idleStatus), privacy: .public) → \(String(describing: status), privacy: .public) at \(self.player.playbackTime, format: .fixed(precision: 2))s, entry \(self.idleEntryID ?? "nil", privacy: .public) → \(entryID ?? "nil", privacy: .public), position \(self.currentPosition() ?? -1) of \(self.player.queue.entries.count)")
+            idleStatus = status
+            idleEntryID = entryID
+        }
+        guard status == .playing else {
+            guardArmed = true
+            return
+        }
+        guard Self.guardsStrayPlay else { return }
+        let sinceStop = ContinuousClock.now - idleSince
+        guard sinceStop >= Self.idleGrace else {
+            log.notice("guard: MusicKit playing \(sinceStop, privacy: .public) after the stop (ours, landing late), pausing it")
+            player.pause()
+            return
+        }
+        guard guardArmed else { return }
+        strayPlay()
+    }
+
+    private func strayPlay() {
+        guardArmed = false
+        log.notice("guard: MusicKit is playing with a Plex track current (a press sent to its player), pausing it")
+        player.pause()
+        onEvent?(.strayPlay)
+        // A pause that didn't take would leave the song over ours.
+        let generation = generation
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, generation == self.generation, self.isIdle,
+                  self.player.state.playbackStatus == .playing else { return }
+            self.log.notice("guard: MusicKit still playing 500ms after the pause, pausing again")
+            self.player.pause()
+        }
+    }
+
+    /// The spike page's own MusicKit, which isn't a stray press.
+    private func standDown() {
+        isIdle = false
+        queueWatch = nil
+        stateWatch = nil
+    }
+
+    /// What the car's play button did: tells MusicKit to play with no
+    /// entry of ours on it, to try the guard without a car.
+    func poke() {
+        log.notice("poke: asking MusicKit to play (isActive=\(self.isActive), idle=\(self.isIdle), status \(String(describing: self.player.state.playbackStatus), privacy: .public))")
+        Task {
+            do { try await player.play() } catch {
+                log.error("poke failed: \(error, privacy: .public)")
+            }
+        }
+    }
+
     /// Whether our session stays active, but mixable, while MusicKit
     /// plays, instead of being released. Released, it has to interrupt
     /// MusicKit's to come back, and in the background iOS refuses that
@@ -517,6 +648,7 @@ final class AppleMusicEngine {
     /// The control: MusicKit alone, no queue, no `AudioPlayer`.
     func rawPlay(_ song: Song) {
         log.notice("raw play \(song.title, privacy: .public), releasesSession=\(Self.releasesSession)")
+        standDown()
         if Self.releasesSession { Self.releaseOurSession(log: log) }
         Task {
             do {
@@ -534,6 +666,7 @@ final class AppleMusicEngine {
     /// audio stays unmuted through later handoffs.
     func prewarm(_ song: Song) {
         log.notice("prewarm with \(song.title, privacy: .public)")
+        standDown()
         Task {
             do {
                 player.queue = [song]
