@@ -3,6 +3,7 @@
 
     scripts/testflight-feedback.py            → screenshots and crashes, newest first
     scripts/testflight-feedback.py --days 7   → only the last week
+    scripts/testflight-feedback.py --reviews  → App Store customer reviews too
 
 Screenshots and crash logs are saved under build/feedback/<submission id>/.
 The API key lives in 1Password (the .p8 as an attachment, the key id as
@@ -104,6 +105,7 @@ def save(url, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--days", type=int, help="only feedback from the last N days")
+    parser.add_argument("--reviews", action="store_true", help="also list App Store customer reviews")
     args = parser.parse_args()
 
     token = make_token()
@@ -148,6 +150,40 @@ def main():
 
     if not items:
         print("No feedback.")
+
+    if args.reviews:
+        print_reviews(token, app_id, args.days)
+
+
+def print_reviews(token, app_id, days):
+    """Customer reviews, newest first, with whether the developer has replied."""
+    request = urllib.request.Request(
+        API + f"/v1/apps/{app_id}/customerReviews?sort=-createdDate&limit=200&include=response",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            body = json.load(response)
+    except urllib.error.HTTPError as error:
+        # The feedback key's role may not cover reviews; say so and carry on.
+        print(f"REVIEWS UNAVAILABLE  {error.code}  {error.read().decode()[:300]}")
+        return
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days) if days else None
+    shown = 0
+    for review in body["data"]:
+        a = review["attributes"]
+        created = datetime.fromisoformat(a["createdDate"].replace("Z", "+00:00"))
+        if cutoff and created < cutoff:
+            continue
+        replied = bool((review.get("relationships", {}).get("response") or {}).get("data"))
+        print(f"REVIEW  {a['createdDate']}  {a['rating']}★  {a.get('territory', '?')}  {review['id']}{'  (replied)' if replied else ''}")
+        print(f"  {a.get('reviewerNickname') or 'anonymous'}: {a.get('title') or ''}")
+        if a.get("body"):
+            print(f"  “{a['body']}”")
+        print()
+        shown += 1
+    if not shown:
+        print("No reviews.")
 
 
 if __name__ == "__main__":

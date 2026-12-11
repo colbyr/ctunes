@@ -18,7 +18,14 @@ make run         # build, install, launch on the attached iPhone
 make devices     # list attached devices
 make testflight  # tests, Release archive, upload to TestFlight (API key, not Xcode's account)
 make feedback    # TestFlight comments, screenshots and crash logs → build/feedback/
+make autofix-install  # hourly LaunchAgent: feedback, reviews, Linear → fix, TestFlight, Linear report
+make autofix-dry      # one run in this terminal that pushes, uploads and files nothing
 ```
+
+The autofix job (`scripts/autofix/`) works in its own clone under
+`~/Library/Application Support/ctunes-autofix/` and follows
+`scripts/autofix/prompt.md` as it is on `origin/main`, so a change to the
+prompt takes effect once pushed.
 
 Run one test by name: `swift test --filter <TestName>`. The suite-name filter
 (`--filter "Live server"`) does **not** match swift-testing suites — gate live

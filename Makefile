@@ -17,7 +17,7 @@ SIM_APP    := $(DD)/Build/Products/Debug-iphonesimulator/$(SCHEME).app
 
 XCB := xcodebuild -scheme $(SCHEME) -project $(PROJECT) -derivedDataPath $(DD)
 
-.PHONY: test live-test token feedback testflight build device install launch run sim sim-run devices clean
+.PHONY: test live-test token feedback testflight autofix-install autofix-uninstall autofix-now autofix-dry build device install launch run sim sim-run devices clean
 
 ## Run PlexKit tests natively on macOS — no simulator, ~5s
 test:
@@ -47,6 +47,34 @@ feedback:
 ## Apple Account, whose session expires.
 testflight: test
 	scripts/testflight.sh
+
+## Hourly autofix (scripts/autofix/): a LaunchAgent that reads TestFlight
+## feedback, App Store reviews and Linear, fixes what is small, ships a
+## TestFlight build and reports in Linear. Install it from an ordinary
+## Terminal: it has to live in the login session to reach the keychain.
+AUTOFIX_LABEL := com.colbyr.ctunes.autofix
+AUTOFIX_PLIST := $(HOME)/Library/LaunchAgents/$(AUTOFIX_LABEL).plist
+AUTOFIX_HOME  := $(HOME)/Library/Application Support/ctunes-autofix
+
+autofix-install:
+	@mkdir -p "$(AUTOFIX_HOME)"
+	@sed -e 's|__RUN__|$(CURDIR)/scripts/autofix/run.sh|' -e 's|__HOME__|$(AUTOFIX_HOME)|' \
+	  scripts/autofix/autofix.plist > "$(AUTOFIX_PLIST)"
+	-@launchctl bootout gui/$$(id -u)/$(AUTOFIX_LABEL) 2>/dev/null
+	launchctl bootstrap gui/$$(id -u) "$(AUTOFIX_PLIST)"
+	@echo "Installed: runs hourly. Logs in $(AUTOFIX_HOME)/logs"
+
+autofix-uninstall:
+	-launchctl bootout gui/$$(id -u)/$(AUTOFIX_LABEL)
+	rm -f "$(AUTOFIX_PLIST)"
+
+## Start a run now, under launchd, as the hourly one would
+autofix-now:
+	launchctl kickstart gui/$$(id -u)/$(AUTOFIX_LABEL)
+
+## A run in this terminal that pushes, uploads and files nothing
+autofix-dry:
+	AUTOFIX_DRY_RUN=1 scripts/autofix/run.sh
 
 ## Build the package alone
 build:
