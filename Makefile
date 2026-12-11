@@ -54,7 +54,7 @@ testflight: test
 ## Terminal: it has to live in the login session to reach the keychain.
 AUTOFIX_LABEL := com.colbyr.ctunes.autofix
 AUTOFIX_PLIST := $(HOME)/Library/LaunchAgents/$(AUTOFIX_LABEL).plist
-AUTOFIX_HOME  := $(HOME)/Library/Application Support/ctunes-autofix
+AUTOFIX_HOME  := $(HOME)/.local/share/ctunes-autofix
 
 autofix-install:
 	@mkdir -p "$(AUTOFIX_HOME)"

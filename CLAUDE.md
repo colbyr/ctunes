@@ -22,8 +22,11 @@ make autofix-install  # hourly LaunchAgent: feedback, reviews, Linear → fix, T
 make autofix-dry      # one run in this terminal that pushes, uploads and files nothing
 ```
 
-The autofix job (`scripts/autofix/`) works in its own clone under
-`~/Library/Application Support/ctunes-autofix/` and follows
+The autofix job (`scripts/autofix/`) works in two worktrees under
+`~/.local/share/ctunes-autofix/`: this repo on branch `autofix`, which
+tracks `origin/main` and is pushed to `main` once a build uploads, and
+`~/src/colbyr.com` detached, where a Disc Changer page fix goes on an
+`autofix/…` branch and a pull request. It follows
 `scripts/autofix/prompt.md` as it is on `origin/main`, so a change to the
 prompt takes effect once pushed.
 
