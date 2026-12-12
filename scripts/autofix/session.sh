@@ -10,14 +10,15 @@ home="$1" app="$2" site="$3"
 export AUTOFIX_DRY_RUN="$4"
 export PATH="$home/bin:$HOME/.local/bin:/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export AUTOFIX_STATE="$home/state.json" AUTOFIX_SITE="$site"
-if token="$(security find-generic-password -s ctunes-autofix-claude-token -a claude -w 2>/dev/null)"; then
-  export CLAUDE_CODE_OAUTH_TOKEN="$token"
-fi
+# Interactive Claude uses Colby's own sign-in, as every other session does.
+# The setup-token token is for the headless run alone: it can't load the
+# organization's managed settings (a 401, and no policy applied).
 
 echo "== autofix $(date) dry=$AUTOFIX_DRY_RUN session=$(launchctl managername)"
 before="$(cksum < "$AUTOFIX_STATE")"
 cd "$app"
-claude --permission-mode auto --add-dir "$site" "$(cat scripts/autofix/prompt.md)"
+# --add-dir takes several paths, so the prompt goes after `--`.
+claude --permission-mode auto --add-dir "$site" -- "$(cat scripts/autofix/prompt.md)"
 status=$?
 echo "== claude exited $status $(date)"
 
