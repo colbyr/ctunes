@@ -19,8 +19,8 @@ make devices     # list attached devices
 make testflight  # tests, Release archive, upload to TestFlight (API key, not Xcode's account)
 make feedback    # TestFlight comments, screenshots and crash logs → build/feedback/
 make autofix-install  # hourly LaunchAgent: feedback, reviews, Linear → fix, TestFlight, Linear report
-make autofix-dry      # one run in this terminal that pushes, uploads and files nothing
-make autofix-herdr    # from a Herdr terminal: each run gets a terminal in that tab
+make autofix-dry      # one run now that pushes, uploads and files nothing
+make autofix-herdr    # from a Herdr terminal: runs open there, as interactive Claude
 ```
 
 The autofix job (`scripts/autofix/`) works in two worktrees under
@@ -29,9 +29,12 @@ tracks `origin/main` and is pushed to `main` once a build uploads, and
 `~/src/colbyr.com` detached, where a Disc Changer page fix goes on an
 `autofix/…` branch and a pull request. It follows
 `scripts/autofix/prompt.md` as it is on `origin/main`, so a change to the
-prompt takes effect once pushed. The run itself stays under launchd: a
-Herdr terminal can't reach the login keychain, so Herdr only gets a
-terminal following the run's log.
+prompt takes effect once pushed. With a Herdr tab chosen and Herdr's
+core in the login session (`hc exec launchctl managername` is `Aqua`), a
+run is an interactive Claude in a terminal there (`session.sh`), closed
+by the next hourly run once idle for 30 minutes; otherwise it runs
+headless under launchd. A core started from an SSH login has no keychain
+or SSH agent: `hc server restart --fresh` from Terminal.app fixes it.
 
 Run one test by name: `swift test --filter <TestName>`. The suite-name filter
 (`--filter "Live server"`) does **not** match swift-testing suites — gate live

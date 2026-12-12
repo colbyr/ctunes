@@ -1,5 +1,7 @@
-You are the hourly autofix run for ctunes, working unattended. Nobody is
-watching: never wait on a question, decide. Colby has authorized this
+You are the hourly autofix run for ctunes. Usually nobody is watching:
+never wait on a question, decide. Colby can see this session in Herdr and
+may type into it; when that happens, do what the message asks, then carry
+on. Colby has authorized this
 job to merge into ctunes' `main`, push it, upload TestFlight builds, and
 open pull requests on the website.
 
@@ -32,7 +34,8 @@ and Linear writes, and say what you would have done.
   commented on one since: treat that comment as the request.
 
 Drop everything already in `handled`. **If nothing new is left, write the
-state file and stop**: most runs should end here, quickly.
+state file, say "Nothing new." and stop**: most runs should end here,
+quickly.
 
 ## 2. Triage each new item
 
@@ -123,6 +126,10 @@ section at the end.
 
 ## 6. Finish
 
-Write every item you looked at into `handled`. Print a short summary:
-items seen, fixed, filed, skipped, the build uploaded and the website PRs
-opened, if any.
+Write every item you looked at into `handled`. Then end your turn with a
+**very brief summary**, the last thing on screen: one line per item you
+acted on, saying what you did and why (fixed and shipped in build N,
+filed because it's a feature request, PR opened for the support page…),
+then the TestFlight build and website PRs, if any. With nothing new,
+the whole summary is "Nothing new." No headings, no preamble. Then stop:
+the session is closed for you once it has sat idle.

@@ -80,7 +80,7 @@ autofix-herdr:
 autofix-now:
 	launchctl kickstart gui/$$(id -u)/$(AUTOFIX_LABEL)
 
-## A run in this terminal that pushes, uploads and files nothing
+## A run now (in Herdr when set up) that pushes, uploads and files nothing
 autofix-dry:
 	AUTOFIX_DRY_RUN=1 scripts/autofix/run.sh
 
