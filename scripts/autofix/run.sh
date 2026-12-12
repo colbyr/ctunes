@@ -29,9 +29,9 @@
 #   bin/yarn      the shim the site's husky hooks need (Yarn 4 via corepack)
 #   herdr.env     HERDR_SPACE and HERDR_TAB, written by `make autofix-herdr`
 #
-# Unattended runs sign in with a long-lived token from `claude setup-token`,
-# kept in the login keychain: service ctunes-autofix-claude-token, account
-# claude.
+# Both kinds of run use Colby's own Claude sign-in (a `claude setup-token`
+# token was refused outright, and can't load managed settings either). A run
+# that finds it lapsed posts a notification and does nothing.
 set -euo pipefail
 
 CTUNES_REPO="$HOME/src/ctunes"
@@ -63,8 +63,14 @@ take_lock() {
     since="$(term_field "$term" 'int((__import__("time").time()*1000 - (d.get("status_ms") or 0))/60000)')"
     if [ "$state" != "working" ] && [ "${since:-0}" -ge "$IDLE_MINUTES" ]; then
       echo "closing $term, $state for $since minutes"
-      hc send "$term" "/exit" >/dev/null 2>&1 || true
-      hc wait "$term" --timeout 60 >/dev/null 2>&1 || true
+      # Ctrl+C twice quits Claude (`hc send /exit` arrives wrapped in a tag,
+      # as a message rather than a command); session.sh then cleans up.
+      local try
+      for try in 1 2; do
+        hc keys "$term" ctrl+c ctrl+c >/dev/null 2>&1 || true
+        sleep 10
+        [ "$(term_field "$term" 'd["state"]')" = "live" ] || break
+      done
       [ "$(term_field "$term" 'd["state"]')" = "live" ] && hc kill "$term" >/dev/null 2>&1
       rm -rf "$home/lock"
     else
@@ -105,6 +111,11 @@ main() {
   local log="$logs/$(date +%Y-%m-%d-%H%M).log"
   exec > >(tee -a "$log") 2>&1
   echo "== autofix $(date) dry=$AUTOFIX_DRY_RUN session=$(launchctl managername)"
+  if ! claude auth status 2>/dev/null | grep -q '"loggedIn": true'; then
+    echo "Claude is signed out"
+    notify "Claude is signed out: run claude auth login"
+    exit 1
+  fi
   take_lock "$home"
   local handed_off=0
   trap '[ "$handed_off" = 1 ] || rm -rf "$home/lock"' EXIT
@@ -149,10 +160,6 @@ main() {
     [ -n "$core" ] && notify "Herdr core has no keychain. Run hc server restart --fresh from Terminal.app"
   fi
 
-  local token
-  if token="$(security find-generic-password -s ctunes-autofix-claude-token -a claude -w 2>/dev/null)"; then
-    export CLAUDE_CODE_OAUTH_TOKEN="$token"
-  fi
   cd "$app"
   local status=0
   claude -p "$(cat scripts/autofix/prompt.md)" \
