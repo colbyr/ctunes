@@ -16,6 +16,9 @@
 #   logs/         one log per run, the last 300 kept
 #   lock/         held while a run is going, so a slow archive never overlaps
 #   bin/yarn      the shim the site's husky hooks need (Yarn 4 via corepack)
+#   herdr.env     HERDR_SPACE and HERDR_TAB, written by `make autofix-herdr`:
+#                 each run then gets a Herdr terminal there following its log,
+#                 removed at the next run when it handled nothing
 #
 # Unattended runs sign in with a long-lived token from `claude setup-token`,
 # kept in the login keychain: service ctunes-autofix-claude-token, account
@@ -24,6 +27,32 @@ set -euo pipefail
 
 CTUNES_REPO="$HOME/src/ctunes"
 SITE_REPO="$HOME/src/colbyr.com"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+# Open a Herdr terminal in the configured tab that follows this run's log, and
+# print its name. Clears away the terminals of earlier runs that handled
+# nothing. Never fails the run: Herdr not running only means no terminal.
+show_in_herdr() {
+  local home="$1" log="$2" name
+  # shellcheck disable=SC1091
+  . "$home/herdr.env"
+  name="autofix-$(date +%H%M)"
+  hc ls --json --all 2>/dev/null | python3 -I -c '
+import json, sys
+for t in json.load(sys.stdin).get("terminals", []):
+    if t.get("state") != "live":
+        print(t["address"])' | while read -r old; do
+    if hc get "$old" --json 2>/dev/null | grep '"name":"autofix-' | grep -q '"autofix.idle":"1"'; then
+      hc rm "$old" >/dev/null 2>&1 || true
+    fi
+  done
+  hc rm "$name" >/dev/null 2>&1 || true   # yesterday's terminal at this minute
+  if hc run --bg --no-parent --no-notify --name "$name" --cwd "$home" \
+      --label "herdr.space=$HERDR_SPACE" --label "herdr.tab=$HERDR_TAB" \
+      -- "$HERE/follow.sh" "$log" "$home/lock" >/dev/null 2>&1; then
+    echo "$name"
+  fi
+}
 
 main() {
   local home="$HOME/.local/share/ctunes-autofix"
@@ -47,8 +76,12 @@ main() {
   trap 'rm -rf "$home/lock"' EXIT
 
   local log="$logs/$(date +%Y-%m-%d-%H%M).log"
+  : > "$log"
+  local viewer=""
+  [ -f "$home/herdr.env" ] && viewer="$(show_in_herdr "$home" "$log")"
   exec > >(tee -a "$log") 2>&1
   echo "== autofix $(date) dry=$AUTOFIX_DRY_RUN session=$(launchctl managername)"
+  local before; before="$(cksum < "$AUTOFIX_STATE")"
 
   # The app: branch `autofix`, reset to origin/main each run. Whatever an
   # earlier run left unshipped was filed in Linear and its reports stay
@@ -81,9 +114,16 @@ main() {
   claude -p "$(cat scripts/autofix/prompt.md)" \
     --permission-mode auto \
     --add-dir "$site" \
-    --max-budget-usd "${AUTOFIX_BUDGET_USD:-15}" || status=$?
+    --max-budget-usd "${AUTOFIX_BUDGET_USD:-15}" \
+    --output-format stream-json --verbose \
+    | python3 -I -u "$HERE/format-stream.py" || status=$?
 
   echo "== exit $status $(date)"
+  # A run that handled nothing leaves the state file as it was: mark its
+  # Herdr terminal so the next run clears it away.
+  if [ -n "$viewer" ] && [ "$status" -eq 0 ] && [ "$(cksum < "$AUTOFIX_STATE")" = "$before" ]; then
+    hc label "$viewer" autofix.idle=1 >/dev/null 2>&1 || true
+  fi
   if [ "$status" -ne 0 ]; then
     osascript -e "display notification \"Run failed (exit $status). Log: $log\" with title \"ctunes autofix\"" || true
   fi

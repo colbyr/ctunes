@@ -17,7 +17,7 @@ SIM_APP    := $(DD)/Build/Products/Debug-iphonesimulator/$(SCHEME).app
 
 XCB := xcodebuild -scheme $(SCHEME) -project $(PROJECT) -derivedDataPath $(DD)
 
-.PHONY: test live-test token feedback testflight autofix-install autofix-uninstall autofix-now autofix-dry build device install launch run sim sim-run devices clean
+.PHONY: test live-test token feedback testflight autofix-install autofix-uninstall autofix-now autofix-dry autofix-herdr build device install launch run sim sim-run devices clean
 
 ## Run PlexKit tests natively on macOS — no simulator, ~5s
 test:
@@ -67,6 +67,14 @@ autofix-install:
 autofix-uninstall:
 	-launchctl bootout gui/$$(id -u)/$(AUTOFIX_LABEL)
 	rm -f "$(AUTOFIX_PLIST)"
+
+## Show each run in Herdr: run this from a terminal in the Herdr tab the runs
+## should appear in, and it remembers that tab.
+autofix-herdr:
+	@test -n "$$HC_TERMINAL_ID" || { echo "Run this inside a Herdr terminal, in the tab for the runs."; exit 1; }
+	@mkdir -p "$(AUTOFIX_HOME)"
+	@hc get "$$HC_TERMINAL_ID" --json | python3 -I -c 'import json,sys; d=json.load(sys.stdin); l=d["labels"]; print("HERDR_SPACE=" + l["herdr.space"]); print("HERDR_TAB=" + l["herdr.tab"]); print("# " + l.get("where", ""))' > "$(AUTOFIX_HOME)/herdr.env"
+	@echo "Runs will appear in: $$(sed -n 's/^# //p' "$(AUTOFIX_HOME)/herdr.env")"
 
 ## Start a run now, under launchd, as the hourly one would
 autofix-now:
