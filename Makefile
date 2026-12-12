@@ -60,7 +60,7 @@ autofix-install:
 	@mkdir -p "$(AUTOFIX_HOME)"
 	@sed -e 's|__RUN__|$(CURDIR)/scripts/autofix/run.sh|' -e 's|__HOME__|$(AUTOFIX_HOME)|' \
 	  scripts/autofix/autofix.plist > "$(AUTOFIX_PLIST)"
-	-@launchctl bootout gui/$$(id -u)/$(AUTOFIX_LABEL) 2>/dev/null
+	@launchctl bootout gui/$$(id -u)/$(AUTOFIX_LABEL) 2>/dev/null || true
 	launchctl bootstrap gui/$$(id -u) "$(AUTOFIX_PLIST)"
 	@echo "Installed: runs hourly. Logs in $(AUTOFIX_HOME)/logs"
 
