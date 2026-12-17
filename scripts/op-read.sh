@@ -26,6 +26,18 @@ if [[ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]] && token="$(security find-generic-pa
   export OP_SERVICE_ACCOUNT_TOKEN="$token"
 fi
 
+# Outside the GUI login (an SSH login, or a Herdr core started from one) the
+# keychain is out of reach, and the session fallback waits ~60s on a desktop
+# prompt nobody can answer before failing with "authorization timeout".
+if [[ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]] \
+    && [[ "$(launchctl managername 2>/dev/null)" != "Aqua" ]]; then
+  echo "This shell is outside the GUI login (launchctl managername: $(launchctl managername 2>/dev/null || echo unknown))," >&2
+  echo "so it can't reach the keychain and 1Password can't prompt. Open a new" >&2
+  echo "terminal from the GUI; under Herdr, run \`hc server restart --fresh\` from" >&2
+  echo "Terminal.app first. Or set OP_SERVICE_ACCOUNT_TOKEN." >&2
+  exit 1
+fi
+
 if ! op read "op://${VAULT}/${ITEM}/${FIELD}"; then
   echo "Couldn't read op://${VAULT}/${ITEM}/${FIELD}." >&2
   exit 1
