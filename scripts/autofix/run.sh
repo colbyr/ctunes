@@ -117,8 +117,8 @@ main() {
     exit 1
   fi
   take_lock "$home"
-  local handed_off=0
-  trap '[ "$handed_off" = 1 ] || rm -rf "$home/lock"' EXIT
+  # Expanded now: the trap runs after main returns, when its locals are gone.
+  trap "rm -rf $(printf %q "$home/lock")" EXIT
 
   # The app: branch `autofix`, reset to origin/main each run. Whatever an
   # earlier run left unshipped was filed in Linear and its reports stay
@@ -152,7 +152,7 @@ main() {
         --label "herdr.space=$HERDR_SPACE" --label "herdr.tab=$HERDR_TAB" \
         -- "$HERE/session.sh" "$home" "$app" "$site" "$AUTOFIX_DRY_RUN" >/dev/null
       echo "$name" > "$home/lock/terminal"
-      handed_off=1
+      trap - EXIT   # the Herdr session holds the lock until Claude exits
       echo "== handed to Herdr terminal $name"
       return 0
     fi
