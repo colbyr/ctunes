@@ -28,7 +28,7 @@ enum IntentFailure: Error, CustomLocalizedStringResourceConvertible {
         case .fetchFailed: "Disc Changer couldn't load that from your Plex server."
         case .noFavorites: "You haven't favorited anything yet."
         case .nothingToPlay: "There's nothing to play."
-        case .nothingDownloaded: "Nothing there is downloaded, and the server can't be reached."
+        case .nothingDownloaded: "None of that is downloaded, and your server isn't answering."
         case .nothingToResume: "There's nothing to resume."
         case .noSuchPlaylist: "Disc Changer couldn't find that playlist."
         case .noSuchItem: "Disc Changer couldn't find that in your library."

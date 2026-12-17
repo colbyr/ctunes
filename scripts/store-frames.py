@@ -124,27 +124,27 @@ def slides(home: Slide, cars: tuple[str, ...] = ("now playing",)) -> list[Slide]
     return [
         home,
         Slide(
-            "02 mixes", "Load up a few albums and <em>hit shuffle</em>",
-            "mix builder",
-            "Mixes: albums selected, with the Mix Albums and Shuffle bar showing",
-            sub="Pin your favorite mixes to the home screen",
-        ),
-        Slide(
-            "03 listeners", "A library that adjusts to <em>who’s listening</em>",
-            "home with listeners",
-            "Home screen with two listeners on and some albums hidden",
-            sub="Only the music that suits everyone listening",
-        ),
-        Slide(
-            "04 carplay and offline", "<em>CarPlay</em> and offline downloads",
+            "02 carplay and offline", "<em>CarPlay</em> and offline downloads",
             "album downloaded", "CarPlay beside a downloaded album",
-            sub="Download albums, playlists and favorites for the drive",
+            sub="Download albums, playlists and favorites before the drive",
             cars=cars,
         ),
         Slide(
-            "05 free to play", "Free to play. <em>Pay once</em> for the rest.",
+            "03 free to play", "Free to play. <em>Pay once</em> for the rest.",
             "now playing", "Now playing",
             sub="No subscription, no ads, no tracking",
+        ),
+        Slide(
+            "04 mixes", "Load up a few albums and <em>hit shuffle</em>",
+            "mix builder",
+            "Mixes: albums selected, with the Mix Albums and Shuffle bar showing",
+            sub="Pin the good ones to the home screen",
+        ),
+        Slide(
+            "05 listeners", "A library that adjusts to <em>who’s listening</em>",
+            "home with listeners",
+            "Home screen with two listeners on and some albums hidden",
+            sub="Hide what someone doesn’t want to hear, just while they’re listening",
         ),
     ]
 
@@ -152,10 +152,8 @@ def slides(home: Slide, cars: tuple[str, ...] = ("now playing",)) -> list[Slide]
 SETS: dict[str, tuple[Layout, list[Slide]]] = {
     "iphone-pro": (IPHONE, slides(Slide(
         "01 music player", MUSIC_PLAYER, "home", "Home screen", pills=PILLS))),
-    # The one artboard with room for two car screens at their own size.
     "ipad": (IPAD, slides(Slide(
-        "01 music player", MUSIC_PLAYER, "home", "Home screen", pills=PILLS),
-        cars=("mixes", "now playing"))),
+        "01 music player", MUSIC_PLAYER, "home", "Home screen", pills=PILLS))),
     "iphone-duo": (DUO, slides(Slide(
         "01 music player", MUSIC_PLAYER, "open",
         "Open state, landscape: now playing beside the library",

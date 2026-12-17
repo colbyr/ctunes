@@ -330,7 +330,7 @@ struct NowPlayingView: View {
         VStack(spacing: 12) {
             Text("That's everything")
                 .font(.headline)
-            Text("The queue has finished playing.")
+            Text("That's the end of the queue.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

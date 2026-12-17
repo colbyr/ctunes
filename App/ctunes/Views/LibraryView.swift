@@ -333,7 +333,7 @@ struct LibraryView: View {
                 }
             }
         } message: {
-            Text("The playlist is removed from your Plex account. Nothing is removed from your library.")
+            Text("This deletes the playlist from your Plex account. Its songs stay in your library.")
         }
         .removeDownloadConfirmation(Bindable(navigator).removing)
         .onGeometryChange(for: Geometry.self) { proxy in

@@ -89,7 +89,7 @@ struct UnlockView: View {
     private var summary: String {
         switch access {
         case .unlocked:
-            "Thank you for buying Disc Changer."
+            "Thanks for buying Disc Changer!"
         case .trial:
             "Unlock\(forPrice) to keep everything when it ends. One purchase, no subscription."
         case .expired:

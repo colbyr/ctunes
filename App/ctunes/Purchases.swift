@@ -465,7 +465,7 @@ final class Purchases {
         if access == .unlocked {
             finished()
         } else if access == before {
-            problem = "No purchase found for this Apple Account."
+            problem = "Couldn't find a purchase for this Apple Account."
         }
         // Anything else is a trial that came back, started on another
         // device: the sheet says where it stands, and that is no error.
@@ -530,7 +530,7 @@ extension Access.Feature {
     var detail: String {
         switch self {
         case .mixes: "Shuffle artists, albums and playlists together"
-        case .listeners: "Hide what someone in the car won't listen to"
+        case .listeners: "Hide what someone doesn't want to hear"
         case .downloads: "Albums, playlists and favorites, offline"
         case .carPlay: "Your library on the car's screen"
         case .widgets: "Your mixes on the Home and Lock Screen"

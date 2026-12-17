@@ -49,6 +49,9 @@ BUNDLE = "com.colbyr.ctunes"
 # ground from the art.
 NEITHER_AND_BOTH = "3598|Neither and Both|Brylie Christopher Oxley|3597"
 SOUL_SIGHS = "3622|Soul Sighs|Ketsa|3601"
+# The downloaded album on the CarPlay slide: a cool cover, so it doesn't sit
+# pink beside the pink Now Playing slide after it.
+SLOW_MOTION_DAYDREAM = "3749|Slow Motion Daydream|Joseph Sacco|3748"
 MIX = "album:3688,3604"  # King of the Crow Tree, Vintage Modernity
 
 ME = {"LISTENING": "Me"}
@@ -62,7 +65,7 @@ LISTENERS: Shot = ("home with listeners", {"RESUME": "1", "LISTENING": "Me,The K
 BUILDER: Shot = ("mix builder", {"MIX": MIX, **ME}, 14)
 # The album's page with its files down, behind the car's screen on the
 # fourth slide; on the iPad, beside the column playing it.
-DOWNLOADED: Shot = ("album downloaded", {"ALBUM": NEITHER_AND_BOTH, "PIN": "1", **PLAYING}, 16)
+DOWNLOADED: Shot = ("album downloaded", {"ALBUM": SLOW_MOTION_DAYDREAM, "PIN": "1", **PLAYING}, 16)
 
 SETS: dict[str, tuple[str, list[Shot]]] = {
     "iphone-pro": ("iPhone 18 Pro", [
@@ -76,7 +79,8 @@ SETS: dict[str, tuple[str, list[Shot]]] = {
         # an album beside it.
         HOME, LISTENERS, ("mix builder", {"RESUME": "1", "MIX": MIX, **ME}, 16),
         ("now playing", {"ALBUM": SOUL_SIGHS, **PLAYING}, 16),
-        DOWNLOADED,
+        # The column plays the album beside it, as the car's screen does.
+        ("album downloaded", {"ALBUM": SLOW_MOTION_DAYDREAM, "AUTOPLAY": "1", **ME}, 20),
     ]),
     "iphone-duo": ("iPhone Duo", [
         ("open", PLAYING, 16),
@@ -180,7 +184,7 @@ def offline_store(udid: str) -> Path:
 
 
 def pinned(udid: str) -> bool:
-    key = NEITHER_AND_BOTH.split("|")[0]
+    key = SLOW_MOTION_DAYDREAM.split("|")[0]
     return any(key in json.loads(manifest.read_text()).get("albums", {})
                for manifest in offline_store(udid).glob("*/manifest.json"))
 
@@ -190,7 +194,7 @@ def downloaded(udid: str) -> tuple[int, int]:
     it has. A file there is a whole one: the cache moves it in when done."""
     offline = offline_store(udid)
     have = want = 0
-    for saved in offline.glob(f"*/albums/{NEITHER_AND_BOTH.split('|')[0]}.json"):
+    for saved in offline.glob(f"*/albums/{SLOW_MOTION_DAYDREAM.split('|')[0]}.json"):
         for track in json.loads(saved.read_text()):
             # /library/parts/<id>/<stamp>/file.<ext>, kept as <id>-<stamp>.<ext>
             _, _, _, part, stamp, _ = track["Media"][0]["Part"][0]["key"].split("/")
@@ -208,11 +212,11 @@ def download(name: str, udid: str) -> None:
         # The hook pins only when the server has answered by the time the
         # tracks load, and a saved copy under a minute old loads first and
         # is not asked for again. So let it age and launch again.
-        launch(udid, {"ALBUM": NEITHER_AND_BOTH, "PIN": "1", **ME})
+        launch(udid, {"ALBUM": SLOW_MOTION_DAYDREAM, "PIN": "1", **ME})
         time.sleep(35)
     else:
         sys.exit(f"{name}: the album would not pin")
-    launch(udid, {"ALBUM": NEITHER_AND_BOTH, **ME})
+    launch(udid, {"ALBUM": SLOW_MOTION_DAYDREAM, **ME})
     have = want = 0
     for _ in range(60):
         time.sleep(5)

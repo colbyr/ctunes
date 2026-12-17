@@ -186,7 +186,7 @@ struct PlaylistView: View {
         if loaded, items.isEmpty {
             let title: String = current.smart ? "Nothing matches yet" : "No tracks yet"
             let detail: String = current.smart
-                ? "This smart playlist's filter finds nothing right now."
+                ? "This smart playlist's filter doesn't match anything right now."
                 : "Tap ··· on a track, album or artist and choose Add to Playlist."
             ContentUnavailableView(title, systemImage: "music.note.list", description: Text(detail))
         }

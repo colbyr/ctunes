@@ -95,7 +95,7 @@ struct StorageList: View {
 
     private var emptySection: some View {
         Section {
-            Text("Long-press anything and choose Download to keep it offline.")
+            Text("Touch and hold anything and choose Download to keep it on this device.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

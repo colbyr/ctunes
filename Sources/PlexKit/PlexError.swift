@@ -19,11 +19,11 @@ extension PlexError: LocalizedError {
         case .http(let status, let body):
             return "Server returned HTTP \(status).\(body.map { " \($0)" } ?? "")"
         case .decoding(let underlying, _):
-            return "Could not decode the server response: \(underlying)"
+            return "Couldn't read the server's response: \(underlying)"
         case .noServerReachable:
-            return "No Plex server could be reached. Check Settings › Privacy › Local Network."
+            return "Couldn't reach a Plex server. Check that Local Network is on for Disc Changer in Settings › Privacy & Security."
         case .authorizationTimedOut:
-            return "Timed out waiting for sign-in to be approved."
+            return "Plex didn't approve the sign-in in time. Try again?"
         case .notAuthenticated:
             return "Not signed in to Plex."
         case .offline:

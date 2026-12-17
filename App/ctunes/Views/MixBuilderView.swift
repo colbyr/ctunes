@@ -480,7 +480,7 @@ struct MixBuilderView: View {
                     menu(for: item)
                 }
                 .accessibilityLabel(isSelected ? "Remove \(item.title)" : "Add \(item.title)")
-                .accessibilityHint(item.vetoed ? "Hidden for a listener, so it won't be played" : "")
+                .accessibilityHint(item.vetoed ? "Hidden for someone listening, so it won't play" : "")
             }
         }
     }
@@ -491,7 +491,7 @@ struct MixBuilderView: View {
         Button { draft.toggle(item.pick) } label: { label() }
             .buttonStyle(.plain)
             .accessibilityLabel(isSelected ? "Remove \(item.title)" : "Add \(item.title)")
-            .accessibilityHint(item.vetoed ? "Hidden for a listener, so it won't be played" : "")
+            .accessibilityHint(item.vetoed ? "Hidden for someone listening, so it won't play" : "")
             .contextMenu { menu(for: item) }
     }
 

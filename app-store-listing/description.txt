@@ -1,48 +1,48 @@
-I wanted a music player for my Plex library that works the way I like.
+I wanted a music player for my Plex library that works the way I like, so I made one.
 
-I'm the audience, but, if it suits you too, welcome aboard. Playing your library is free. The rest is free for 14 days, then one purchase unlocks it. No subscription, no ads, no tracking, and no server in the middle.
+I'm the main audience, but if it suits you too, welcome aboard! Playing your library is free. Everything else is free for 14 days, then one purchase unlocks it. No subscription, no ads, no tracking, and no server in the middle: the app talks to your Plex server and that's it.
 
 FREE TO PLAY
-• Sign in with Plex and your server is found for you
+• Sign in with Plex and it finds your server
 • Browse albums, artists and playlists as a grid or a list, sorted by On Rotation, Recently Added, A to Z or Back Catalog
-• One search across artists, albums, playlists and songs
+• One search for artists, albums, playlists and songs
 • Stream every track at its original quality
-• Album and artist pages tinted to match the cover art
-• Heart tracks, and create, rename and reorder playlists
+• Album and artist pages pick up the colors of the cover
+• Heart tracks, and make, rename and reorder playlists
 • Shuffle spreads out artists and albums, so one record doesn't hog the queue
-• Ask Siri to play any artist, album, song or playlist, without opening the app
+• Ask Siri to play an artist, album, song or playlist without opening the app
 • Lock Screen, Control Center, headphone and AirPlay controls
 
 THE FULL VERSION
-Everything below is free for your first 14 days. After that, one purchase unlocks it all. Without it you can still browse and play your library, and music you've already downloaded still plays.
+Everything below is free for your first 14 days. After that it's one purchase. Without it you can still browse and play your library, and anything you've already downloaded still plays.
 
 MIXES
-• Pick some artists, albums or playlists, then Play, Shuffle or Mix Albums
-• Pin a mix to play it again in one tap: in the app, from a widget or in the car
+• Pick a few artists, albums or playlists, then hit Shuffle, or Mix Albums to play whole records in a random order
+• Pin a mix and it's one tap away: in the app, on a widget or in the car
 
-TAILOR TRACKS FOR WHO'S LISTENING
+LISTENERS
 • Add a listener for each person you listen with
-• Hide artists, albums or tracks for each listener
-• Choose who's listening and the library adjusts, in the app and in the car
+• Hide the artists, albums or tracks someone doesn't want to hear
+• Pick who's listening and the library adjusts, in the app and in the car
 • Listeners and pinned mixes sync through your own iCloud account
 
 DOWNLOADS
-• Download albums, playlists and favorites, in original quality or 320, 192 or 128 kbps
-• Keep Favorites Downloaded, so they're always on hand
-• No signal? Browse your saved library and play what's downloaded
+• Download albums, playlists and favorites at original quality, or at 320, 192 or 128 kbps to save space
+• Turn on Keep Favorites Downloaded and your favorites are always on hand
+• No signal? Your library still opens, and anything downloaded plays
 
 CARPLAY, WIDGETS AND MORE
-• CarPlay with Mixes, On Rotation, Artists and Playlists
+• CarPlay with your mixes, On Rotation, Artists and Playlists
 • Home Screen and Lock Screen widgets for your pinned mixes
-• A streaming quality setting: 320, 192 or 128 kbps, to save data away from home
+• Stream at 320, 192 or 128 kbps to save data away from home
 
 RUNS ON
 • iPhone, iPad and Mac
 
 WHAT YOU NEED
 • A Plex Media Server with a music library
-• Listening away from home is a Plex requirement, not mine: your server needs Remote Access on, plus Plex Pass or a Remote Watch Pass
+• To listen away from home, your server needs Remote Access on, plus Plex Pass or a Remote Watch Pass. That one's Plex's rule, not mine
 
-Colby's Infinite Disc Changer is an independent app made by one developer. It isn't made by or affiliated with Plex, Inc. Plex and Plex Media Server are trademarks of Plex.
+Colby's Infinite Disc Changer is an independent app made by one person (me). It isn't made by or affiliated with Plex, Inc. Plex and Plex Media Server are trademarks of Plex.
 
-Questions? Email disc-changer@colbyr.com.
+Questions or ideas? Email disc-changer@colbyr.com.

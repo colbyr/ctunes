@@ -257,8 +257,8 @@ private struct RemoveDownloadConfirmation: ViewModifier {
                 }
             } message: {
                 Text(pending?.cancels == true
-                     ? "The tracks still waiting are no longer downloaded; any already down are kept in the play cache."
-                     : "The files are removed from this device. Nothing is removed from your library.")
+                     ? "Tracks that haven't downloaded yet won't be. Any that already did stay in the play cache."
+                     : "This removes the files from this device. Your library isn't touched.")
             }
     }
 }

@@ -289,7 +289,7 @@ final class AppModel {
 
             guard let found else {
                 state = .signedOut
-                errorMessage = "Sign-in was cancelled before the device was linked."
+                errorMessage = "Sign-in was cancelled before Plex linked this device."
                 return
             }
             token = found
