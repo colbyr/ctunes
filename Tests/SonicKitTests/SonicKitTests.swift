@@ -441,6 +441,26 @@ struct FeatureStoreTests {
         #expect(await reopened.names().isEmpty)
     }
 
+    @Test("files many at once, and forgets what was filed before a reset")
+    func batchAndReset() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sonic-\(UUID().uuidString)/Sonic.sqlite")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = try FeatureStore(url: url)
+        await store.save((1...300).map { index in
+            .init(key: "M/\(index)", alias: "M/\(index)", group: "M/\(index / 10)", features: features(bpm: Double(60 + index % 100)))
+        })
+        #expect(await store.all().count == 300)
+        #expect(await store.names()["M/42"] == .init(key: "M/42", group: "M/4"))
+
+        try await Task.sleep(for: .milliseconds(20))
+        let reset = Date()
+        try await Task.sleep(for: .milliseconds(20))
+        await store.save(features(bpm: 111), for: "plex://track/new", alias: "M/999", group: "M/99")
+        await store.removeAll(before: reset)
+        #expect(await store.all().keys.sorted() == ["plex://track/new"])
+        #expect(await store.names() == ["M/999": .init(key: "plex://track/new", group: "M/99")])
+    }
+
     @Test("a file from the first build gains the group column")
     func migrates() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "sonic-\(UUID().uuidString)/Sonic.sqlite")
@@ -458,5 +478,150 @@ struct FeatureStoreTests {
         #expect(await store.names() == ["M/7": .init(key: "plex://track/a", group: nil)])
         await store.name("M/7", as: .init(key: "plex://track/a", group: "M/album"))
         #expect(await store.names()["M/7"]?.group == "M/album")
+    }
+}
+
+@Suite("Feature pack")
+struct FeaturePackTests {
+    private func features(
+        bpm: Double? = 117.46, confidence: Double? = 0.5, key: MusicalKey? = MusicalKey(tonic: 9, mode: .minor),
+        loudness: Double? = -9.57, end: TrackEnd.Kind = .ringOut, chord: [Float]? = [0.5, 0, 0, 0, 0.25, 0, 0, 0.25, 0, 0, 0, 0]
+    ) -> TrackFeatures {
+        TrackFeatures(
+            version: TrackFeatures.currentVersion, duration: 251.34, bpm: bpm, bpmConfidence: bpm == nil ? nil : confidence,
+            key: key, keyStrength: key == nil ? nil : 0.81, tuning: -7, loudness: loudness,
+            brightness: 1_843.2, activity: 1.37, chroma: [Float](repeating: 1 / 12, count: 12),
+            start: TrackStart(kind: .gradual, silence: 0.35, ramp: 4.2, chroma: [Float](repeating: 1 / 12, count: 12)),
+            end: TrackEnd(kind: end, silence: 1.25, ramp: 6.5, chroma: chord)
+        )
+    }
+
+    private func tracks(_ pack: Data?) -> [PackedTrack]? {
+        guard let pack, case .tracks(let tracks, _) = FeaturePack.read(pack) else { return nil }
+        return tracks
+    }
+
+    @Test("a record comes back as it went, to the precision anything reads it at")
+    func roundTrip() throws {
+        let original = features()
+        let pack = try #require(FeaturePack.pack([PackedTrack(track: 4_000_000_123, album: 77, features: original)], epoch: 1_800_000_000.5))
+        guard case .tracks(let read, let epoch) = FeaturePack.read(pack) else {
+            Issue.record("not this build's pack")
+            return
+        }
+        #expect(epoch == 1_800_000_000.5)
+        let track = try #require(read.first)
+        #expect(track.track == 4_000_000_123)
+        #expect(track.album == 77)
+        let back = track.features
+        #expect(back.version == TrackFeatures.currentVersion)
+        #expect(abs(back.duration - original.duration) < 0.06)
+        #expect(abs(back.bpm! - 117.46) < 0.006)
+        #expect(abs(back.bpmConfidence! - 0.5) < 0.003)
+        #expect(back.key == original.key)
+        #expect(abs(back.keyStrength! - 0.81) < 0.005)
+        #expect(back.tuning == -7)
+        #expect(abs(back.loudness! - -9.57) < 0.006)
+        #expect(abs(back.brightness - 1_843) < 0.6)
+        #expect(abs(back.activity - 1.37) < 1e-6)
+        #expect(back.start.kind == .gradual)
+        #expect(abs(back.start.silence - 0.35) < 0.006)
+        #expect(abs(back.start.ramp - 4.2) < 0.006)
+        #expect(back.end.kind == .ringOut)
+        #expect(abs(back.end.silence - 1.25) < 0.006)
+        #expect(abs(back.end.ramp - 6.5) < 0.006)
+        let chord = try #require(back.end.chroma)
+        #expect(zip(chord, original.end.chroma!).allSatisfy { abs($0 - $1) < 0.003 })
+        // The two chromas nothing reads stay behind.
+        #expect(back.chroma == nil)
+        #expect(back.start.chroma == nil)
+        // And it hands over to the next track as the original does.
+        let next = features(key: MusicalKey(tonic: 0, mode: .major))
+        #expect(TrackTransition.flow(from: back, to: next) == TrackTransition.flow(from: original, to: next))
+    }
+
+    @Test("what a track lacks is still lacking, and every ending keeps its kind")
+    func optionals() throws {
+        let bare = features(bpm: nil, key: nil, loudness: nil, end: .fade, chord: nil)
+        let cold = features(end: .cold)
+        let read = try #require(tracks(FeaturePack.pack([
+            PackedTrack(track: 1, album: 1, features: bare), PackedTrack(track: 2, album: 1, features: cold),
+        ], epoch: 0)))
+        #expect(read[0].features.bpm == nil)
+        #expect(read[0].features.bpmConfidence == nil)
+        #expect(read[0].features.key == nil)
+        #expect(read[0].features.keyStrength == nil)
+        #expect(read[0].features.loudness == nil)
+        #expect(read[0].features.end.kind == .fade)
+        #expect(read[0].features.end.chroma == nil)
+        #expect(read[1].features.end.kind == .cold)
+        #expect(read[1].features.key == MusicalKey(tonic: 9, mode: .minor))
+    }
+
+    @Test("a tempo stays on its side of the line it is shown from", arguments: [0.0999, 0.1, 0.101, 0.098])
+    func steadyTempo(confidence: Double) throws {
+        let read = try #require(tracks(FeaturePack.pack(
+            [PackedTrack(track: 1, album: 1, features: features(confidence: confidence))], epoch: 0
+        )))
+        #expect((read[0].features.bpmConfidence! >= 0.1) == (confidence >= 0.1))
+    }
+
+    @Test("a later build's pack is left alone, and an older analysis or anything else is replaced")
+    func foreign() throws {
+        let pack = try #require(FeaturePack.pack([PackedTrack(track: 1, album: 1, features: features())], epoch: 0))
+        var later = pack
+        later[0] = FeaturePack.format + 1
+        #expect(FeaturePack.read(later) == .newer)
+        var newerAnalysis = pack
+        newerAnalysis[1] = UInt8(TrackFeatures.currentVersion + 1)
+        #expect(FeaturePack.read(newerAnalysis) == .newer)
+        var olderAnalysis = pack
+        olderAnalysis[1] = UInt8(TrackFeatures.currentVersion - 1)
+        #expect(FeaturePack.read(olderAnalysis) == .stale)
+        // This build's header over something that isn't its records.
+        #expect(FeaturePack.read(pack.prefix(11) + Data("not a pack at all".utf8)) == .stale)
+        #expect(FeaturePack.read(pack.prefix(20)) == .stale)
+        #expect(FeaturePack.read(Data()) == .stale)
+        #expect(FeaturePack.pack([], epoch: 0) == nil)
+    }
+
+    @Test("iCloud's copy of a track stands, this device's are added, and whole albums are left out over the limit")
+    func merges() {
+        func track(_ track: UInt32, album: UInt32, bpm: Double = 100) -> PackedTrack {
+            PackedTrack(track: track, album: album, features: features(bpm: bpm))
+        }
+        let cloud = [track(1, album: 10), track(2, album: 10)]
+        let merged = FeaturePack.merged(cloud, adding: [track(2, album: 10, bpm: 140), track(9, album: 5), track(3, album: 10)])
+        #expect(merged.map(\.track) == [9, 1, 2, 3])
+        #expect(merged[2].features.bpm == 100)
+        // Nothing to add leaves it as iCloud has it.
+        #expect(FeaturePack.merged(cloud, adding: [track(1, album: 10, bpm: 140)]) == cloud)
+
+        // Album 30 doesn't fit after 10 and 20; the smaller 40 still does.
+        let three = (1...3).map { track($0, album: 10) } + (4...6).map { track($0, album: 20) }
+            + (7...10).map { track($0, album: 30) } + [track(11, album: 40)]
+        let limited = FeaturePack.merged(Array(three.reversed()), adding: [], limit: 7)
+        #expect(limited.map(\.track) == [1, 2, 3, 4, 5, 6, 11])
+        // Whichever device does it, and whichever side holds what.
+        #expect(FeaturePack.merged(Array(three.prefix(5)), adding: Array(three.dropFirst(5)), limit: 7) == limited)
+    }
+
+    @Test("a full pack is a small value, and albums spread over the packs")
+    func size() throws {
+        var generator = SystemRandomNumberGenerator()
+        let full = (0..<FeaturePack.bucketLimit).map { index in
+            PackedTrack(track: UInt32(50_000 + index), album: UInt32(4_000 + index / 12), features: features(
+                bpm: Double.random(in: 60...180, using: &generator), confidence: Double.random(in: 0...1, using: &generator),
+                key: MusicalKey(tonic: Int.random(in: 0..<12, using: &generator), mode: .major),
+                loudness: Double.random(in: -20 ... -5, using: &generator),
+                chord: (0..<12).map { _ in Float.random(in: 0...0.3, using: &generator) }
+            ))
+        }
+        let pack = try #require(FeaturePack.pack(full, epoch: 0))
+        // 32 of them a server, in a store that holds 1 MB for the app.
+        #expect(pack.count < 22_000)
+        #expect(tracks(pack)?.count == FeaturePack.bucketLimit)
+        #expect(Set((0..<200).map { FeaturePack.bucket(album: $0) }).count == FeaturePack.buckets)
+        #expect(FeaturePack.bucket(album: 4_000_000_000) < FeaturePack.buckets)
     }
 }

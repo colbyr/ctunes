@@ -119,6 +119,17 @@ final class AppRuntime {
         let model = model, player = player
         Task { @MainActor in
             await model.sonic.open()
+            #if DEBUG
+            // `CTUNES_DEV_SONIC=reset` resets the analysis as the page's
+            // button does; `reset-elsewhere` as another device's reset
+            // lands here. Neither can be tapped or had with one device.
+            if let ask = ProcessInfo.processInfo.environment["CTUNES_DEV_SONIC"] {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(12))
+                    await model.sonic.developmentReset(elsewhere: ask == "reset-elsewhere")
+                }
+            }
+            #endif
             for await (server, window) in Observations({ () -> (String?, [PlexTrack]) in
                 _ = model.downloads.generation
                 let window = [player.currentTrack].compactMap { $0 } + player.queue.upcoming.prefix(3).map(\.item)

@@ -152,14 +152,56 @@ about 1 KB, with a version so a change to the analysis re-reads the track).
   column, added to the first build's file by an `ALTER TABLE`), so the records can be
   counted against one library: a GUID says nothing of where a track lives. A record
   the first build wrote has none until its track is seen again (`note`), and until
-  then it counts as outside the library.
+  then it is counted nowhere.
 - **Nothing is fetched for it.** The queue's window (the playing track and the next
   three, which the cache keeps on disk) is offered whenever the queue moves or a file
-  lands, and analysed one at a time at utility priority. The downloads are queued
-  whatever the power, so the page can say how many are waiting, and worked through
-  only on power, out of Low Power Mode, with the phone cool; one of them that starts
-  playing jumps the wait.
-- A track with no file has no features. Every reader takes nil.
+  lands, and analysed one at a time at utility priority. **The downloads follow, on
+  battery too**: about a second of one core a track, so a thousand downloads are a few
+  percent of a charge, once. Only Low Power Mode or a warm phone holds them
+  (`SonicLibrary.hold`), and one of them that starts playing jumps the wait. The app
+  has to be alive: in front, or playing.
+- A track with no file has no features, unless another device read it (below). Every
+  reader takes nil.
+
+### Across devices
+
+What one device reads the others have, through **iCloud's key-value store**, where the
+listeners and the mixes already sync. A phone with everything downloaded reads the
+library once and an iPad that only ever streams knows every track.
+
+- **Why not CloudKit**, which is where per-track records belong: a record type has to
+  be deployed to the production schema by hand in the CloudKit Console before a
+  TestFlight build can save one, the app would need a container and new entitlements,
+  and none of it runs in a simulator. The key-value store was already entitled and
+  already carrying four things. It holds 1 MB for the whole app, which is the price.
+- **So a record is packed small** (`FeaturePack` in SonicKit): 45 bytes a track before
+  zlib, against about a kilobyte of JSON. Every number at the precision something
+  reads it to (tempo to 0.01, loudness to 0.01 LU, a chroma value to 1/255; a tempo's
+  confidence stays on its side of the 0.1 line), and of the three chromas only the
+  ending's, which the handover score goes by. A record that came from another device
+  has no whole-track or opening chroma; nothing reads either yet.
+- **A track travels as its server's rating keys**, the track's and its album's, not
+  its GUID: every device has them, and the album is what counts a record against a
+  library. An arriving record is filed under `server/ratingKey` with that as its own
+  alias.
+- **32 packs a server** (`sonic.<server>.<album key mod 32>`), so one more album read
+  rewrites one value of a few kilobytes, not the lot. A pack stops at 500 tracks and
+  all of them together at 700 KB: **about 15,000 tracks a server**. Past the limit
+  whole albums are left out, the highest keys first, which every device agrees on,
+  and a device reads those for itself as it always did. A bigger library is the
+  reason to move to CloudKit.
+- **The exchange** (`SonicLibrary.sync`) reads every pack, takes the records this
+  device lacks, and writes back any pack this device can add to; iCloud's copy of a
+  track stands, so two devices that both read one don't trade writes. It runs at
+  launch, when the store changes from outside, when the analyser runs dry and every
+  two minutes of a long run. A queued track another device has read meanwhile is
+  skipped. A pack from a later build (a higher format or analysis version) is left
+  alone; one from an older analysis is replaced.
+- **Reset is every device's.** It dates itself in `sonic.reset` and removes the
+  packs. A device that hears drops what it read before that date
+  (`FeatureStore.removeAll(before:)`, by `analyzed_at`) and starts on its downloads
+  again; a pack written before it (each carries the reset it was written after) is
+  as good as absent. Without the date the other device put everything straight back.
 
 What shows:
 
@@ -174,8 +216,9 @@ What shows:
   It answers three things in order:
   - *How far along is it.* The Storage page's card with the library for a whole:
     "319 of 1,262", the bar (full amber read, soft amber waiting), and one line under
-    it only while there is work: "Analyzing · 8 waiting", or "412 downloads waiting
-    for power". A legend of one entry only said the count twice.
+    it only while there is work: "Analyzing · 8 waiting", or "Paused in Low Power
+    Mode · 412 waiting", or "Paused while this device cools". A legend of one entry
+    only said the count twice.
   - *What did it find.* One takeaway over one small picture each. Tempo: "102–138
     BPM, where half of the tracks sit" (the quartiles) over a histogram in 10 BPM
     bins, the middle half full amber and the tails soft. Key: the commonest key and
@@ -185,17 +228,23 @@ What shows:
     Starts and endings: two thin bars, the harder the edge the fuller the amber.
   - *What is it for.* The flow badges' legend, which the editor has no room for, and
     where the tempo and key of one track are.
-  - Reset Sound Analysis at the foot forgets every record.
+  - Reset Sound Analysis at the foot forgets every record, every library's, on
+    every device, and says so.
 
   One amber throughout (the first pass had ink for a cold start and the bright amber
   on the circle, three voices on one page); the badges alone bring green and red. The
   circle is a `Canvas` at a fixed 236pt, since a row whose height follows its width
-  recurses in a `List` on the Mac. Counted per library through the album on each
-  record's alias row; tracks read from another library are a line in the footer.
+  recurses in a `List` on the Mac. **The open library's tracks and no other's**,
+  through the album on each record's alias row: the count, the pictures, what is
+  waiting and whether the analyser is on one of them, and the Settings row's "331
+  tracks analyzed". Another library's are counted when it is the one open.
 - **Play Similar** in the track menu, only for a track the server has analysed: the
   track, then `/nearest`, under every veto.
 
-Not gated by the purchase yet; that is a decision to make.
+**None of it is part of the purchase** (decided 2026-12-18): the analysis, the sync,
+the page, the menu line, the badges and the steering of every shuffle run the same
+with the full app locked. Locked, the downloads already on disk are still read, and
+the page's copy leaves downloading out, since that is what the lock stops.
 
 Verified in the simulator: an album played (`CTUNES_DEV_AUTOPLAY`) had each track read
 as the prefetch landed it, matching the command line (Subterranean Homesick Alien 101
@@ -205,8 +254,17 @@ opened the saved records and read only what was new. The menu line is unseen: no
 opens a context menu from the terminal. The Sound Analysis page was checked light and
 dark with the 296 tracks the Mac had read seeded into the simulator's store
 (`CTUNES_DEV_SETTINGS=sound`, `CTUNES_DEV_SCROLL=key`), and its "Analyzing" line by
-forgetting one album and playing it; "waiting for power" is unseen, the simulator
-having no battery.
+forgetting one album and playing it. The two paused lines are unseen: the simulator
+has no Low Power Mode and doesn't warm.
+
+The sync was run on one simulator with no iCloud account, where the key-value store
+is the device's own and keeps its values between launches: 331 records went up as 21
+packs; with `Sonic.sqlite` deleted the next launch took all 331 back and the page
+drew the same tempo range and keys; the launch after exchanged nothing.
+`CTUNES_DEV_SONIC=reset-elsewhere` dated a reset as another device's would arrive:
+every record dropped, the 21 packs removed, the pinned playlist's 22 tracks queued and
+read again, two packs going up two minutes in. **Two real devices have not been
+tried.**
 
 ## Shuffles and Mix Albums
 
@@ -297,6 +355,8 @@ instrument list. Not in the app yet.
    first and last 10s) over range requests or the transcoder, so a playlist that was
    never played gets its badges. Needs a container that decodes from the middle.
 4. **`BGProcessingTask`** for the backfill, rather than only while the app is alive.
+   And **CloudKit** for the records once a library outgrows the key-value store's
+   15,000 tracks, or once there is an embedding to carry (5).
 5. Instruments and vocal/instrumental from SoundAnalysis; mood and an embedding
    (Essentia's models, OpenL3 or CLAP converted to Core ML), then brute-force cosine in
    Accelerate as `/nearest`'s stand-in.

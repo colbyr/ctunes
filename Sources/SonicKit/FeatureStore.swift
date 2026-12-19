@@ -29,6 +29,21 @@ public actor FeatureStore {
         }
     }
 
+    /// A record with the name it goes by, for filing many at once.
+    public struct Record: Sendable {
+        public var key: String
+        public var alias: String?
+        public var group: String?
+        public var features: TrackFeatures
+
+        public init(key: String, alias: String?, group: String?, features: TrackFeatures) {
+            self.key = key
+            self.alias = alias
+            self.group = group
+            self.features = features
+        }
+    }
+
     private nonisolated(unsafe) let database: OpaquePointer
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -131,6 +146,16 @@ public actor FeatureStore {
         sqlite3_step(statement)
     }
 
+    /// Many at once, as one write: another device's records arrive by
+    /// the thousand.
+    public func save(_ records: [Record]) {
+        sqlite3_exec(database, "BEGIN", nil, nil, nil)
+        for record in records {
+            save(record.features, for: record.key, alias: record.alias, group: record.group)
+        }
+        sqlite3_exec(database, "COMMIT", nil, nil, nil)
+    }
+
     /// Names a record already filed, or says again what it belongs to.
     public func name(_ alias: String, as name: Name) {
         var statement: OpaquePointer?
@@ -151,5 +176,17 @@ public actor FeatureStore {
     /// Forgets every record and name.
     public func removeAll() {
         sqlite3_exec(database, "DELETE FROM features; DELETE FROM aliases;", nil, nil, nil)
+    }
+
+    /// Forgets every record filed before `date`, and the names that led
+    /// to one: a reset made on another device.
+    public func removeAll(before date: Date) {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(database, "DELETE FROM features WHERE analyzed_at < ?", -1, &statement, nil) == SQLITE_OK
+        else { return }
+        sqlite3_bind_double(statement, 1, date.timeIntervalSince1970)
+        sqlite3_step(statement)
+        sqlite3_finalize(statement)
+        sqlite3_exec(database, "DELETE FROM aliases WHERE key NOT IN (SELECT key FROM features)", nil, nil, nil)
     }
 }

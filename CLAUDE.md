@@ -388,7 +388,8 @@ points at 77%, so a 1400pt Mac window is ~1818 iPad points.
 
 **The full app is a purchase** (`Purchases.swift`, `Access` in PlexKit,
 `UnlockView.swift`, `notes/payments.md`): browsing and streaming at the
-original quality are free for good, and so are hearts and Siri; mixes,
+original quality are free for good, and so are hearts, Siri and sound
+analysis; mixes,
 listeners, downloads, CarPlay, the widgets and the streaming quality
 setting (`Access.Feature`, in the order the offer lists them) are free
 for a 14-day trial and then one non-consumable. `AppRuntime.purchases` reads StoreKit
@@ -847,17 +848,36 @@ for analysis.**
 and the next three) whenever the queue moves or a file lands
 (`downloads.generation`, since the cache's event stream has one
 consumer), one track at a time at utility priority; the downloads
-(`OfflineStore.pinnedTracks`) are queued whatever the power but worked
-through only on power, out of Low Power Mode and with the phone cool
-(`activity` is `parked` while they wait), and a parked track that starts
-playing jumps the wait. A track with no file has no features and every
-reader takes nil. What shows: the track menu's last line before
+(`OfflineStore.pinnedTracks`) follow, on battery too, held only by Low
+Power Mode or a warm phone (`activity` is `parked` with which), and one
+of them that starts playing jumps the wait. A track with no file has no
+features unless another device read it, and every reader takes nil.
+**The records cross devices through iCloud's key-value store**
+(`SonicLibrary.sync`, `FeaturePack` in SonicKit), not CloudKit, whose
+schema has to be deployed by hand before a TestFlight build can save a
+record: 45 bytes a track (every number at the precision something reads
+it to, and only the ending's chroma) under the server's rating keys for
+the track and its album, in 32 packs a server (`sonic.<server>.<album
+key mod 32>`) of at most 500 tracks, 700 KB between them all, so about
+15,000 tracks a server and never the store's whole 1 MB, which the
+listeners and the mixes share. Past that whole albums are left out,
+highest keys first, and a device reads those itself. The exchange takes
+what this device lacks and writes back any pack it can add to (iCloud's
+copy of a track stands), at launch, on a change from outside, when the
+analyser runs dry and every two minutes of a long run; a later build's
+pack is left alone. **Reset is every device's**: it dates itself in
+`sonic.reset` and removes the packs, and a device that hears drops what
+it read before that date. **None of it is part of the purchase**: the
+analysis, the sync, the page, the badges and the steering run the same
+locked. What shows: the track menu's last line before
 anything destructive ("118 BPM · E minor", a disabled item), the
 playlist editor's `FlowBadge` in the ···'s place, and Settings' Sound
 Analysis page (`SoundAnalysisView.swift`, the row under Storage):
 `SonicLibrary.overview(server:albums:)` for the open library as the
 Storage page's card (read of the library's tracks, a line under the bar
-while it works or waits for power), then one takeaway over one picture
+while it works or is held), **the open library's tracks and no
+other's**, what is waiting and the Settings row's count included, then
+one takeaway over one picture
 each for tempo (a histogram, the middle half full amber), key (the
 circle of fifths, a `Canvas` at a fixed size, each wedge lit in
 proportion to its tracks) and how tracks start and end, then the flow
@@ -1145,6 +1165,7 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_LISTENING` | comma-separated listener names: exactly those are listening, every other one off |
 | `CTUNES_DEV_RESUME` | `1` plays the queue restored from the last session once the server answers, so every screen shows a track playing (the App Store shots) |
 | `CTUNES_DEV_LISTENERS_SHEET` | `1` opens the Listeners sheet once albums load; `detail` opens the page of the first listener with a veto, else the first listener's |
+| `CTUNES_DEV_SONIC` | `reset` resets the sound analysis 12s after launch, as the page's button does; `reset-elsewhere` only dates a reset in the key-value store, which is how another device's arrives. Logged under category `Sonic`. A simulator with no iCloud account keeps the store's values between launches, so deleting `Sonic.sqlite` and relaunching shows the records coming back |
 | `CTUNES_DEV_SETTINGS` | `1` opens the Settings sheet once albums load; `storage` opens it on the Storage page, `sound` on the Sound Analysis page, `full` on the Full Version page |
 | `CTUNES_DEV_ACCESS` | `fresh`, `trial`, `ending` (two minutes left), `expired` or `unlocked`: starts in that state of the trial with its notices not yet shown, so `fresh` puts the welcome sheet up and `expired` the "trial ended" one. The simulator has no App Store account, so without it the app is simply open. With `CTUNES_DEV_PIN` the download is turned away and the offer goes up, for an album already down as well, as a tap on its cover would; `CTUNES_DEV_MIX` and `CTUNES_DEV_LISTENERS_SHEET` are turned away the same way |
 | `CTUNES_DEV_TRIAL_BANNER` | `hidden` starts with the home screen's trial banner closed, leaving its chip in the bar; needs `CTUNES_DEV_ACCESS`, which otherwise puts the banner up |

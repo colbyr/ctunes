@@ -3,9 +3,10 @@ import PlexKit
 import SonicKit
 import SwiftUI
 
-/// Settings → Sound Analysis: how much of the library this device has
+/// Settings → Sound Analysis: how much of the open library has been
 /// read, what the readings look like together, and where the app shows
-/// them (`SonicLibrary`, `notes/sonic-analysis.md`).
+/// them (`SonicLibrary`, `notes/sonic-analysis.md`). The open library's
+/// tracks and no other's, the counts of what is waiting included.
 ///
 /// It answers three questions in order. How far along is it, and is it
 /// working: the Storage page's card, with the library for a whole. What
@@ -30,7 +31,7 @@ struct SoundAnalysisList: View {
             List {
                 coverageSection(overview)
                 if overview.analysed == 0 {
-                    emptySection
+                    if overview.waiting == 0, !overview.working { emptySection }
                 } else {
                     if let middle = overview.tempoMiddle { tempoSection(overview, middle: middle) }
                     if let top = overview.topKeys.first { keySection(overview, top: top) }
@@ -60,7 +61,7 @@ struct SoundAnalysisList: View {
                 Task { await sonic.reset() }
             }
         } message: {
-            Text("Every track is analyzed again as it plays. Your library isn't affected.")
+            Text("This forgets the analysis of every library, on this device and your others. Tracks are analyzed again as they play. Your library isn't affected.")
         }
     }
 
@@ -72,7 +73,7 @@ struct SoundAnalysisList: View {
     /// has a legend this has one line, and only while there is work: a
     /// legend of one entry said the count twice.
     private func coverageSection(_ overview: SonicOverview) -> some View {
-        let whole = Double(max(overview.total, overview.analysed + sonic.pending, 1))
+        let whole = Double(max(overview.total, overview.analysed + overview.waiting, 1))
         return Section {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
@@ -87,31 +88,37 @@ struct SoundAnalysisList: View {
                 }
                 SegmentBar(height: 22, segments: [
                     (.accentText, Double(overview.analysed) / whole),
-                    (Self.soft, Double(sonic.pending) / whole),
+                    (Self.soft, Double(overview.waiting) / whole),
                 ])
                 .accessibilityLabel("\(overview.analysed) of \(overview.total) tracks analyzed")
-                status
+                status(overview)
             }
             .padding(.vertical, 6)
         } footer: {
-            Text(coverageFooter(overview))
+            // Downloads are part of the full app; the analysis isn't.
+            Text((model.locked
+                ? "Tracks are analyzed on this device as they play."
+                : "Tracks are analyzed on this device as they play and once they are downloaded.")
+                + " The results sync through iCloud, so your other devices don't repeat the work.")
         }
     }
 
-    /// What the analyser is doing, under the bar whose soft stretch is
-    /// what it has left.
-    @ViewBuilder private var status: some View {
+    /// What the analyser is doing with this library's tracks, under the
+    /// bar whose soft stretch is what it has left of them. Nothing while
+    /// it is busy with another library's.
+    @ViewBuilder private func status(_ overview: SonicOverview) -> some View {
+        let waiting = "\(overview.waiting.formatted()) waiting"
         switch sonic.activity {
-        case .working:
-            statusLine(
-                "waveform", tint: .accentText,
-                sonic.pending > 0 ? "Analyzing · \(sonic.pending.formatted()) waiting" : "Analyzing"
-            )
-            .symbolEffect(.variableColor.iterative)
-        case .parked:
-            statusLine("powerplug", tint: .secondary, "\(DownloadText.count(sonic.pending, "download")) waiting for power")
+        case .working where overview.working || overview.waiting > 0:
+            statusLine("waveform", tint: .accentText, overview.waiting > 0 ? "Analyzing · \(waiting)" : "Analyzing")
+                .symbolEffect(.variableColor.iterative)
+        case .parked(.lowPower) where overview.waiting > 0:
+            statusLine("battery.25percent", tint: .secondary, "Paused in Low Power Mode · \(waiting)")
                 .foregroundStyle(.secondary)
-        case .idle:
+        case .parked(.heat) where overview.waiting > 0:
+            statusLine("thermometer.medium", tint: .secondary, "Paused while this device cools · \(waiting)")
+                .foregroundStyle(.secondary)
+        default:
             EmptyView()
         }
     }
@@ -128,17 +135,11 @@ struct SoundAnalysisList: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func coverageFooter(_ overview: SonicOverview) -> String {
-        var lines = ["Tracks are analyzed on this device as they play, and downloads while it charges."]
-        if overview.elsewhere > 0 {
-            lines.append("\(DownloadText.count(overview.elsewhere, "more track")) from outside this library.")
-        }
-        return lines.joined(separator: " ")
-    }
-
     private var emptySection: some View {
         Section {
-            Text("Nothing here has been analyzed yet. Play an album, or download one and leave this device charging.")
+            Text(model.locked
+                ? "Nothing in this library has been analyzed yet. Play an album."
+                : "Nothing in this library has been analyzed yet. Play an album or download one.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

@@ -102,6 +102,12 @@ costing buyers").
   terms name them. Siri no longer answers
   "that needs the full Disc Changer": every App Shortcut plays one
   collection, which is free on the screens too.
+- **Sound analysis is free** (2026-12-18, `notes/sonic-analysis.md`):
+  reading the tracks, syncing the readings, the Sound Analysis page, the
+  tempo and key in a track's menu, the playlist editor's flow badges and
+  the steering of every shuffle. It runs on files the app holds anyway,
+  and a shuffle that got worse when the trial ended would read as
+  broken. Locked, it still reads the downloads already on disk.
 - **The widgets stay locked.** They were freed for an hour and put
   back: their cards are the pinned mixes, so a free widget played a mix
   whose card in the app wore a lock. `PlayMixIntent` is turned away

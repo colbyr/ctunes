@@ -357,10 +357,10 @@ struct SettingsSheet: View {
         }
     }
 
-    /// "312 tracks analyzed" under the Sound Analysis row: everything
-    /// read, since the page is where it is counted against a library.
+    /// "312 tracks analyzed" under the Sound Analysis row: the open
+    /// library's, as on the page.
     private var soundSummary: String {
-        let count = model.sonic.features.count
+        let count = model.sonic.analysed(server: model.library?.serverIdentifier, albums: model.downloads.albums)
         return count == 0 ? "Nothing analyzed yet" : "\(DownloadText.count(count, "track")) analyzed"
     }
 
