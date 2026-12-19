@@ -102,7 +102,12 @@ leading.
 the last day, weighted by the artist's score squared, the album's style overlap with the
 seeds' albums and `1 / sqrt(1 + plays per track)`. Up to three are drawn and the first whose
 opener isn't a rough seam after the queue's last track is taken (the first drawn when
-all are rough or nothing is analysed). The whole album is appended in order.
+all are rough or nothing is analysed). The whole album is appended in order. **An album
+of fewer than four tracks is never one**, by its `leafCount` and again by what is left
+after the vetoes. **The album's list is checked against `leafCount`**: the saved copy of
+an album never browsed is only its pinned tracks and favorites, so the first build
+appended one or two hearted tracks as "the album" with the server right there; a short
+list is fetched again and waited on.
 
 `PlexTrack` gains `viewCount`, `skipCount` and `lastViewedAt` for this; a list saved
 before reads as never played until it refreshes.
@@ -110,7 +115,7 @@ before reads as never played until it refreshes.
 ## Offline
 
 With no connection the candidates are the pinned tracks that have a file
-(`availability(of:)` is `.local`), grouped by artist and album; an album needs three of
+(`availability(of:)` is `.local`), grouped by artist and album; an album needs four of
 its tracks on disk to count. The tags, artists and albums come from their saved copies.
 Nothing found is the queue ending as before.
 

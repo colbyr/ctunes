@@ -28,8 +28,10 @@ final class Autoplay {
     private static let perArtist = 2
     /// Albums drawn for one handover, and tried in turn for a smooth one.
     private static let albumChoices = 3
-    /// An album with fewer of its tracks on disk isn't one to play offline.
-    private static let offlineAlbumFloor = 3
+    /// An album with fewer tracks than this (or fewer of them on disk,
+    /// with no server) isn't one to continue with: a single or an EP's
+    /// worth is over before it has said anything.
+    private static let albumFloor = 4
 
     /// Per device, on until switched off.
     var isEnabled: Bool {
@@ -50,8 +52,10 @@ final class Autoplay {
 
     /// What this queue has already been given, so it moves on.
     @ObservationIgnored private var used: (serial: Int, artists: Set<String>, albums: Set<String>) = (-1, [], [])
-    /// A queue that gave nothing isn't asked again for a while.
-    @ObservationIgnored private var cameUpEmpty: (serial: Int, at: Date)?
+    /// A queue that gave nothing isn't asked again for a while, unless
+    /// the server has come or gone since: nothing on disk in the seconds
+    /// before launch finds the server says nothing of what it has.
+    @ObservationIgnored private var cameUpEmpty: (serial: Int, connected: Bool, at: Date)?
 
     init(player: AudioPlayer, model: AppModel, purchases: Purchases) {
         self.player = player
@@ -104,14 +108,18 @@ final class Autoplay {
               !player.queue.isEmpty, player.upcoming.count <= Self.threshold
         else { return }
         let serial = player.queueSerial
-        if let cameUpEmpty, cameUpEmpty.serial == serial, Date.now.timeIntervalSince(cameUpEmpty.at) < 120 { return }
+        let connected = model.library?.isConnected ?? false
+        if let cameUpEmpty, cameUpEmpty.serial == serial, cameUpEmpty.connected == connected,
+           Date.now.timeIntervalSince(cameUpEmpty.at) < 120 { return }
         isFilling = true
         Task {
             let tracks = await nextBatch(serial: serial)
             isFilling = false
             guard isOn, serial == player.queueSerial else { return }
             if tracks.isEmpty {
-                cameUpEmpty = (serial, .now)
+                cameUpEmpty = (serial, connected, .now)
+                // The server may have answered while this looked on disk.
+                if (model.library?.isConnected ?? false) != connected { queueMoved() }
                 return
             }
             player.appendAutoplay(tracks, serial: serial)
@@ -227,6 +235,20 @@ final class Autoplay {
         return model.seamOrder(led).dropFirst().map { led[$0] }
     }
 
+    /// An album's tracks from a library with a server. **The saved copy
+    /// of an album never browsed is only its pinned tracks and
+    /// favorites** (`OfflineStore.tracks(inAlbum:)`, there so the album
+    /// has a page offline), handed back at once with the real list
+    /// fetched behind it: Autoplay took those one or two for the album.
+    /// A list shorter than the album says it has is asked for again and
+    /// waited on.
+    private func wholeAlbum(_ album: PlexAlbum, from library: any LibrarySource) async -> [PlexTrack] {
+        let listed = (try? await library.tracks(inAlbum: album.ratingKey)) ?? []
+        guard listed.count < album.leafCount ?? .max, let cached = library as? CachedLibrary else { return listed }
+        await cached.refreshNow([.albumTracks(album.ratingKey)])
+        return (try? await library.tracks(inAlbum: album.ratingKey)) ?? listed
+    }
+
     /// One album, whole and in order: of the few drawn, the first whose
     /// opener follows the queue's last track without a rough seam.
     private func album(_ context: Context, from albums: [PlexAlbum], own: [PlexTrack]) async -> [PlexTrack] {
@@ -234,9 +256,11 @@ final class Autoplay {
         let byAlbum = context.onDisk.map { Dictionary(grouping: $0) { $0.parentRatingKey ?? "" } }
         let queuedAlbums = Set(player.queue.entries.compactMap(\.item.parentRatingKey))
         let candidates = albums.filter { album in
-            guard !queuedAlbums.contains(album.ratingKey), !context.hidden.hides(album) else { return false }
+            guard !queuedAlbums.contains(album.ratingKey), !context.hidden.hides(album),
+                  (album.leafCount ?? Self.albumFloor) >= Self.albumFloor
+            else { return false }
             guard let byAlbum else { return true }
-            return (byAlbum[album.ratingKey]?.count ?? 0) >= Self.offlineAlbumFloor
+            return (byAlbum[album.ratingKey]?.count ?? 0) >= Self.albumFloor
         }
         func draw(excluding: Set<String>) -> [PlexAlbum] {
             AutoplayPicker.albums(
@@ -256,10 +280,10 @@ final class Autoplay {
         for album in drawn {
             guard context.serial == player.queueSerial else { return [] }
             var listed = byAlbum?[album.ratingKey] ?? []
-            if byAlbum == nil { listed = (try? await context.library.tracks(inAlbum: album.ratingKey)) ?? [] }
+            if byAlbum == nil { listed = await wholeAlbum(album, from: context.library) }
             let tracks = listed.filter(context.eligible)
                 .sorted { ($0.parentIndex ?? 1, $0.index ?? 0) < ($1.parentIndex ?? 1, $1.index ?? 0) }
-            guard let opener = tracks.first else { continue }
+            guard tracks.count >= Self.albumFloor, let opener = tracks.first else { continue }
             let rough = model.sonic.steers
                 && Seam.isRough(from: closer, to: model.sonic.features(for: opener, server: server))
             if !rough {
