@@ -916,10 +916,10 @@ own sonic analysis is separate**: `PlexTrack.hasSonicAnalysis` (`musicAnalysisVe
 
 **Autoplay** (`Autoplay.swift`, `AutoplayPicker` and `TagIndex` in
 PlexKit, `notes/autoplay.md`) keeps a queue going: two entries from the
-end it appends a whole album after a queue that ends on an album in
-order, ten single tracks after anything else. Who is close comes from
-the artists' and albums' `Style`, `Mood` and `Similar` tags, which only
-the full records carry: `LibraryKey.artistTags` and `.albumTags`,
+end it appends ten single tracks, two an artist, whatever was queued
+(whole albums after an album was built and dropped the same night).
+Who is close comes from the artists' `Style`, `Mood` and `Similar`
+tags, which only the full records carry: `LibraryKey.artistTags`,
 fetched as `/library/metadata/{a,b,c}` a hundred keys at a time and
 **stale after a day, not 60s**. Draws are weighted by the score
 squared and lean to the least played. `Autoplay` is owned by

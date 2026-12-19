@@ -18,11 +18,6 @@ struct AutoplayTests {
         return try! JSONDecoder().decode(PlexTrack.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    private static func album(_ key: String, artist: String, plays: Int = 0, tracks: Int = 10, lastPlayed: Int? = nil) -> PlexAlbum {
-        PlexAlbum(ratingKey: key, title: key, parentRatingKey: artist, parentTitle: artist, year: nil, thumb: nil,
-                  lastViewedAt: lastPlayed, viewCount: plays, leafCount: tracks)
-    }
-
     private static let index = TagIndex(
         artists: [
             PlexArtist(ratingKey: "seed", title: "The Seed"),
@@ -31,18 +26,12 @@ struct AutoplayTests {
             PlexArtist(ratingKey: "moody", title: "Moody"),
             PlexArtist(ratingKey: "far", title: "Far"),
         ],
-        albums: [album("s1", artist: "seed"), album("x1", artist: "styled"), album("f1", artist: "far")],
         artistTags: [
             ItemTags(ratingKey: "seed", genres: ["Pop/Rock"], styles: ["Punk", "Indie"], moods: ["Earnest", "Rowdy"], similar: ["Bjork", "Nobody Here"]),
             ItemTags(ratingKey: "similar", genres: ["Electronic"], styles: ["Art Pop"]),
             ItemTags(ratingKey: "styled", genres: ["Pop/Rock"], styles: ["Punk", "Indie"]),
             ItemTags(ratingKey: "moody", genres: ["Jazz"], moods: ["Earnest", "Rowdy"]),
             ItemTags(ratingKey: "far", genres: ["Classical"], styles: ["Baroque"], moods: ["Stately"]),
-        ],
-        albumTags: [
-            ItemTags(ratingKey: "s1", styles: ["Punk"]),
-            ItemTags(ratingKey: "x1", styles: ["Punk"]),
-            ItemTags(ratingKey: "f1", styles: ["Baroque"]),
         ]
     )
 
@@ -58,23 +47,6 @@ struct AutoplayTests {
     func similarNames() {
         #expect(Self.index.artists["seed"]?.similar == ["similar"])
         #expect(TagIndex.fold("The Beatles") == TagIndex.fold("beatles"))
-    }
-
-    @Test("an album in order continues with albums, anything else with tracks")
-    func unit() {
-        let album = (1...4).map { Self.track("\($0)", index: $0) }
-        #expect(AutoplayPicker.unit(ending: album, shuffled: false) == .albums)
-        #expect(AutoplayPicker.unit(ending: album, shuffled: true) == .tracks)
-        #expect(AutoplayPicker.unit(ending: Array(album.prefix(2)), shuffled: false) == .tracks)
-        #expect(AutoplayPicker.unit(ending: album.reversed(), shuffled: false) == .tracks)
-        // A song added after the album: the queue no longer ends on one.
-        #expect(AutoplayPicker.unit(ending: album + [Self.track("9", album: "other")], shuffled: false) == .tracks)
-        // Songs, then an album: it does.
-        #expect(AutoplayPicker.unit(ending: [Self.track("9", album: "other")] + album, shuffled: false) == .albums)
-        // Across a disc change.
-        let discs = [Self.track("1", index: 9), Self.track("2", index: 1, disc: 2), Self.track("3", index: 2, disc: 2)]
-        #expect(AutoplayPicker.unit(ending: discs, shuffled: false) == .albums)
-        #expect(AutoplayPicker.unit(ending: [], shuffled: false) == .tracks)
     }
 
     @Test("seeds are the queue's artists by weight, the last tracks counted twice")
@@ -139,38 +111,6 @@ struct AutoplayTests {
         var generator = SeededGenerator(seed: 3)
         let all = AutoplayPicker.tracks(from: candidates, count: 5, now: now, using: &generator)
         #expect(Set(all.map(\.ratingKey)) == ["never", "worn"])
-    }
-
-    @Test("albums lean to close artists, shared styles and the unplayed")
-    func drawsAlbums() {
-        let now = Date(timeIntervalSince1970: 2_000_000_000)
-        let scores = AutoplayPicker.scores(seeds: [.init(artist: "seed", weight: 1)], index: Self.index)
-        let candidates = [
-            Self.album("x1", artist: "styled"),
-            Self.album("f1", artist: "far"),
-            Self.album("rested", artist: "styled", lastPlayed: 2_000_000_000 - 60),
-        ]
-        var first: [String: Int] = [:]
-        for seed in 0..<300 {
-            var generator = SeededGenerator(seed: UInt64(seed))
-            let drawn = AutoplayPicker.albums(from: candidates, scores: scores, index: Self.index, seedAlbums: ["s1"],
-                                              count: 3, now: now, using: &generator)
-            #expect(drawn.count == 2)
-            first[drawn[0].ratingKey, default: 0] += 1
-        }
-        #expect(first["rested"] == nil)
-        #expect(first["x1"]! > 5 * first["f1", default: 0])
-
-        // The same album worn out loses to a fresh one by the same artist.
-        let worn = [Self.album("worn", artist: "styled", plays: 200), Self.album("fresh", artist: "styled")]
-        var fresh = 0
-        for seed in 0..<300 {
-            var generator = SeededGenerator(seed: UInt64(seed))
-            let drawn = AutoplayPicker.albums(from: worn, scores: scores, index: Self.index, seedAlbums: [],
-                                              count: 1, now: now, using: &generator)
-            if drawn[0].ratingKey == "fresh" { fresh += 1 }
-        }
-        #expect(fresh > 250)
     }
 
     @Test("a batch deals the artists' tracks round by round")

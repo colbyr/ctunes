@@ -33,10 +33,9 @@ public protocol LibrarySource: Sendable {
     /// The server's sonically nearest tracks, closest first; empty when
     /// the track has no analysis, `.offline` with no server. Never saved.
     func nearest(toTrack ratingKey: String, limit: Int, maxDistance: Double) async throws -> [PlexTrack]
-    /// Every artist's and every album's styles, moods and similar
-    /// artists, which Autoplay ranks by (`notes/autoplay.md`).
+    /// Every artist's styles, moods and similar artists, which Autoplay
+    /// ranks by (`notes/autoplay.md`).
     func artistTags(inSection section: String) async throws -> [ItemTags]
-    func albumTags(inSection section: String) async throws -> [ItemTags]
     func setFavorite(_ ratingKey: String, _ favorite: Bool) async throws
     /// The section's playlists and one playlist's items; offline, the
     /// snapshot's list and the saved items of any playlist browsed.

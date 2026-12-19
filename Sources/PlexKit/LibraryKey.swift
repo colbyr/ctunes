@@ -8,9 +8,9 @@ import Foundation
 public enum LibraryKey: Hashable, Sendable {
     /// The section's albums, artists, favorites, play history and playlists.
     case albums, artists, favorites, history, playlists
-    /// Every artist's and every album's tags, for Autoplay: fetched in
-    /// batches from the full records, and good for a day.
-    case artistTags, albumTags
+    /// Every artist's tags, for Autoplay: fetched in batches from the
+    /// full records, and good for a day.
+    case artistTags
     /// An album's tracks, an artist's albums and tracks, a playlist's items.
     /// Kept under the server rather than the section: a rating key is the
     /// server's, and the pins file their lists in the same place.
@@ -19,16 +19,16 @@ public enum LibraryKey: Hashable, Sendable {
     /// Whether the key is one of the section's lists.
     public var isSectionScoped: Bool {
         switch self {
-        case .albums, .artists, .favorites, .history, .playlists, .artistTags, .albumTags: true
+        case .albums, .artists, .favorites, .history, .playlists, .artistTags: true
         case .albumTracks, .artistAlbums, .artistTracks, .playlistItems: false
         }
     }
 }
 
 extension LibraryKey {
-    /// Whether the key is one of the tag lists, which change rarely and
-    /// cost a megabyte to ask for.
-    public var isTags: Bool { self == .artistTags || self == .albumTags }
+    /// Whether the key is the tag list, which changes rarely and is a
+    /// request per hundred artists to ask for.
+    public var isTags: Bool { self == .artistTags }
 }
 
 /// What opening a server's library with no network needs, written on

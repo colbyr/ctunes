@@ -531,7 +531,7 @@ final class AppModel {
             else { return }
             await offline.setPlaylistItems(items, inPlaylist: ratingKey, server: server, sources: downloads.sources(cached))
             downloads.refresh()
-        case .artists, .history, .albumTracks, .artistAlbums, .artistTracks, .artistTags, .albumTags:
+        case .artists, .history, .albumTracks, .artistAlbums, .artistTracks, .artistTags:
             break
         }
     }

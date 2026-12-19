@@ -844,7 +844,6 @@ public actor OfflineStore {
         case .history: sectionDirectory(server, section).appending(path: "history.json")
         case .playlists: sectionDirectory(server, section).appending(path: "playlists.json")
         case .artistTags: sectionDirectory(server, section).appending(path: "artist-tags.json")
-        case .albumTags: sectionDirectory(server, section).appending(path: "album-tags.json")
         case .albumTracks(let ratingKey): albumsDirectory(server).appending(path: "\(ratingKey).json")
         case .artistAlbums(let ratingKey): artistsDirectory(server).appending(path: "\(ratingKey).json")
         case .artistTracks(let ratingKey): artistsDirectory(server).appending(path: "\(ratingKey)-tracks.json")

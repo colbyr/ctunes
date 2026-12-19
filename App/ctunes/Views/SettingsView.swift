@@ -230,7 +230,7 @@ struct SettingsSheet: View {
             if model.locked {
                 Text("Streams play at their original quality. Choosing a lower bitrate and Autoplay are part of the full version.")
             } else {
-                Text("When the queue runs out, Autoplay keeps going with music like it: another album after an album, songs after anything else.")
+                Text("When the queue runs out, Autoplay keeps going with songs like the ones in it.")
             }
         }
     }

@@ -163,10 +163,6 @@ public actor PlexLibrary {
         try await tags(forKeys: artists(inSection: section).map(\.ratingKey))
     }
 
-    public func albumTags(inSection section: String) async throws -> [ItemTags] {
-        try await tags(forKeys: albums(inSection: section).map(\.ratingKey))
-    }
-
     // MARK: - Ratings
 
     /// Every track rated a full 10 in the section.

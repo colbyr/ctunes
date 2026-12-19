@@ -1,24 +1,22 @@
 import Foundation
 
-/// What Autoplay ranks by (`notes/autoplay.md`): each artist's and each
-/// album's styles, moods and genres, and which library artists the
-/// metadata agent calls similar. Built from the section's lists and the
-/// two tag lists; with no tags saved it is empty and everything scores
-/// the same.
+/// What Autoplay ranks by (`notes/autoplay.md`): each artist's styles,
+/// moods and genres, and which library artists the metadata agent calls
+/// similar. Built from the section's artists and their tags; with no
+/// tags saved every artist is bare and scores the same.
 public struct TagIndex: Sendable {
     public struct Entry: Sendable, Equatable {
         public var styles: Set<String> = []
         public var moods: Set<String> = []
         public var genres: Set<String> = []
-        /// Rating keys of library artists named as similar. Albums have none.
+        /// Rating keys of library artists named as similar.
         public var similar: Set<String> = []
     }
 
     /// Every artist in the section, by rating key, tagged or not.
     public private(set) var artists: [String: Entry] = [:]
-    public private(set) var albums: [String: Entry] = [:]
 
-    public init(artists: [PlexArtist] = [], albums: [PlexAlbum] = [], artistTags: [ItemTags] = [], albumTags: [ItemTags] = []) {
+    public init(artists: [PlexArtist] = [], artistTags: [ItemTags] = []) {
         var byName: [String: String] = [:]
         for artist in artists {
             self.artists[artist.ratingKey] = Entry()
@@ -28,12 +26,6 @@ public struct TagIndex: Sendable {
             var entry = Self.entry(tags)
             entry.similar = Set(tags.similar.compactMap { byName[Self.fold($0)] }).subtracting([tags.ratingKey])
             self.artists[tags.ratingKey] = entry
-        }
-        for album in albums {
-            self.albums[album.ratingKey] = Entry(genres: Set(album.genres))
-        }
-        for tags in albumTags where self.albums[tags.ratingKey] != nil {
-            self.albums[tags.ratingKey] = Self.entry(tags)
         }
     }
 
@@ -57,11 +49,6 @@ public struct TagIndex: Sendable {
 /// (what is already queued, every veto, what can play); this decides
 /// among what is left.
 public enum AutoplayPicker {
-    /// What a queue is continued with.
-    public enum Unit: Sendable, Equatable {
-        case tracks, albums
-    }
-
     public struct Seed: Sendable, Equatable {
         /// The artist's rating key.
         public let artist: String
@@ -71,23 +58,6 @@ public enum AutoplayPicker {
             self.artist = artist
             self.weight = weight
         }
-    }
-
-    /// Albums when the listener's own tracks end on at least `run` of
-    /// one album in disc and track order and the queue isn't shuffled;
-    /// tracks otherwise. `tracks` are the listener's own, in play order.
-    public static func unit(ending tracks: [PlexTrack], shuffled: Bool, run: Int = 3) -> Unit {
-        guard !shuffled, let last = tracks.last, let album = last.parentRatingKey else { return .tracks }
-        var count = 1
-        var later = last
-        for track in tracks.dropLast().reversed() {
-            guard track.parentRatingKey == album,
-                  (track.parentIndex ?? 1, track.index ?? 0) < (later.parentIndex ?? 1, later.index ?? 0)
-            else { break }
-            count += 1
-            later = track
-        }
-        return count >= run ? .albums : .tracks
     }
 
     /// The seeds a queue gives: its artists by how many of the
@@ -118,12 +88,13 @@ public enum AutoplayPicker {
     static let seedPenalty = 0.5
     /// What a score is worth in a draw: its square, so the close
     /// artists take most of the turns, and a little for everyone, so a
-    /// library with thin tags still moves on from the seeds. Measured on
-    /// a library of 113 albums: drawn by the plain score, six in ten
-    /// albums after a Jeff Rosenstock record came from artists nothing
-    /// like him; squared, one in four.
+    /// library with thin tags still moves on from the seeds. On a real
+    /// library of 56 artists the plain score was too flat: three close
+    /// artists near 1.4 against fifty at a median of 0.13, so roughly
+    /// seven draws in ten after a Jeff Rosenstock record went to artists
+    /// nothing like him; squared, roughly one in five.
     static func drawWeight(_ score: Double) -> Double { score * score + 0.01 }
-    /// A track or album played this recently is rested.
+    /// A track played this recently is rested.
     public static let rest: TimeInterval = 86_400
 
     /// How close every artist in the index is to the seeds: a `Similar`
@@ -175,28 +146,6 @@ public enum AutoplayPicker {
         let pool = candidates
             .filter { ($0.lastViewedAt ?? 0) < cutoff && ($0.skipCount ?? 0) <= ($0.viewCount ?? 0) }
             .map { (item: $0, weight: ($0.isFavorite ? 1.5 : 1) / Double(1 + ($0.viewCount ?? 0))) }
-        return draw(pool, count: count, using: &generator)
-    }
-
-    /// Up to `count` albums, likeliest first: by how close the artist
-    /// is, how much of the album's style the seeds' albums share, and
-    /// how little each track on it has been played (by the square root,
-    /// so a favorite by a close artist still beats a stranger's unplayed
-    /// record). Nothing played in the last day.
-    public static func albums(
-        from candidates: [PlexAlbum], scores: [String: Double], index: TagIndex, seedAlbums: Set<String>,
-        count: Int, now: Date = .now, using generator: inout some RandomNumberGenerator
-    ) -> [PlexAlbum] {
-        let cutoff = Int(now.timeIntervalSince1970 - rest)
-        let seedStyles = seedAlbums.reduce(into: Set<String>()) { $0.formUnion(index.albums[$1]?.styles ?? []) }
-        let pool = candidates
-            .filter { ($0.lastViewedAt ?? 0) < cutoff }
-            .map { album -> (item: PlexAlbum, weight: Double) in
-                let artist = album.parentRatingKey.flatMap { scores[$0] } ?? 0
-                let style = jaccard(index.albums[album.ratingKey]?.styles ?? [], seedStyles)
-                let playsPerTrack = Double(album.viewCount ?? 0) / Double(max(album.leafCount ?? 10, 1))
-                return (album, drawWeight(artist) * (1 + style) / (1 + playsPerTrack).squareRoot())
-            }
         return draw(pool, count: count, using: &generator)
     }
 

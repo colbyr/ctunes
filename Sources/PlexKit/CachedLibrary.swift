@@ -34,8 +34,8 @@ public actor CachedLibrary: LibrarySource {
     /// Inside it a read is disk only, which stops the revision re-run
     /// from fetching what just landed.
     var revalidateAfter: TimeInterval = 60
-    /// The tag lists' floor: a megabyte that changes when an album is
-    /// added, asked for once a day.
+    /// The tag list's floor: it changes when an artist is added, and
+    /// is asked for once a day.
     static let tagsRevalidateAfter: TimeInterval = 86_400
     /// How long after a failed revalidation the key is left alone, so a
     /// screen re-rendering on a weak link doesn't ask again every pass.
@@ -186,20 +186,12 @@ public actor CachedLibrary: LibrarySource {
         return await store.pinnedTracks(server: id.server).filter { seen.insert($0.ratingKey).inserted }
     }
 
-    /// The section's artist and album tags, for Autoplay. Empty rather
-    /// than a throw with nothing saved and no server: it ranks without.
+    /// The section's artist tags, for Autoplay. Empty rather than a
+    /// throw with nothing saved and no server: it ranks without.
     public func artistTags(inSection section: String) async throws -> [ItemTags] {
-        try await tags(.artistTags)
-    }
-
-    public func albumTags(inSection section: String) async throws -> [ItemTags] {
-        try await tags(.albumTags)
-    }
-
-    private func tags(_ key: LibraryKey) async throws -> [ItemTags] {
-        let saved = await store.load([ItemTags].self, for: key, server: id.server, section: id.section)
+        let saved = await store.load([ItemTags].self, for: .artistTags, server: id.server, section: id.section)
         if saved == nil, connection == nil { return [] }
-        return try await read(key, saved: saved)
+        return try await read(.artistTags, saved: saved)
     }
 
     public func favoriteTracks(inSection section: String) async throws -> [PlexTrack] {
@@ -420,7 +412,6 @@ public actor CachedLibrary: LibrarySource {
         case .history: start(key) { try await $0.playHistory(inSection: section, since: .now - Rotation.window) }
         case .playlists: start(key) { try await $0.playlists(inSection: section) }
         case .artistTags: start(key) { try await $0.artistTags(inSection: section) }
-        case .albumTags: start(key) { try await $0.albumTags(inSection: section) }
         case .albumTracks(let ratingKey): start(key) { try await $0.tracks(inAlbum: ratingKey) }
         case .artistAlbums(let ratingKey): start(key) { try await $0.albums(forArtist: ratingKey, inSection: section) }
         case .artistTracks(let ratingKey): start(key) { try await $0.tracks(forArtist: ratingKey, inSection: section) }

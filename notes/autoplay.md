@@ -1,8 +1,11 @@
 # Autoplay: keep playing on-theme music when the queue runs out
 
 Status: built 2026-12-19 on `colbyr/sonic-analysis`, and run in the simulator against
-the real server: an album into an album, a single into ten tracks, and four tracks from
-disk with the server unreachable. Not yet heard on a phone or in the car. The Plex findings
+the real server, and on Colby's phone from TestFlight. **It first followed the queue**,
+a whole album after a queue that ended on an album in order; Colby dropped that the same
+night to keep it simple (and after it appended an album's one or two hearted tracks as
+"the album", `OfflineStore.tracks(inAlbum:)` answering for an album never browsed). It
+is single tracks always now; the album picker is in the history at `79b7c3b`. The Plex findings
 below were measured against the real server (PMS 1.43.3) on 2026-09-10; the probe
 responses are not checked in. This replaces the September plan, which predates the
 unified library, SonicKit and the Apple Music spike (whose `Autoplay` driver and Up Next
@@ -19,11 +22,9 @@ Decided with Colby:
   `Style` and `Mood` tags. SonicKit's seam check chooses the handover out of the queue
   and orders a batch. A server with sonic analysis on could put `/nearest` ahead of the
   tags later; nothing here needs it.
-- **It follows the queue.** A queue that ends on an album played in order is continued
-  with whole albums, one at a time; anything else with single tracks, ten at a time.
-  The rule is read off the queue (below), so Siri, CarPlay and the widgets need nothing.
-- **It leans to the neglected.** Among close artists it prefers the tracks and albums
-  played least: Autoplay is how a big library gets heard. A heart counts for a little.
+- **Single tracks, always**, ten at a time, two an artist, whatever was queued.
+- **It leans to the neglected.** Among close artists it prefers the tracks played
+  least: Autoplay is how a big library gets heard. A heart counts for a little.
 - **It works offline**, from what is on disk.
 - **On by default, part of the full app** (`Access.Feature.autoplay`). A free copy's
   queue ends as it always did.
@@ -61,23 +62,17 @@ sent (a `sort=random` query "limited" to 5 returned all 1,200).
 
 ## Tags
 
-`LibraryKey.artistTags` and `.albumTags`: the section's artists and albums as
-`[ItemTags]` (rating key, genres, styles, moods, similar names), one saved file each
-like every other key. The fetch lists the section's artists or albums and asks
-`/library/metadata/{a,b,c}` in chunks of 100 keys. **These two keys go stale after a day,
-not 60s**: a megabyte per top-up is not worth what changes in the tags.
+`LibraryKey.artistTags`: the section's artists as `[ItemTags]` (rating key, genres,
+styles, moods, similar names), one saved file like every other key. The fetch lists the
+section's artists and asks `/library/metadata/{a,b,c}` in chunks of 100 keys. **The key
+goes stale after a day, not 60s.**
 
-`TagIndex` (PlexKit, pure) is built from the artists, the albums and both tag lists:
-similar names resolved to library artists by folded title, and the style, mood and genre
-sets. With no tags saved (first run offline) the index is empty, every artist scores the
-same and Autoplay is a neglect-weighted shuffle of what can play.
+`TagIndex` (PlexKit, pure) is built from the artists and their tags: similar names
+resolved to library artists by folded title, and the style, mood and genre sets. With no
+tags saved (first run offline) every artist scores the same and Autoplay is a
+neglect-weighted shuffle of what can play.
 
 ## Picking (`AutoplayPicker`, PlexKit, pure, generator-injected)
-
-**Albums or tracks** (`AutoplayPicker.unit`): albums when the listener's own entries end
-with at least three tracks of one album in disc and track order and the queue isn't
-shuffled; tracks otherwise. Autoplay's own entries are not looked at, so the answer
-holds as it appends.
 
 **Seeds**: the artists of the listener's own entries by how many tracks each has, the
 last five counted twice, the heaviest five kept.
@@ -88,9 +83,9 @@ genre 0.05. A seed artist is allowed at half score, so an evening of one artist 
 stay that artist. An artist Autoplay has already used in this queue is left out until
 the others have had a turn. Artists are then drawn without replacement, weighted by
 the score squared plus a small floor, so a library with thin tags still moves. Squared
-because the plain score was too flat on the real library (113 albums): six in ten albums
-after a Jeff Rosenstock record came from artists nothing like him, against one in four
-squared, with PUP, The Beths and Antarctigo Vespucci taking most of the rest.
+because the plain score was too flat on the real library (56 artists): PUP, The Beths
+and Antarctigo Vespucci near 1.4 after a Jeff Rosenstock record against a median of 0.13
+for everyone else, who between them took most of the draws.
 
 **Tracks** (two an artist, five artists a batch): any track not in the queue, not
 vetoed, playable now, not played in the last day and not skipped more than played,
@@ -98,25 +93,13 @@ drawn with weight `1 / (1 + plays)`, half again for a heart. The batch is dealt 
 by artist, then put through the shuffles' seam repair with the queue's last track
 leading.
 
-**Albums**: every album by a drawn artist that isn't in the queue, vetoed or played in
-the last day, weighted by the artist's score squared, the album's style overlap with the
-seeds' albums and `1 / sqrt(1 + plays per track)`. Up to three are drawn and the first whose
-opener isn't a rough seam after the queue's last track is taken (the first drawn when
-all are rough or nothing is analysed). The whole album is appended in order. **An album
-of fewer than four tracks is never one**, by its `leafCount` and again by what is left
-after the vetoes. **The album's list is checked against `leafCount`**: the saved copy of
-an album never browsed is only its pinned tracks and favorites, so the first build
-appended one or two hearted tracks as "the album" with the server right there; a short
-list is fetched again and waited on.
-
 `PlexTrack` gains `viewCount`, `skipCount` and `lastViewedAt` for this; a list saved
 before reads as never played until it refreshes.
 
 ## Offline
 
 With no connection the candidates are the pinned tracks that have a file
-(`availability(of:)` is `.local`), grouped by artist and album; an album needs four of
-its tracks on disk to count. The tags, artists and albums come from their saved copies.
+(`availability(of:)` is `.local`), grouped by artist. The tags and artists come from their saved copies.
 Nothing found is the queue ending as before.
 
 ## The player
@@ -128,7 +111,7 @@ Nothing found is the queue ending as before.
 - `dropAutoplay()` takes back what hasn't played. It runs when Autoplay is switched off,
   when the full app locks, **before Add to Queue** (the listener's addition belongs
   before Autoplay's, and the refill is seeded by it) **and before the shuffle toggle**
-  (a shuffle is of the listener's queue; Autoplay refills behind it as tracks).
+  (a shuffle is of the listener's queue; Autoplay refills behind it).
 - The saved queue keeps which entries were Autoplay's (`QueueSnapshot.autoplayed`), so
   the divider survives a relaunch.
 
@@ -138,7 +121,7 @@ Owned by `AppRuntime`, following the player through `Observations`, never a view
 plays with no window. It fills when Autoplay is on, the full app is open, the queue
 isn't restored-and-unplayed, repeat is off and at most two entries are left. Repeat All
 wins (a looping queue never runs out); Repeat One is unaffected. A queue that gave
-nothing isn't asked again for two minutes. It logs under category `Autoplay`.
+nothing isn't asked again for two minutes, unless the server has come or gone since. It logs under category `Autoplay`.
 
 ## UI
 
@@ -149,9 +132,9 @@ nothing isn't asked again for two minutes. It logs under category `Autoplay`.
 
 ## Verification
 
-1. `make test`: unit, seeds, ranking, the neglect weighting, vetoes and the tag decoding.
+1. `make test`: seeds, ranking, the neglect weighting, vetoes and the tag decoding.
 2. Simulator with `CTUNES_DEV_AUTOPLAY=last` and `CTUNES_DEV_NOWPLAYING=1`: an album
-   rolls into another album, a shuffle into ten tracks; the divider shows; switching
+   rolls into ten tracks; the divider shows; switching
    Autoplay off empties its section and the queue ends at the last track.
 3. On the phone: an album played past its end with the phone locked, then the same in
    Airplane Mode with downloads.
