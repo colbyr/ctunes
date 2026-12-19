@@ -5,13 +5,13 @@ import os
 
 /// Keeps a queue going when it is about to run out (`notes/autoplay.md`).
 /// Two entries from the end it appends ten tracks close to what the
-/// listener queued, two an artist, whatever the queue was: an album, a
-/// shuffle, a playlist. Up Next shows where the listener's picks end.
+/// listener queued, one to three an artist, whatever the queue was: an
+/// album, a shuffle, a playlist. Up Next shows where the listener's picks end.
 ///
 /// Who is close is `AutoplayPicker`'s, from the library's style, mood and
 /// similar-artist tags; among them it leans to what has been played
-/// least. SonicKit orders the batch: repaired like a shuffle, the
-/// queue's last track leading. Every
+/// least. The batch is ordered as any shuffle is (`AppModel.shuffled`),
+/// the queue's last track leading. Every
 /// listener veto applies. With no server it picks from the files on
 /// disk. Repeat All wins over it: a looping queue never runs out.
 ///
@@ -23,7 +23,9 @@ final class Autoplay {
     /// How close to the end the queue gets before more is asked for.
     private static let threshold = 2
     private static let batch = 10
-    private static let perArtist = 2
+    /// With fewer artists than this left to draw, everyone goes round
+    /// again: a batch should never be two artists.
+    private static let fewestArtists = 5
 
     /// Per device, on until switched off.
     var isEnabled: Bool {
@@ -172,8 +174,9 @@ final class Autoplay {
         }
     }
 
-    /// Ten tracks, two an artist, dealt round and steered round rough
-    /// handovers like any shuffle, the queue's last track leading.
+    /// Ten tracks, one to three an artist, shuffled as the app shuffles
+    /// anything: spread by artist and steered round rough handovers, the
+    /// queue's last track leading.
     private func tracks(_ context: Context) async -> [PlexTrack] {
         var generator = SystemRandomNumberGenerator()
         let byArtist = context.onDisk.map { Dictionary(grouping: $0) { $0.grandparentRatingKey ?? "" } }
@@ -183,7 +186,7 @@ final class Autoplay {
             scores: context.scores, among: among, excluding: used.artists.union(vetoed),
             count: context.scores.count, using: &generator
         )
-        if artists.count < Self.batch / Self.perArtist {
+        if artists.count < Self.fewestArtists {
             // Everyone has had a turn: go round again with other songs.
             used.artists = []
             artists = AutoplayPicker.artists(
@@ -191,27 +194,24 @@ final class Autoplay {
             )
         }
 
-        var groups: [[PlexTrack]] = []
-        var count = 0
+        var batch: [PlexTrack] = []
         // A fetch an artist with a server: no more than a batch's worth
         // twice over, however many come back with nothing to give.
-        for artist in artists.prefix(Self.batch * 2) where count < Self.batch {
+        for artist in artists.prefix(Self.batch * 2) where batch.count < Self.batch {
             guard context.serial == player.queueSerial else { return [] }
             var candidates = byArtist?[artist] ?? []
             if byArtist == nil {
                 candidates = (try? await context.library.tracks(forArtist: artist, inSection: context.section)) ?? []
             }
             let chosen = AutoplayPicker.tracks(
-                from: candidates.filter(context.eligible), count: min(Self.perArtist, Self.batch - count), using: &generator
+                from: candidates.filter(context.eligible),
+                count: min(AutoplayPicker.share(using: &generator), Self.batch - batch.count), using: &generator
             )
             guard !chosen.isEmpty else { continue }
             used.artists.insert(artist)
-            groups.append(chosen)
-            count += chosen.count
+            batch += chosen
         }
-        let batch = AutoplayPicker.interleaved(groups)
-        guard let last = context.last, !batch.isEmpty else { return batch }
-        let led = [last] + batch
-        return model.seamOrder(led).dropFirst().map { led[$0] }
+        guard let last = context.last else { return model.shuffled(batch) }
+        return Array(model.shuffled(batch, leading: last).dropFirst())
     }
 }

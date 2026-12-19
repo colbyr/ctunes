@@ -52,14 +52,15 @@ struct SpreadShuffleTests {
         }
     }
 
-    @Test("rare tracks land in different halves", arguments: 0..<20)
+    @Test("rare tracks land well apart", arguments: 0..<20)
     func unequal(seed: UInt64) {
         let input = tracks(artists: ["big": 20, "rare": 2])
         var rng = SeededGenerator(seed: seed)
         let artists = input.spreadShuffled(by: Self.grouping, using: &rng).map(\.artist)
         let positions = artists.indices.filter { artists[$0] == "rare" }
         #expect(positions.count == 2)
-        #expect(positions[0] < 11 && positions[1] >= 11)
+        // Their one gap is at least 0.6 of half the list.
+        #expect(positions[1] - positions[0] >= 5)
     }
 
     @Test("one artist spreads by album", arguments: 0..<20)
@@ -92,6 +93,15 @@ struct SpreadShuffleTests {
             i += 4
         }
         #expect(longestRun(out.map(\.artist)) <= 8, "two albums by one artist at most")
+    }
+
+    @Test("equal artists don't come round in one fixed order", arguments: 0..<20)
+    func irregular(seed: UInt64) {
+        let input = tracks(artists: ["a": 10, "b": 10, "c": 10])
+        var rng = SeededGenerator(seed: seed)
+        let artists = input.spreadShuffled(by: Self.grouping, using: &rng).map(\.artist)
+        let rounds = stride(from: 0, to: 30, by: 3).map { artists[$0..<$0 + 3].joined() }
+        #expect(Set(rounds).count > 2)
     }
 
     @Test("no keys is a uniform shuffle")

@@ -1,5 +1,13 @@
 # Spread shuffle (Spotify-style) for mixes, favorites and the shuffle toggle
 
+**Changed 2026-12-19:** the even spacing with ±10% jitter described below dealt equal
+artists round in one fixed order (A B C A B C to the end of the queue), which Colby
+found formulaic. Each gap is now drawn on its own, 40% either side of even
+(`spreadSway`), and they add up, so an artist wanders against the others: the order
+changes every few tracks, about 3% of handovers between three equal artists stay with
+the artist (12% between two), and three in a row all but never happens. At 30% the
+rotation still showed; at 50% triples did.
+
 ## Context
 
 Every shuffle in the app is a uniform Fisher–Yates: `shuffled()` at enqueue time in

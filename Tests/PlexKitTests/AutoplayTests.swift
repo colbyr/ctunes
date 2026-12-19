@@ -113,8 +113,10 @@ struct AutoplayTests {
         #expect(Set(all.map(\.ratingKey)) == ["never", "worn"])
     }
 
-    @Test("a batch deals the artists' tracks round by round")
-    func interleaves() {
-        #expect(AutoplayPicker.interleaved([["a1", "a2"], ["b1"], ["c1", "c2"]]) == ["a1", "b1", "c1", "a2", "c2"])
+    @Test("an artist's share of a batch is one, two or three tracks")
+    func shares() {
+        var generator = SeededGenerator(seed: 5)
+        let shares = (0..<200).map { _ in AutoplayPicker.share(using: &generator) }
+        #expect(Set(shares) == [1, 2, 3])
     }
 }

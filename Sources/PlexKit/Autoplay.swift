@@ -149,18 +149,11 @@ public enum AutoplayPicker {
         return draw(pool, count: count, using: &generator)
     }
 
-    /// One batch's order: the artists' tracks dealt round by round, so
-    /// two by one artist never sit together unless they are all that is
-    /// left.
-    public static func interleaved<Track>(_ groups: [[Track]]) -> [Track] {
-        var out: [Track] = []
-        var round = 0
-        while true {
-            let row = groups.compactMap { $0.indices.contains(round) ? $0[round] : nil }
-            guard !row.isEmpty else { return out }
-            out += row
-            round += 1
-        }
+    /// How many tracks an artist gives a batch: one to three, so a batch
+    /// of ten is four artists one time and seven the next. Two apiece,
+    /// always, read as a formula by the second batch.
+    public static func share(using generator: inout some RandomNumberGenerator) -> Int {
+        Int.random(in: 1...3, using: &generator)
     }
 
     static func jaccard(_ a: Set<String>, _ b: Set<String>) -> Double {

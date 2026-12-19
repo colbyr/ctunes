@@ -22,7 +22,7 @@ Decided with Colby:
   `Style` and `Mood` tags. SonicKit's seam check chooses the handover out of the queue
   and orders a batch. A server with sonic analysis on could put `/nearest` ahead of the
   tags later; nothing here needs it.
-- **Single tracks, always**, ten at a time, two an artist, whatever was queued.
+- **Single tracks, always**, ten at a time, one to three an artist, whatever was queued.
 - **It leans to the neglected.** Among close artists it prefers the tracks played
   least: Autoplay is how a big library gets heard. A heart counts for a little.
 - **It works offline**, from what is on disk.
@@ -87,11 +87,15 @@ because the plain score was too flat on the real library (56 artists): PUP, The 
 and Antarctigo Vespucci near 1.4 after a Jeff Rosenstock record against a median of 0.13
 for everyone else, who between them took most of the draws.
 
-**Tracks** (two an artist, five artists a batch): any track not in the queue, not
+**Tracks** (one to three an artist, drawn each time, so four to seven or so artists
+a batch): any track not in the queue, not
 vetoed, playable now, not played in the last day and not skipped more than played,
-drawn with weight `1 / (1 + plays)`, half again for a heart. The batch is dealt round
-by artist, then put through the shuffles' seam repair with the queue's last track
-leading.
+drawn with weight `1 / (1 + plays)`, half again for a heart. The batch is then ordered
+by `AppModel.shuffled`, the spread shuffle and seam repair every shuffle gets, with the
+queue's last track leading.
+
+It was two an artist, five artists, dealt round in turn until 2026-12-19: every batch
+read A B C D E A B C D E, and Colby called it formulaic after an evening of it.
 
 `PlexTrack` gains `viewCount`, `skipCount` and `lastViewedAt` for this; a list saved
 before reads as never played until it refreshes.

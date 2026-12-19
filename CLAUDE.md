@@ -597,7 +597,9 @@ expensive, which parks pins and the play cache alike and reads as waiting
 on every badge. That monitor answers cost only, never reachability. Every
 shuffle in the app (mixes, favorites, album shuffle, the Now Playing toggle)
 is a spread shuffle by artist then album (`SpreadShuffle.swift`,
-`PlexTrack.shuffleGrouping`), not a uniform `shuffled()`, **and goes
+`PlexTrack.shuffleGrouping`), not a uniform `shuffled()`, its gaps drawn
+40% either side of even (`spreadSway`) so equal artists don't come round
+in one fixed order, **and goes
 through the model** (`AppModel.shuffled`, `albumShuffled` and `ordered`
 in `SonicShuffle.swift`), which steers it round rough handovers; the
 Now Playing toggle through `AudioPlayer.shuffleRefinement`. Never call
@@ -929,8 +931,11 @@ own sonic analysis is separate**: `PlexTrack.hasSonicAnalysis` (`musicAnalysisVe
 
 **Autoplay** (`Autoplay.swift`, `AutoplayPicker` and `TagIndex` in
 PlexKit, `notes/autoplay.md`) keeps a queue going: two entries from the
-end it appends ten single tracks, two an artist, whatever was queued
-(whole albums after an album was built and dropped the same night).
+end it appends ten single tracks, one to three an artist
+(`AutoplayPicker.share`) and ordered by `AppModel.shuffled` like any
+shuffle, whatever was queued (whole albums after an album was built and
+dropped the same night; two an artist dealt round in turn read as a
+formula and went too).
 Who is close comes from the artists' `Style`, `Mood` and `Similar`
 tags, which only the full records carry: `LibraryKey.artistTags`,
 fetched as `/library/metadata/{a,b,c}` a hundred keys at a time and
