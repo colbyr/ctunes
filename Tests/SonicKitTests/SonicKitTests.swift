@@ -144,21 +144,21 @@ struct KeyTests {
         #expect(MusicalKey(tonic: 9, mode: .minor).scale == [0, 2, 4, 5, 7, 9, 11])
     }
 
-    @Test("finds the key of a chord progression", arguments: KeyProfile.allCases)
-    func progressions(profile: KeyProfile) throws {
+    @Test("finds the key of a chord progression")
+    func progressions() throws {
         let major = SonicAnalyzer.analyze(
-            DecodedAudio(samples: Synth.progression(Synth.cMajor, beat: 1, repeats: 2)), profile: profile
+            DecodedAudio(samples: Synth.progression(Synth.cMajor, beat: 1, repeats: 2))
         )
         #expect(major.key == MusicalKey(tonic: 0, mode: .major))
         let minor = SonicAnalyzer.analyze(
-            DecodedAudio(samples: Synth.progression(Synth.aMinor, beat: 1, repeats: 2)), profile: profile
+            DecodedAudio(samples: Synth.progression(Synth.aMinor, beat: 1, repeats: 2))
         )
         #expect(minor.key == MusicalKey(tonic: 9, mode: .minor))
 
         // Up a fourth, every pitch class moves and the answer follows.
         let moved = Synth.cMajor.map { $0.map { $0 + 5 } }
         let transposed = SonicAnalyzer.analyze(
-            DecodedAudio(samples: Synth.progression(moved, beat: 1, repeats: 2)), profile: profile
+            DecodedAudio(samples: Synth.progression(moved, beat: 1, repeats: 2))
         )
         #expect(transposed.key == MusicalKey(tonic: 5, mode: .major))
     }

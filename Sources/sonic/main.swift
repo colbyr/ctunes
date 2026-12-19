@@ -1,24 +1,31 @@
 import Foundation
 import SonicKit
 
-// swift run -c release sonic [--profile krumhansl|temperley|shaath] <file>...
+// swift run -c release sonic <file>...
+// swift run -c release sonic tags <file>...
 //
 // One JSON object per line: the file, the seconds the analysis took, and the
 // features (or the error). Files are analysed in parallel, printed in order.
+// `tags` prints Apple's sound classifier's labels for each file instead.
 
-var arguments = Array(CommandLine.arguments.dropFirst())
-var profile = KeyProfile.krumhansl
-if let flag = arguments.firstIndex(of: "--profile"), flag + 1 < arguments.count {
-    guard let named = KeyProfile(rawValue: arguments[flag + 1]) else {
-        FileHandle.standardError.write(Data("unknown profile \(arguments[flag + 1])\n".utf8))
-        exit(2)
-    }
-    profile = named
-    arguments.removeSubrange(flag...(flag + 1))
-}
-guard !arguments.isEmpty else {
-    FileHandle.standardError.write(Data("usage: sonic [--profile name] <file>...\n".utf8))
+let files = Array(CommandLine.arguments.dropFirst())
+guard !files.isEmpty else {
+    FileHandle.standardError.write(Data("usage: sonic [tags] <file>...\n".utf8))
     exit(2)
+}
+
+if files[0] == "tags" {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    for path in files.dropFirst() {
+        do {
+            let tags = try SoundTags.classify(URL(fileURLWithPath: path))
+            print(String(decoding: try encoder.encode(tags), as: UTF8.self))
+        } catch {
+            FileHandle.standardError.write(Data("\(path): \(error)\n".utf8))
+        }
+    }
+    exit(0)
 }
 
 struct Line: Encodable {
@@ -28,8 +35,6 @@ struct Line: Encodable {
     var error: String?
 }
 
-let files = arguments
-let chosen = profile
 let lines = await withTaskGroup(of: (Int, Line).self) { group in
     var results = [Line?](repeating: nil, count: files.count)
     var next = 0
@@ -39,7 +44,7 @@ let lines = await withTaskGroup(of: (Int, Line).self) { group in
         group.addTask {
             let began = Date()
             do {
-                let features = try SonicAnalyzer.analyze(URL(fileURLWithPath: path), profile: chosen)
+                let features = try SonicAnalyzer.analyze(URL(fileURLWithPath: path))
                 return (index, Line(file: path, seconds: Date().timeIntervalSince(began), features: features))
             } catch {
                 return (index, Line(file: path, seconds: Date().timeIntervalSince(began), error: "\(error)"))

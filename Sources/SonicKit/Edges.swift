@@ -81,9 +81,12 @@ enum Edges {
     /// A fade is at least this long; a shorter tail with music in it is
     /// a ring-out with a stray hit.
     static let shortestFade = 3.0
-    /// The tail's onset strength as a share of the body's. A ringing
-    /// chord has next to none; a fade keeps the band playing.
-    static let fadeActivity: Float = 0.35
+    /// Strong onsets a second in the tail for it to be a fade: frames of
+    /// the onset envelope above the 90th percentile of the thirty seconds
+    /// before it, which by construction run at ten a second there. Songs
+    /// with known endings put a ringing chord under 1 and a fade with the
+    /// band still playing at 1.8 and up (notes/sonic-analysis.md).
+    static let fadeAttacks = 1.5
 
     static func find(
         level: LevelEnvelope, onsets: OnsetEnvelope, pitches: PitchFrames, tuning: Double
@@ -120,8 +123,8 @@ enum Edges {
         if endRamp < coldRamp {
             kind = .cold
         } else if endRamp >= shortestFade,
-                  activity(onsets, lastFullEnd...audibleEnd)
-                    >= fadeActivity * activity(onsets, max(audibleStart, lastFullEnd - 30)...lastFullEnd) {
+                  attacks(onsets, in: lastFullEnd...audibleEnd, against: max(audibleStart, lastFullEnd - 30)...lastFullEnd)
+                    >= fadeAttacks {
             kind = .fade
         } else {
             kind = .ringOut
@@ -142,11 +145,22 @@ enum Edges {
         return (start, end)
     }
 
-    /// Mean onset strength over a stretch of seconds.
-    private static func activity(_ onsets: OnsetEnvelope, _ seconds: ClosedRange<Double>) -> Float {
-        let low = max(0, Int(seconds.lowerBound * onsets.frameRate))
-        let high = min(onsets.values.count, Int(seconds.upperBound * onsets.frameRate))
-        guard low < high else { return 0 }
-        return vDSP.mean(onsets.values[low..<high])
+    /// Onsets a second in `tail` as strong as the strongest tenth of
+    /// `body`'s. The envelope is in decibels, so a hit halfway down a
+    /// fade counts like one at full level.
+    private static func attacks(
+        _ onsets: OnsetEnvelope, in tail: ClosedRange<Double>, against body: ClosedRange<Double>
+    ) -> Double {
+        func frames(_ seconds: ClosedRange<Double>) -> ArraySlice<Float> {
+            let low = max(0, Int(seconds.lowerBound * onsets.frameRate))
+            let high = min(onsets.values.count, Int(seconds.upperBound * onsets.frameRate))
+            return low < high ? onsets.values[low..<high] : []
+        }
+        let reference = frames(body).sorted()
+        let tail = frames(tail)
+        guard !reference.isEmpty, !tail.isEmpty else { return 0 }
+        let strong = reference[min(reference.count - 1, reference.count * 9 / 10)]
+        let count = tail.reduce(0) { $0 + ($1 > strong ? 1 : 0) }
+        return Double(count) / (Double(tail.count) / onsets.frameRate)
     }
 }

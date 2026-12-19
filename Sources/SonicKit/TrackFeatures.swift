@@ -32,17 +32,17 @@ public struct TrackFeatures: Codable, Sendable, Equatable {
 }
 
 public enum SonicAnalyzer {
-    public static func analyze(_ url: URL, profile: KeyProfile = .krumhansl) throws -> TrackFeatures {
-        analyze(try AudioDecoder.decode(url), profile: profile)
+    public static func analyze(_ url: URL) throws -> TrackFeatures {
+        analyze(try AudioDecoder.decode(url))
     }
 
-    public static func analyze(_ audio: DecodedAudio, profile: KeyProfile = .krumhansl) -> TrackFeatures {
+    public static func analyze(_ audio: DecodedAudio) -> TrackFeatures {
         let onsets = OnsetEnvelope(audio.samples, sampleRate: audio.sampleRate)
         let tempo = Tempo.estimate(onsets)
         let pitches = PitchFrames(audio.samples, sampleRate: audio.sampleRate)
         let tuning = pitches.tuning()
         let chroma = pitches.chroma(tuning: tuning)
-        let key = chroma.flatMap { KeyFinder.estimate(chroma: $0, profile: profile) }
+        let key = chroma.flatMap { KeyFinder.estimate(chroma: $0) }
         let level = LevelEnvelope(audio.samples, sampleRate: audio.sampleRate)
         let edges = Edges.find(level: level, onsets: onsets, pitches: pitches, tuning: tuning)
         let activity = onsets.values.isEmpty

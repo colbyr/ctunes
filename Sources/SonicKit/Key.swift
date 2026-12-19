@@ -176,40 +176,29 @@ struct PitchFrames {
     }
 }
 
-public enum KeyProfile: String, Sendable, CaseIterable {
-    /// Krumhansl and Kessler's probe-tone ratings (1982).
-    case krumhansl
-    /// Temperley's revision for the MIREX 2005 key task.
-    case temperley
-    /// Sha'ath's, tuned on pop and dance for KeyFinder (2011).
-    case shaath
-
-    var major: [Double] {
-        switch self {
-        case .krumhansl: [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
-        case .temperley: [5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0]
-        case .shaath: [6.6, 2.0, 3.5, 2.3, 4.6, 4.0, 2.5, 5.2, 2.4, 3.8, 2.3, 3.4]
-        }
-    }
-
-    var minor: [Double] {
-        switch self {
-        case .krumhansl: [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
-        case .temperley: [5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0]
-        case .shaath: [6.5, 2.8, 3.5, 5.4, 2.7, 3.5, 2.5, 5.1, 4.0, 2.7, 4.3, 3.2]
-        }
-    }
-}
-
 public enum KeyFinder {
+    /// Krumhansl and Kessler's probe-tone ratings (1982): how well each
+    /// of the twelve notes fits a major and a minor key, tonic first.
+    static let major = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+    static let minor = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+
+    /// Every note also sounds its third harmonic, a fifth up, so a chroma
+    /// leans toward the dominant: C major's reads a little like G major's.
+    /// The profiles are given the same lean, each note adding this share
+    /// of its weight a fifth above. Measured on 130 tracks whose key
+    /// essentia's profiles agree on: 109 the same without it, 121 with,
+    /// flat from 0.2 to 0.3 (notes/sonic-analysis.md).
+    static let thirdHarmonic = 0.25
+
     /// The key whose profile, turned to its tonic, correlates best with
     /// the chroma (Krumhansl–Schmuckler).
-    public static func estimate(chroma: [Float], profile: KeyProfile = .krumhansl) -> KeyEstimate? {
+    public static func estimate(chroma: [Float]) -> KeyEstimate? {
         guard chroma.count == 12, chroma.contains(where: { $0 > 0 }) else { return nil }
         let values = chroma.map(Double.init)
         var best: KeyEstimate?
         for mode in [MusicalKey.Mode.major, .minor] {
-            let weights = mode == .major ? profile.major : profile.minor
+            let ratings = mode == .major ? major : minor
+            let weights = (0..<12).map { ratings[$0] + thirdHarmonic * ratings[($0 + 5) % 12] }
             for tonic in 0..<12 {
                 let turned = (0..<12).map { weights[(($0 - tonic) % 12 + 12) % 12] }
                 let strength = correlation(values, turned)
