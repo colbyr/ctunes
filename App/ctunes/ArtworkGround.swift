@@ -61,15 +61,18 @@ extension UIImage {
 }
 
 extension UIImage {
-    /// How many colors a side `colorMap()` reads off the art.
-    nonisolated static let mapSide = 8
+    /// How many colors a side `colorMap()` reads off the art. Four, not
+    /// eight: at eight a sleeve's shapes came through, and stretched to
+    /// the height of a phone they were streaks (a figure in the middle of
+    /// the cover, a grey column down the screen).
+    nonisolated static let mapSide = 4
 
     /// The art as a grid of `mapSide` by `mapSide` colors, row by row from
     /// the top left: each cell's mean, leaning to its vivid pixels so a
     /// cell of red lettering on grey comes out red and not mud. Nil for an
     /// image that can't be drawn.
     nonisolated func colorMap() -> [ArtworkTint]? {
-        let cells = Self.mapSide, block = 4, side = cells * block
+        let cells = Self.mapSide, block = 8, side = cells * block
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         guard let cg = cgImage,
               let context = CGContext(
@@ -104,8 +107,9 @@ extension UIImage {
 ///
 /// `mapped` washes it with the whole sleeve instead, out of focus: its
 /// `colorMap()` as a mesh gradient, so a cover that is blue above and
-/// orange below gives a ground that is too. The one color still shows
-/// until the map is read, and is still the accent.
+/// orange below gives a ground that is too. The map is kept on disk as
+/// the one color is, which shows in its place for a cover never loaded
+/// and is still the accent.
 struct ArtworkGround: ViewModifier {
     let url: URL?
     var mapped = false
@@ -139,7 +143,7 @@ struct ArtworkGround: ViewModifier {
                     if let shownMap, shownMap.count == Self.meshPoints.count {
                         MeshGradient(
                             width: UIImage.mapSide, height: UIImage.mapSide,
-                            points: Self.meshPoints, colors: shownMap.map(\.wash)
+                            points: Self.meshPoints, colors: shownMap.map(\.mapWash)
                         )
                         .mask(Self.fade)
                         .ignoresSafeArea()

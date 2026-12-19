@@ -31,6 +31,7 @@ final class ImageLoader {
         session = URLSession(configuration: config)
         memory.totalCostLimit = 100 << 20
         tints = Self.loadTints()
+        maps = Self.loadMaps()
     }
 
     /// The cached image, if the URL has already been loaded.
@@ -67,6 +68,7 @@ final class ImageLoader {
             // opens on its color rather than fading in a beat later.
             let key = Self.tintKey(url)
             if tints[key] == nil { Task { _ = await computeTint(image, key: key, priority: .utility) } }
+            if maps[key] == nil { Task { _ = await computeMap(image, key: key, priority: .utility) } }
         }
         return image
     }
@@ -115,9 +117,10 @@ final class ImageLoader {
     }
 
     /// The art's `colorMap()`, for the grounds that show the whole
-    /// sleeve. Kept for the launch only: the cover is on screen wherever
-    /// its map is, so the image is in memory and the map a millisecond.
-    private var maps: [String: [ArtworkTint]] = [:]
+    /// sleeve: worked out and kept exactly as the tints are, so Now
+    /// Playing opens on it.
+    private var maps: [String: [ArtworkTint]]
+    private var mapsInFlight: [String: Task<[ArtworkTint]?, Never>] = [:]
 
     func cachedMap(for url: URL) -> [ArtworkTint]? {
         maps[Self.tintKey(url)]
@@ -126,10 +129,22 @@ final class ImageLoader {
     func map(for url: URL) async -> [ArtworkTint]? {
         let key = Self.tintKey(url)
         if let hit = maps[key] { return hit }
+        if let task = mapsInFlight[key] { return await task.value }
         guard let image = await image(for: url) else { return nil }
         if let hit = maps[key] { return hit }
-        let map = await Task.detached(priority: .userInitiated) { image.colorMap() }.value
-        if let map { maps[key] = map }
+        return await computeMap(image, key: key, priority: .userInitiated)
+    }
+
+    private func computeMap(_ image: UIImage, key: String, priority: TaskPriority) async -> [ArtworkTint]? {
+        if let task = mapsInFlight[key] { return await task.value }
+        let task = Task.detached(priority: priority) { image.colorMap() }
+        mapsInFlight[key] = task
+        let map = await task.value
+        mapsInFlight[key] = nil
+        if let map, maps[key] == nil {
+            maps[key] = map
+            scheduleTintSave()
+        }
         return map
     }
 
@@ -161,19 +176,39 @@ final class ImageLoader {
         }
     }
 
-    /// Coalesces a grid's worth of new tints into one write, off the main
-    /// actor.
+    private static let mapsFile: URL? = tintsFile?.deletingLastPathComponent().appending(path: "ArtworkMaps-v1.json")
+
+    /// One JSON object of `key: [r, g, b, r, g, b, …]`, a byte a channel,
+    /// row by row: about 200 bytes a cover.
+    private static func loadMaps() -> [String: [ArtworkTint]] {
+        guard let file = mapsFile, let data = try? Data(contentsOf: file),
+              let raw = try? JSONDecoder().decode([String: [UInt8]].self, from: data)
+        else { return [:] }
+        let length = UIImage.mapSide * UIImage.mapSide * 3
+        return raw.compactMapValues { bytes in
+            guard bytes.count == length else { return nil }
+            return stride(from: 0, to: length, by: 3).map {
+                ArtworkTint(red: Double(bytes[$0]) / 255, green: Double(bytes[$0 + 1]) / 255, blue: Double(bytes[$0 + 2]) / 255)
+            }
+        }
+    }
+
+    /// Coalesces a grid's worth of new tints and maps into one write of
+    /// each, off the main actor.
     private func scheduleTintSave() {
         tintSave?.cancel()
         tintSave = Task {
             try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, let file = Self.tintsFile else { return }
+            guard !Task.isCancelled, let file = Self.tintsFile, let mapsFile = Self.mapsFile else { return }
             let raw = tints.mapValues { [$0.red, $0.green, $0.blue] }
+            let rawMaps = maps.mapValues { map in
+                map.flatMap { [$0.red, $0.green, $0.blue].map { UInt8(($0 * 255).rounded()) } }
+            }
             await Task.detached(priority: .utility) {
-                guard let data = try? JSONEncoder().encode(raw) else { return }
                 try? FileManager.default.createDirectory(
                     at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: file, options: .atomic)
+                if let data = try? JSONEncoder().encode(raw) { try? data.write(to: file, options: .atomic) }
+                if let data = try? JSONEncoder().encode(rawMaps) { try? data.write(to: mapsFile, options: .atomic) }
             }.value
         }
     }

@@ -15,14 +15,24 @@ struct ArtworkTint: Equatable, Hashable, Codable, Sendable {
     /// color, light enough for ink text on it by day and cream text by
     /// night. Saturation is pulled down a little either way, so a neon
     /// sleeve doesn't turn the whole screen into a highlighter.
-    var wash: Color {
+    var wash: Color { wash(day: 0.48, night: 0.52, saturation: 0.9) }
+
+    /// The wash for one color of a sleeve's map (`UIImage.colorMap()`):
+    /// more of the color and all of its saturation. A cell's mean is
+    /// already duller than the one dominant color, and a ground of
+    /// sixteen of them at the plain wash's strength read as grey.
+    var mapWash: Color { wash(day: 0.64, night: 0.64, saturation: 1.15) }
+
+    /// `saturation` scales each channel's distance from grey: under 1
+    /// pulls it in, over 1 pushes it out.
+    private func wash(day: Double, night: Double, saturation: Double) -> Color {
         Color(uiColor: UIColor { traits in
             let dark = traits.userInterfaceStyle == .dark
             let ground: (Double, Double, Double) = dark ? (0x1E / 255, 0x18 / 255, 0x14 / 255) : (1, 1, 1)
-            let amount = dark ? 0.52 : 0.48
+            let amount = dark ? night : day
             let grey = (red + green + blue) / 3
             func mix(_ channel: Double, _ groundChannel: Double) -> CGFloat {
-                let desaturated = channel * 0.9 + grey * 0.1
+                let desaturated = min(max(grey + (channel - grey) * saturation, 0), 1)
                 return CGFloat(desaturated * amount + groundChannel * (1 - amount))
             }
             return UIColor(red: mix(red, ground.0), green: mix(green, ground.1), blue: mix(blue, ground.2), alpha: 1)
