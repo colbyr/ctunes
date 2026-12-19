@@ -22,7 +22,7 @@ Decided with Colby:
   `Style` and `Mood` tags. SonicKit's seam check chooses the handover out of the queue
   and orders a batch. A server with sonic analysis on could put `/nearest` ahead of the
   tags later; nothing here needs it.
-- **Single tracks, always**, ten at a time, one to three an artist, whatever was queued.
+- **Single tracks, always**, twenty at a time, one to three an artist, whatever was queued.
 - **It leans to the neglected.** Among close artists it prefers the tracks played
   least: Autoplay is how a big library gets heard. A heart counts for a little.
 - **It works offline**, from what is on disk.
@@ -87,8 +87,9 @@ because the plain score was too flat on the real library (56 artists): PUP, The 
 and Antarctigo Vespucci near 1.4 after a Jeff Rosenstock record against a median of 0.13
 for everyone else, who between them took most of the draws.
 
-**Tracks** (one to three an artist, drawn each time, so four to seven or so artists
-a batch): any track not in the queue, not
+**Tracks** (one to three an artist, drawn each time, so around ten artists a batch of
+twenty; it was ten until 2026-12-19, when an artist with three tracks came back every
+third): any track not in the queue, not
 vetoed, playable now, not played in the last day and not skipped more than played,
 drawn with weight `1 / (1 + plays)`, half again for a heart. The batch is then ordered
 by `AppModel.shuffled`, the spread shuffle and seam repair every shuffle gets, with the
@@ -138,7 +139,7 @@ nothing isn't asked again for two minutes, unless the server has come or gone si
 
 1. `make test`: seeds, ranking, the neglect weighting, vetoes and the tag decoding.
 2. Simulator with `CTUNES_DEV_AUTOPLAY=last` and `CTUNES_DEV_NOWPLAYING=1`: an album
-   rolls into ten tracks; the divider shows; switching
+   rolls into twenty tracks; the divider shows; switching
    Autoplay off empties its section and the queue ends at the last track.
 3. On the phone: an album played past its end with the phone locked, then the same in
    Airplane Mode with downloads.

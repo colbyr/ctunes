@@ -931,7 +931,7 @@ own sonic analysis is separate**: `PlexTrack.hasSonicAnalysis` (`musicAnalysisVe
 
 **Autoplay** (`Autoplay.swift`, `AutoplayPicker` and `TagIndex` in
 PlexKit, `notes/autoplay.md`) keeps a queue going: two entries from the
-end it appends ten single tracks, one to three an artist
+end it appends twenty single tracks, one to three an artist
 (`AutoplayPicker.share`) and ordered by `AppModel.shuffled` like any
 shuffle, whatever was queued (whole albums after an album was built and
 dropped the same night; two an artist dealt round in turn read as a

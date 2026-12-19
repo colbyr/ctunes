@@ -4,7 +4,7 @@ import PlexKit
 import os
 
 /// Keeps a queue going when it is about to run out (`notes/autoplay.md`).
-/// Two entries from the end it appends ten tracks close to what the
+/// Two entries from the end it appends twenty tracks close to what the
 /// listener queued, one to three an artist, whatever the queue was: an
 /// album, a shuffle, a playlist. Up Next shows where the listener's picks end.
 ///
@@ -22,10 +22,12 @@ final class Autoplay {
     private static let enabledKey = "autoplay.enabled"
     /// How close to the end the queue gets before more is asked for.
     private static let threshold = 2
-    private static let batch = 10
+    /// Twenty, so an artist with three tracks in a batch comes back
+    /// every seventh or so; at ten it was every third.
+    private static let batch = 20
     /// With fewer artists than this left to draw, everyone goes round
-    /// again: a batch should never be two artists.
-    private static let fewestArtists = 5
+    /// again: a batch should never be a handful of artists.
+    private static let fewestArtists = 10
 
     /// Per device, on until switched off.
     var isEnabled: Bool {
@@ -174,7 +176,7 @@ final class Autoplay {
         }
     }
 
-    /// Ten tracks, one to three an artist, shuffled as the app shuffles
+    /// Twenty tracks, one to three an artist, shuffled as the app shuffles
     /// anything: spread by artist and steered round rough handovers, the
     /// queue's last track leading.
     private func tracks(_ context: Context) async -> [PlexTrack] {

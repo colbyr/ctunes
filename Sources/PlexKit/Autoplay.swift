@@ -150,7 +150,7 @@ public enum AutoplayPicker {
     }
 
     /// How many tracks an artist gives a batch: one to three, so a batch
-    /// of ten is four artists one time and seven the next. Two apiece,
+    /// of twenty is eight artists one time and twelve the next. Two apiece,
     /// always, read as a formula by the second batch.
     public static func share(using generator: inout some RandomNumberGenerator) -> Int {
         Int.random(in: 1...3, using: &generator)
