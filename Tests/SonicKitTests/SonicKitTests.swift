@@ -1,0 +1,294 @@
+import AVFAudio
+import Foundation
+import Testing
+@testable import SonicKit
+
+@Suite("Spectrum and loudness")
+struct MeasurementTests {
+    @Test("a sine on a bin reads its amplitude squared")
+    func spectrumScale() {
+        let size = 1_024
+        let bin = 64
+        let signal = (0..<size * 2).map { Float(0.5 * sin(2 * Double.pi * Double(bin) * Double($0) / Double(size))) }
+        let spectrum = Spectrum(size: size)
+        var power = [Float](repeating: 0, count: spectrum.binCount)
+        spectrum.power(of: signal, centredAt: size, into: &power)
+        #expect(abs(power[bin] - 0.25) < 0.005)
+        #expect(power.indices.max(by: { power[$0] < power[$1] }) == bin)
+    }
+
+    @Test("the K-weighting at 48 kHz is the standard's printed filter")
+    func kWeightingCoefficients() {
+        let filter = KWeighting(sampleRate: 48_000)
+        #expect(abs(filter.shelf.b0 - 1.53512485958697) < 1e-9)
+        #expect(abs(filter.shelf.b1 - -2.69169618940638) < 1e-9)
+        #expect(abs(filter.shelf.b2 - 1.19839281085285) < 1e-9)
+        #expect(abs(filter.shelf.a1 - -1.69065929318241) < 1e-9)
+        #expect(abs(filter.shelf.a2 - 0.73248077421585) < 1e-9)
+        #expect(abs(filter.highPass.a1 - -1.99004745483398) < 1e-9)
+        #expect(abs(filter.highPass.a2 - 0.99007225036621) < 1e-9)
+    }
+
+    /// EBU Tech 3341, case 1: a stereo 1 kHz sine at -23 dBFS is -23 LUFS.
+    @Test("a stereo 1 kHz sine at -23 dBFS reads -23 LUFS", arguments: [44_100.0, 48_000.0, 96_000.0])
+    func loudnessOfReferenceTone(rate: Double) throws {
+        let amplitude = pow(10, -23.0 / 20)
+        let tone = (0..<Int(rate * 3)).map { Float(amplitude * sin(2 * Double.pi * 1_000 * Double($0) / rate)) }
+        var meter = LoudnessMeter(sampleRate: rate, channelCount: 2)
+        tone.withUnsafeBufferPointer { meter.process([$0, $0]) }
+        #expect(abs(try #require(meter.integrated) - -23) < 0.1)
+
+        // One channel is the same tone from both speakers.
+        var mono = LoudnessMeter(sampleRate: rate, channelCount: 1)
+        tone.withUnsafeBufferPointer { mono.process([$0]) }
+        #expect(abs(try #require(mono.integrated) - -23) < 0.1)
+    }
+
+    @Test("silence has no loudness, and a quiet passage is gated out")
+    func loudnessGating() throws {
+        let rate = 48_000.0
+        var silent = LoudnessMeter(sampleRate: rate, channelCount: 2)
+        let zeros = [Float](repeating: 0, count: Int(rate * 3))
+        zeros.withUnsafeBufferPointer { silent.process([$0, $0]) }
+        #expect(silent.integrated == nil)
+
+        // Three seconds at -23, then three at -60: the relative gate drops
+        // the quiet half, so the answer stays near -23 rather than -26.
+        // The three blocks across the join pass the gate and cost 0.2.
+        func tone(_ decibels: Double) -> [Float] {
+            let amplitude = pow(10, decibels / 20)
+            return (0..<Int(rate * 3)).map { Float(amplitude * sin(2 * Double.pi * 1_000 * Double($0) / rate)) }
+        }
+        var meter = LoudnessMeter(sampleRate: rate, channelCount: 2)
+        for part in [tone(-23), tone(-60)] {
+            part.withUnsafeBufferPointer { meter.process([$0, $0]) }
+        }
+        #expect(abs(try #require(meter.integrated) - -23) < 0.4)
+    }
+
+    @Test("a 44.1 kHz stereo file decodes to 16 kHz mono with its loudness")
+    func decodesFile() throws {
+        let rate = 44_100.0
+        let url = FileManager.default.temporaryDirectory.appending(path: "sonic-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2))
+        let frames = AVAudioFrameCount(rate * 5)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        let amplitude = pow(10, -23.0 / 20)
+        for channel in 0..<2 {
+            let samples = try #require(buffer.floatChannelData)[channel]
+            for index in 0..<Int(frames) {
+                samples[index] = Float(amplitude * sin(2 * Double.pi * 440 * Double(index) / rate))
+            }
+        }
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: format.settings)
+            try file.write(from: buffer)
+        }
+
+        let audio = try AudioDecoder.decode(url)
+        #expect(abs(audio.duration - 5) < 0.05)
+        // 440 Hz K-weights about 0.7 dB under the 1 kHz reference.
+        #expect(abs(try #require(audio.loudness) - -23.7) < 0.3)
+
+        let pitches = PitchFrames(audio.samples, sampleRate: audio.sampleRate)
+        let loudest = try #require(pitches.frames[5].peaks.max(by: { $0.power < $1.power }))
+        #expect(abs(loudest.pitch - 69) < 0.05)
+
+        #expect(throws: SonicError.tooLong(seconds: 5)) {
+            try AudioDecoder.decode(url, limit: 2)
+        }
+        #expect(throws: SonicError.unreadable) {
+            try AudioDecoder.decode(URL(fileURLWithPath: "/nonexistent.flac"))
+        }
+    }
+}
+
+@Suite("Tempo")
+struct TempoTests {
+    @Test("finds a click track's tempo", arguments: [72.0, 90.0, 120.0, 128.0, 150.0])
+    func clickTrack(bpm: Double) throws {
+        let envelope = OnsetEnvelope(Synth.clicks(bpm: bpm, seconds: 16), sampleRate: Synth.rate)
+        let tempo = try #require(Tempo.estimate(envelope))
+        #expect(abs(tempo.bpm - bpm) / bpm < 0.01)
+        #expect(tempo.confidence > 0.5)
+    }
+
+    /// Bare clicks say nothing about which level is the beat, and the
+    /// answer goes to the one nearer a walking pace.
+    @Test("reads a very fast click track at half time")
+    func halfTime() throws {
+        let envelope = OnsetEnvelope(Synth.clicks(bpm: 174, seconds: 16), sampleRate: Synth.rate)
+        let tempo = try #require(Tempo.estimate(envelope))
+        #expect(abs(tempo.bpm - 87) < 0.9)
+    }
+
+    @Test("has no tempo for a held tone or a few seconds")
+    func noTempo() {
+        let tone = Synth.note(57, seconds: 16)
+        let estimate = Tempo.estimate(OnsetEnvelope(tone, sampleRate: Synth.rate))
+        #expect((estimate?.confidence ?? 0) < 0.2)
+        #expect(Tempo.estimate(OnsetEnvelope(Synth.clicks(bpm: 120, seconds: 4), sampleRate: Synth.rate)) == nil)
+    }
+}
+
+@Suite("Key")
+struct KeyTests {
+    @Test("names keys the usual way")
+    func names() {
+        #expect(MusicalKey(tonic: 9, mode: .minor).name == "A minor")
+        #expect(MusicalKey(tonic: 3, mode: .major).name == "E♭ major")
+        #expect(MusicalKey(tonic: 1, mode: .minor).name == "C♯ minor")
+        #expect(MusicalKey(tonic: 0, mode: .major).scale == [0, 2, 4, 5, 7, 9, 11])
+        #expect(MusicalKey(tonic: 9, mode: .minor).scale == [0, 2, 4, 5, 7, 9, 11])
+    }
+
+    @Test("finds the key of a chord progression", arguments: KeyProfile.allCases)
+    func progressions(profile: KeyProfile) throws {
+        let major = SonicAnalyzer.analyze(
+            DecodedAudio(samples: Synth.progression(Synth.cMajor, beat: 1, repeats: 2)), profile: profile
+        )
+        #expect(major.key == MusicalKey(tonic: 0, mode: .major))
+        let minor = SonicAnalyzer.analyze(
+            DecodedAudio(samples: Synth.progression(Synth.aMinor, beat: 1, repeats: 2)), profile: profile
+        )
+        #expect(minor.key == MusicalKey(tonic: 9, mode: .minor))
+
+        // Up a fourth, every pitch class moves and the answer follows.
+        let moved = Synth.cMajor.map { $0.map { $0 + 5 } }
+        let transposed = SonicAnalyzer.analyze(
+            DecodedAudio(samples: Synth.progression(moved, beat: 1, repeats: 2)), profile: profile
+        )
+        #expect(transposed.key == MusicalKey(tonic: 5, mode: .major))
+    }
+
+    @Test("measures the tuning and reads the key through it", arguments: [-30.0, 0.0, 35.0])
+    func tuning(cents: Double) throws {
+        let signal = Synth.progression(Synth.cMajor, beat: 1, repeats: 2, cents: cents)
+        let features = SonicAnalyzer.analyze(DecodedAudio(samples: signal))
+        #expect(abs(features.tuning - cents) < 5)
+        #expect(features.key == MusicalKey(tonic: 0, mode: .major))
+    }
+
+    @Test("a single chord's chroma is its three notes")
+    func chordChroma() throws {
+        let pitches = PitchFrames(Synth.chord([55, 59, 62], seconds: 4), sampleRate: Synth.rate)
+        let chroma = try #require(pitches.chroma(tuning: 0))
+        // G, B, D and the harmonics that land on them (D's fifth is A).
+        #expect(chroma[7] + chroma[11] + chroma[2] > 0.75)
+        #expect(abs(chroma.reduce(0, +) - 1) < 1e-4)
+    }
+}
+
+@Suite("Edges")
+struct EdgeTests {
+    private func band(seconds: Double) -> [Float] {
+        Synth.mix(
+            Synth.progression(Synth.cMajor, beat: 0.5, repeats: Int(seconds / 2)),
+            Synth.clicks(bpm: 120, seconds: seconds, amplitude: 0.2)
+        )
+    }
+
+    @Test("a hard stop is a cold ending, with the silence around it measured")
+    func coldEnding() throws {
+        let signal = Synth.silence(1.5) + band(seconds: 12) + Synth.silence(3)
+        let features = SonicAnalyzer.analyze(DecodedAudio(samples: signal))
+        #expect(features.start.kind == .cold)
+        #expect(abs(features.start.silence - 1.5) < 0.1)
+        #expect(features.end.kind == .cold)
+        #expect(abs(features.end.silence - 3) < 0.4)
+        #expect(features.end.chroma != nil)
+    }
+
+    @Test("a last chord left to ring is a ring-out, and its chroma is that chord")
+    func ringOut() throws {
+        // Ends on G major, the dominant, rather than the key's own chord.
+        let signal = band(seconds: 12) + Synth.chord([43, 55, 59, 62], seconds: 6, decay: 10) + Synth.silence(1)
+        let features = SonicAnalyzer.analyze(DecodedAudio(samples: signal))
+        #expect(features.end.kind == .ringOut)
+        #expect(features.end.ramp > 2)
+        let chroma = try #require(features.end.chroma)
+        #expect(chroma[7] + chroma[11] + chroma[2] > 0.7)
+    }
+
+    @Test("music that keeps playing as the level falls is a fade, with no ending chord")
+    func fadeOut() {
+        let signal = Synth.fadingOut(band(seconds: 24), over: 10) + Synth.silence(1)
+        let features = SonicAnalyzer.analyze(DecodedAudio(samples: signal))
+        #expect(features.end.kind == .fade)
+        #expect(features.end.ramp > 3)
+        #expect(features.end.chroma == nil)
+    }
+
+    @Test("a slow rise to full level is a gradual start")
+    func gradualStart() {
+        let signal = Array(Synth.fadingOut(Array(band(seconds: 10).reversed()), over: 8, depth: 50).reversed())
+            + band(seconds: 10)
+        let features = SonicAnalyzer.analyze(DecodedAudio(samples: signal))
+        #expect(features.start.kind == .gradual)
+        #expect(features.start.ramp > 3)
+    }
+
+    @Test("silence throughout has no edges and no key")
+    func silence() {
+        let features = SonicAnalyzer.analyze(DecodedAudio(samples: Synth.silence(12)))
+        #expect(features.key == nil)
+        #expect(features.bpm == nil)
+        #expect(features.end.chroma == nil)
+        #expect(features.end.silence == 12)
+    }
+}
+
+@Suite("Transitions")
+struct TransitionTests {
+    private func chroma(_ pitchClasses: [Int]) -> [Float] {
+        var chroma = [Float](repeating: 0, count: 12)
+        for pitchClass in pitchClasses { chroma[pitchClass] = 1 / Float(pitchClasses.count) }
+        return chroma
+    }
+
+    @Test("an ending chord scores by where it sits in the next key")
+    func scores() {
+        let cMajor = MusicalKey(tonic: 0, mode: .major)
+        let tonic = Transition.score(chroma: chroma([0, 4, 7]), into: cMajor)
+        let dominant = Transition.score(chroma: chroma([7, 11, 2]), into: cMajor)
+        let relative = Transition.score(chroma: chroma([9, 0, 4]), into: cMajor)
+        let tritone = Transition.score(chroma: chroma([6, 10, 1]), into: cMajor)
+        #expect(tonic > dominant)
+        #expect(dominant > 0)
+        #expect(relative > dominant)
+        #expect(abs(tritone - -1) < 1e-6)
+
+        // The same chord against a key a semitone up clashes.
+        #expect(Transition.score(chroma: chroma([0, 4, 7]), into: MusicalKey(tonic: 1, mode: .major)) < 0)
+    }
+
+    @Test("a fade is scored by its key's tonic chord")
+    func fadeFallsBackToKey() throws {
+        func features(key: MusicalKey?, ending: [Float]?) -> TrackFeatures {
+            TrackFeatures(
+                version: 1, duration: 200, bpm: nil, bpmConfidence: nil, key: key, keyStrength: nil, tuning: 0,
+                loudness: nil, brightness: 0, activity: 0, chroma: nil,
+                start: TrackStart(kind: .cold, silence: 0, ramp: 0, chroma: nil),
+                end: TrackEnd(kind: ending == nil ? .fade : .cold, silence: 0, ramp: 0, chroma: ending)
+            )
+        }
+        let c = MusicalKey(tonic: 0, mode: .major)
+        let g = MusicalKey(tonic: 7, mode: .major)
+        let fSharp = MusicalKey(tonic: 6, mode: .major)
+        let same = try #require(Transition.score(from: features(key: c, ending: nil), to: features(key: c, ending: nil)))
+        let fifth = try #require(Transition.score(from: features(key: c, ending: nil), to: features(key: g, ending: nil)))
+        let far = try #require(Transition.score(from: features(key: c, ending: nil), to: features(key: fSharp, ending: nil)))
+        #expect(same > fifth)
+        #expect(fifth > 0)
+        #expect(abs(far - -1) < 1e-6)
+        // An ending chord wins over the key when there is one.
+        let held = try #require(Transition.score(
+            from: features(key: fSharp, ending: chroma([0, 4, 7])), to: features(key: c, ending: nil)
+        ))
+        #expect(held == Transition.score(chroma: chroma([0, 4, 7]), into: c))
+        #expect(held > 0.5)
+        #expect(Transition.score(from: features(key: c, ending: nil), to: features(key: nil, ending: nil)) == nil)
+    }
+}
