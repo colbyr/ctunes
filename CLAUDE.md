@@ -1246,13 +1246,25 @@ Both of these compiled fine and crashed at runtime:
   for its control events: playback moves when the thumb is let go, not
   before. Guessing the lift from a thumb that had sat still seeked under
   a resting finger, and again every second the track played on past it.
-  **A thumb can't be taken out from under a finger**, so a track change
-  that finds it held swaps in a new slider (`letGo`, an `.id`): the touch
-  belongs to the old view and the finger holds nothing until it lifts.
+  **A thumb can't be taken out from under a finger**, so every track
+  change swaps in a new slider (`letGo`, an `.id`): a touch belongs to
+  the old view and a finger still down holds nothing until it lifts.
   **A seek another overtook has not landed** (`seekWaiters`): the player
   calls it finished at once, and the scrubber let its thumb go on that
-  and showed the old position until the later seek came in. The slider
-  repeating where it was let go is not a second seek (`released`).
+  and showed the old position until the later seek came in.
+  **Only a finger lifting is a seek.** `UISlider` goes on sending
+  `.valueChanged` for half a second after the lift, with no touch behind
+  it, and dropped at the far end of the rail it reports the end of
+  whatever `maximumValue` it is given next. Read as a seek, as any
+  untouched change once was for VoiceOver's sake, that ended the next
+  track and the one after: five tracks to one drop in the simulator, ten
+  on a phone. VoiceOver's swipe comes through `Rail`'s
+  `accessibilityIncrement`/`Decrement` instead.
+  **`CTUNES_DEV_SCRUB` is not a touch**: it calls the coordinator's
+  handlers and none of the slider's own tracking runs, so it showed none
+  of this. A real one takes a UI test, `press(forDuration:thenDragTo:)`
+  on `app.sliders.firstMatch` from a UI-testing bundle that attaches to
+  the running app by bundle id.
 
 ## Testing
 
