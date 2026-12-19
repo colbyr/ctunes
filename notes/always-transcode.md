@@ -165,7 +165,25 @@ is built by hand.
    as the server answering (`serverRefused`), and for a transcode asks for the decision
    (`PlexLibrary.decisionURL(forStream:)`) and loads the same URL again: half a second
    where there was a skipped track. Not asked before every start: the URL is chosen
-   synchronously, and the first start of a track needs none.
+   synchronously, and the first start of a track needs none. After a transcode that
+   failed the log's reason is `due to terminated session` and the answer is the same.
+
+8. **A file the transcoder can't decode is a 200, then 404s** (2026-12-19, an M4A named
+   `.mp3` under an ID3v2 tag: the decoder is handed bytes from the wrong offsets).
+   `decision` says `Conversion OK`, `start.m3u8` and the session's `index.m3u8` are 200,
+   the transcoder exits (`Conversion failed. The transcoder exited due to an error`,
+   `Transcode runner appears to have died`) and every `00000.ts` is a 404, which
+   AVPlayer asks for again at 1s, 2s, 4s without ever failing the item: it sits in
+   waiting, with `-12938 HTTP 404` in its error log. The download queue's job for the
+   same track ends `transcoderError` within a second. A 320k start of the same file
+   did load and run its clock in the simulator: the server seems to copy the AAC when
+   it fits under the cap (at 128k its log says direct stream was off only because
+   258kbps was over it) and never decodes it. Whether what it sent was music was not
+   checked, the simulator being muted. The stall used to go to rediscovery,
+   twice, and take the app offline; now a stall on an item that has never played, with
+   a status in its error log, plays the original from disk instead
+   (`AudioPlayer.playFromFile`), and the window's copy of such a track is the original
+   (`TrackCache.fetch`).
 
 ## Steps
 

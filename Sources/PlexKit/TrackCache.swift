@@ -369,10 +369,16 @@ public actor TrackCache {
                 // for the track offline, so it gets the original; the
                 // window's copy is an optimisation and is skipped, since
                 // an original behind a bandwidth setting defeats it.
+                // Unless the server tried this file and couldn't convert
+                // it: the stream comes from the same transcoder and fails
+                // the same way, so the original is the only copy there is
+                // to play, and the window fetches it.
                 if case .unavailable = error { queueUnavailable[source.server] = Date() }
                 logger.error("download queue \(String(describing: error), privacy: .public) for \(path, privacy: .public)")
-                guard pinned[path] != nil else { throw Failure.queueUnavailable }
-                logger.notice("pin falls back to the original for \(path, privacy: .public)")
+                var unconvertible = false
+                if case .failed = error { unconvertible = true }
+                guard pinned[path] != nil || unconvertible else { throw Failure.queueUnavailable }
+                logger.notice("falling back to the original for \(path, privacy: .public)")
                 return try await fetchOnce(source.original, path: path)
             }
         }
@@ -422,6 +428,13 @@ public actor TrackCache {
             throw Failure.sizeMismatch(expected: expected, actual: actual)
         }
         if actual <= 0 { throw Failure.sizeMismatch(expected: 1, actual: actual) }
+
+        // An MP4 under an ID3 tag is mended on its way in: the player
+        // can't open it as the server sends it, and the server's own
+        // transcoder can't decode it either.
+        if source.quality == .original, LeadingID3Tag.strip(fileAt: temp) {
+            logger.notice("removed the tag in front of the audio in \(path, privacy: .public)")
+        }
 
         // Decided now, not when the fetch started: a track pinned while its
         // window fetch was in flight lands in the pinned root, if the copy

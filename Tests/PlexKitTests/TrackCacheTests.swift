@@ -324,6 +324,47 @@ struct TrackCacheTests {
         #expect(counter.requests.filter { $0.hasPrefix("/downloadQueue") }.count == before)
     }
 
+    @Test("a file the server can't transcode comes into the window as the original")
+    func unconvertible() async throws {
+        let (cache, directory, counter) = try makeCache { request in
+            let path = request.url?.path ?? ""
+            switch (request.httpMethod ?? "GET", path) {
+            case ("POST", "/downloadQueue"):
+                return .json(#"{"MediaContainer":{"DownloadQueue":[{"id":2,"owner":1,"itemCount":0,"status":"done"}]}}"#)
+            case ("GET", "/downloadQueue/2/items"):
+                return .json(#"{"MediaContainer":{}}"#)
+            case ("POST", "/downloadQueue/2/add"):
+                return .json(#"{"MediaContainer":{"AddedQueueItems":[{"key":"/library/metadata/1017","id":6}]}}"#)
+            case ("GET", "/downloadQueue/2/items/6"):
+                return .json(#"{"MediaContainer":{"DownloadQueueItem":[{"id":6,"queueId":2,"status":"error","error":"transcoderError"}]}}"#)
+            case ("DELETE", "/downloadQueue/2/items/6"):
+                return .init(status: 204, body: Data())
+            default:
+                return .init(body: Data(count: 1024))
+            }
+        }
+        await cache.queue.setPollInterval(.milliseconds(5))
+        let source = CacheTestSupport.transcoded(id: 1017, quality: .kbps128)
+
+        let url = try await cache.download(source)
+
+        #expect(url == directory.appending(path: "M/1017-1746246593.flac"))
+        #expect(cache.localURL(for: source) == url, "the original is as good as any cap asks")
+        #expect(counter.requests.filter { $0 == source.part.key }.count == 1)
+    }
+
+    @Test("an MP4 under an ID3 tag is mended on its way into the cache")
+    func mendedOnTheWayIn() async throws {
+        let mp4: [UInt8] = [0, 0, 0, 0x1C] + Array("ftypM4A ".utf8) + [UInt8](repeating: 7, count: 492)
+        let tag = Array("ID3".utf8) + [4, 0, 0, 0, 0, 3, 0x7E] + [UInt8](repeating: 0, count: 510)
+        #expect(tag.count + mp4.count == 1024)
+        let (cache, _, _) = try makeCache { _ in .init(body: Data(tag + mp4)) }
+
+        let url = try await cache.download(source(id: 1))
+
+        #expect(try [UInt8](Data(contentsOf: url)) == mp4)
+    }
+
     @Test("a better copy replaces a lesser one in the same root")
     func variantReplaces() async throws {
         let queue = CacheTestSupport.QueueServer(polls: 0)

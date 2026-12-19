@@ -9,8 +9,8 @@ import os
 /// album, a shuffle, a playlist. Up Next shows where the listener's picks end.
 ///
 /// Who is close is `AutoplayPicker`'s, from the library's style, mood and
-/// similar-artist tags; among them it leans to what has been played
-/// least. The batch is ordered as any shuffle is (`AppModel.shuffled`),
+/// similar-artist tags; among their tracks it leans a little to the
+/// hearted and the often played. The batch is ordered as any shuffle is (`AppModel.shuffled`),
 /// the queue's last track leading. Every
 /// listener veto applies. With no server it picks from the files on
 /// disk. Repeat All wins over it: a looping queue never runs out.

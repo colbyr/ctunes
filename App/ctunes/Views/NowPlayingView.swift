@@ -705,6 +705,10 @@ struct NowPlayingScrubber: View {
     @Environment(AudioPlayer.self) private var player
     /// Where the thumb is held: under a finger, then until the seek lands.
     @State private var scrubbing: Double?
+    /// The track changes that found the thumb held. Each one makes a new
+    /// slider: a touch belongs to the view it began on, so the finger
+    /// still down is left holding nothing until it lifts and comes back.
+    @State private var letGo = 0
 
     var body: some View {
         // Read unconditionally rather than behind `scrubbing ?? …`. Observation
@@ -721,6 +725,7 @@ struct NowPlayingScrubber: View {
             } onRelease: {
                 commitScrub($0)
             }
+            .id(letGo)
             HStack {
                 Text(TracksView.duration(shown))
                 Spacer()
@@ -735,7 +740,10 @@ struct NowPlayingScrubber: View {
         // A track change mid-scrub would otherwise leave the thumb stuck.
         // Keyed on the queue entry, not the track: two adjacent copies of the
         // same track share a ratingKey and would otherwise not reset it.
-        .onChange(of: player.queue.currentEntry?.id) { scrubbing = nil }
+        .onChange(of: player.queue.currentEntry?.id) {
+            if scrubbing != nil { letGo += 1 }
+            scrubbing = nil
+        }
     }
 
     /// The thumb stays pinned until the seek lands: released at once it
@@ -762,8 +770,11 @@ struct NowPlayingScrubber: View {
 /// And a drag is of the track it began on. Held through a track change
 /// the thumb used to carry over at the same spot on the rail, the last
 /// seconds of the new track when that was where the old one was being
-/// scrubbed, and seek it there. Now that touch is dead until it lifts:
-/// the thumb goes back to the clock and letting go does nothing.
+/// scrubbed, and seek it there. Now the thumb is let go of: that touch
+/// is dead, and the scrubber swaps in a new slider it never touched
+/// (`letGo`), which is the only way to take a thumb out from under a
+/// finger. The old one is unhooked on its way out, so nothing it has
+/// left to say is a seek.
 private struct ScrubSlider: UIViewRepresentable {
     /// Where the thumb sits with no finger on it.
     let value: Double
@@ -789,11 +800,16 @@ private struct ScrubSlider: UIViewRepresentable {
             for: [.touchUpInside, .touchUpOutside, .touchCancel]
         )
         #if DEBUG
-        if let script = ProcessInfo.processInfo.environment["CTUNES_DEV_SCRUB"] {
+        if !Coordinator.rehearsed, let script = ProcessInfo.processInfo.environment["CTUNES_DEV_SCRUB"] {
+            Coordinator.rehearsed = true
             coordinator.rehearse(script, on: slider)
         }
         #endif
         return slider
+    }
+
+    static func dismantleUIView(_ slider: UISlider, coordinator: Coordinator) {
+        slider.removeTarget(coordinator, action: nil, for: .allEvents)
     }
 
     func updateUIView(_ slider: UISlider, context: Context) {
@@ -810,6 +826,9 @@ private struct ScrubSlider: UIViewRepresentable {
         var parent: ScrubSlider
         var held = false
         var moved = false
+        /// Where the last touch let the thumb go. The slider can say so
+        /// once more after the lift, which is not a second seek.
+        var released: Float?
         /// The track changed under the finger: nothing more comes of it.
         var dead = false
 
@@ -819,6 +838,7 @@ private struct ScrubSlider: UIViewRepresentable {
             held = true
             moved = false
             dead = false
+            released = nil
             parent.onDrag(Double(slider.value))
         }
 
@@ -828,8 +848,9 @@ private struct ScrubSlider: UIViewRepresentable {
             } else if held {
                 moved = true
                 parent.onDrag(Double(slider.value))
-            } else {
+            } else if slider.value != released {
                 // No touch behind it: VoiceOver's swipe, a key on a Mac.
+                released = nil
                 parent.onRelease(Double(slider.value))
             }
         }
@@ -841,6 +862,7 @@ private struct ScrubSlider: UIViewRepresentable {
             guard live else { return }
             // A touch that never moved the thumb isn't a seek.
             if moved {
+                released = slider.value
                 parent.onRelease(Double(slider.value))
             } else {
                 parent.onDrag(nil)
@@ -848,6 +870,9 @@ private struct ScrubSlider: UIViewRepresentable {
         }
 
         #if DEBUG
+        /// Once a launch: the slider that replaces a held one isn't taken.
+        static var rehearsed = false
+
         /// `CTUNES_DEV_SCRUB`: a finger for the simulator. Five seconds
         /// after the scrubber appears it takes the thumb to that fraction
         /// of the rail and holds it there, moving the way a resting finger

@@ -237,7 +237,7 @@ public struct PlexTrack: Codable, Sendable, Identifiable, Hashable {
     /// Pass, and switched on per library). Absent otherwise.
     public let musicAnalysisVersion: LooseInt?
     /// Plays and skips of the track, and Unix seconds of the last play:
-    /// what Autoplay reads to lean towards the neglected. The server
+    /// what Autoplay reads to lean a little towards the played. The server
     /// leaves each out at zero, and a list saved before they were read
     /// carries none, which reads as never played.
     public let viewCount: Int?

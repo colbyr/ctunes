@@ -283,6 +283,29 @@ final class AudioPlayer {
     /// ID3 tag) did that every time it came up: ten seconds of silence
     /// under a playing button, then every track not on disk skipped.
     private var unreadable = false
+    /// The last thing to try for the current entry: its original file,
+    /// fetched whole and played from disk (`playFromFile`). Once an entry.
+    private enum FileFallback { case untried, fetching, tried }
+    private var fileFallback = FileFallback.untried
+    /// The server couldn't transcode the current entry, so a file of it
+    /// that won't play has no stream to go back to.
+    private var transcodeRefused = false
+    /// The item whose error log last carried an HTTP status: the server
+    /// answering, and saying no, for a piece of the stream.
+    @ObservationIgnored private weak var refusedItem: AVPlayerItem?
+    /// Whether the current item has played at all. A transcode that
+    /// stalls on refusals after playing lost its session and wants a new
+    /// one; one that never played is one the server can't make.
+    private var itemHasPlayed = false
+    /// Where the last seek landed, and until when a tick far from it is
+    /// one cut before it landed.
+    private var settling: (target: Double, until: ContinuousClock.Instant)?
+    /// Callers waiting to hear their seek has landed. A seek another
+    /// overtook hasn't: the player calls it finished at once, with the
+    /// head still where it was, and the scrubber let its thumb go on
+    /// that and showed the old position until the later seek came in.
+    /// They all hear from the last one.
+    @ObservationIgnored private var seekWaiters: [@MainActor () -> Void] = []
     /// Parts whose file this device can't play and the server can: a
     /// library somebody keeps at home has files named for one format and
     /// holding another, and codecs the phone never had. Each streams
@@ -598,11 +621,16 @@ final class AudioPlayer {
         seekSerial += 1
         let serial = seekSerial
         log.info("seek to \(target, format: .fixed(precision: 1))s")
+        if let landed { seekWaiters.append(landed) }
         item.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
             Task { @MainActor in
-                defer { landed?() }
-                guard let self, self.playingItem === item, self.seekSerial == serial else { return }
+                guard let self, self.seekSerial == serial else { return }
+                let waiters = self.seekWaiters
+                self.seekWaiters = []
+                defer { waiters.forEach { $0() } }
+                guard self.playingItem === item else { return }
                 self.currentTime = target
+                self.settling = (target, .now + .seconds(1))
                 self.updateNowPlayingPlaybackState()
                 self.scheduleQueueSave()
             }
@@ -909,6 +937,8 @@ final class AudioPlayer {
         itemLoadRetries = 0
         stallRebuilds = 0
         unreadable = false
+        fileFallback = .untried
+        transcodeRefused = false
         resumeOnReconnect = false
         currentTime = startAt
         duration = track.durationSeconds ?? 0
@@ -963,6 +993,8 @@ final class AudioPlayer {
         playingItem = item
         unqueueable = nil
         endsByHand = false
+        itemHasPlayed = false
+        settling = nil
         // An item loaded paused starts its transcode session all the same,
         // and the server's idle clock with it.
         pausedAt = autoPlay ? nil : Date()
@@ -1187,8 +1219,11 @@ final class AudioPlayer {
         itemLoadRetries = 0
         stallRebuilds = 0
         unreadable = false
+        fileFallback = .untried
+        transcodeRefused = false
         unqueueable = nil
         endsByHand = false
+        settling = nil
         resumeOnReconnect = false
         let playerTime = player.currentTime().seconds
         currentTime = playerTime.isFinite ? playerTime : 0
@@ -1252,8 +1287,9 @@ final class AudioPlayer {
     }
 
     private func itemFailedToLoad(_ item: AVPlayerItem, url: URL) {
-        // A stale observer from an item that was already replaced.
-        guard playingItem === item else { return }
+        // A stale observer from an item that was already replaced, or the
+        // stream given up on while its file is on the way.
+        guard playingItem === item, fileFallback != .fetching else { return }
         // Every reload below starts at `currentTime`: zero for an item that
         // never loaded, and where it got to for one that died mid-track,
         // which used to start the track over.
@@ -1263,7 +1299,8 @@ final class AudioPlayer {
         if currentItemIsLocal, let track = currentTrack, library != nil {
             // Unless it is the one bad file that can be mended where it
             // lies (`LeadingID3Tag`), which then plays as any other does.
-            let original = TrackCache.quality(ofFile: url) == .original && Self.isContentError(item.error)
+            // Whatever the error: nothing on disk fails for the network.
+            let original = TrackCache.quality(ofFile: url) == .original
             if original, !unreadable {
                 unreadable = true
                 Task {
@@ -1282,15 +1319,17 @@ final class AudioPlayer {
             unreadable = true
             // The cache checked every byte in, so an original it holds
             // that can't be read is one the stream of it won't mend
-            // either: the server transcodes it from now on.
-            if original {
+            // either: the server transcodes it from now on, if it can.
+            if original, Self.isContentError(item.error), !transcodeRefused {
                 log.notice("the file can't be read here, asking the server to transcode it from now on")
                 markTranscodeOnly(track)
             }
             currentItemIsLocal = false
             currentItemIsTranscode = quality(for: track).bitrate != nil
             Task { await cache.evict(fileAt: url) }
-            guard let streamURL = remoteURL(for: track) else {
+            // The file was what was left when the transcode couldn't be had.
+            guard !(transcodeRefused && currentItemIsTranscode), let streamURL = remoteURL(for: track) else {
+                log.error("nothing left to play this track from, skipping it")
                 advance(wrapping: false)
                 return
             }
@@ -1298,25 +1337,13 @@ final class AudioPlayer {
             return
         }
         // The original arrived and the player can't read it. Once could
-        // be a bad transfer; again, or after the file on disk failed the
-        // same way, it is the file, and no retry or probe will mend it.
-        // The server reads more than the phone does, so this play goes
-        // through its transcoder. Nothing is remembered here: the cache
-        // has the file by the next play, and what happens to that copy
-        // says whether it is mended or transcoded from then on.
+        // be a bad transfer; again and it is the file, and no retry or
+        // probe will mend it. The cache can mend the one kind that can be
+        // (`LeadingID3Tag`), so the file is fetched whole and played from
+        // disk; what happens to that copy says the rest.
         if !currentItemIsTranscode, Self.isContentError(item.error) {
-            if unreadable, let track = currentTrack {
-                guard let transcoded = library?.streamURL(
-                    for: track, quality: Self.fallbackQuality, sessionIdentifier: UUID().uuidString
-                ) else {
-                    log.error("the player can't read this track, skipping it")
-                    advance(wrapping: false)
-                    return
-                }
-                log.notice("the stream can't be read here, asking the server to transcode it")
-                currentItemIsTranscode = true
-                itemLoadRetries = 0
-                loadItem(url: transcoded, autoPlay: isPlaying, startAt: currentTime)
+            if unreadable {
+                playFromFile(insteadOf: item)
                 return
             }
             unreadable = true
@@ -1325,10 +1352,14 @@ final class AudioPlayer {
         // often a start it hadn't decided on: it lets one through for a
         // track, then turns the next away for three minutes ("session
         // lacking decision" in its log, a 400 here) unless it is asked
-        // for the decision first. So ask, then try the same URL again.
+        // for the decision first. So ask, then try the same URL again;
+        // and still refused, there is no transcode to be had.
         let refused = Self.serverRefused(item.error)
-        if refused, currentItemIsTranscode, itemLoadRetries < maxItemLoadRetries,
-           let decision = PlexLibrary.decisionURL(forStream: url) {
+        if refused, currentItemIsTranscode {
+            guard itemLoadRetries < maxItemLoadRetries, let decision = PlexLibrary.decisionURL(forStream: url) else {
+                playFromFile(insteadOf: item)
+                return
+            }
             itemLoadRetries += 1
             Task {
                 _ = try? await URLSession.shared.data(from: decision)
@@ -1358,6 +1389,45 @@ final class AudioPlayer {
         // The track is unplayable: move on rather than stall the queue. No
         // wrapping, so a server that is down doesn't cycle the queue forever.
         advance(wrapping: false)
+    }
+
+    /// The last thing to try for a track the server answers for and no
+    /// stream of it plays: the original file, whole, from disk. A file is
+    /// all there is of a track the server's transcoder dies on, which is
+    /// every stream under a quality cap, and the cache mends on the way in
+    /// the one kind of file the player can't open as it comes
+    /// (`LeadingID3Tag`). The stream it replaces stays in the player,
+    /// silent, until the file is here. Once an entry: with nothing to
+    /// show for it the queue moves on.
+    private func playFromFile(insteadOf item: AVPlayerItem) {
+        if currentItemIsTranscode { transcodeRefused = true }
+        guard fileFallback == .untried, let track = currentTrack,
+              let source = library?.trackSource(for: track, quality: .original)
+        else {
+            log.error("nothing left to play this track from, skipping it")
+            advance(wrapping: false)
+            return
+        }
+        log.notice("no stream of this track plays, fetching its file to play from disk")
+        fileFallback = .fetching
+        stallWatchdog?.cancel()
+        stallWatchdog = nil
+        Task {
+            let file = try? await cache.download(source)
+            guard playingItem === item, fileFallback == .fetching else { return }
+            fileFallback = .tried
+            guard let file else {
+                log.error("the file didn't come either, skipping the track")
+                advance(wrapping: false)
+                return
+            }
+            currentItemIsLocal = true
+            currentItemIsTranscode = false
+            itemLoadRetries = 0
+            // A new thing to play, with its own first failure to have.
+            unreadable = false
+            loadItem(url: file, autoPlay: isPlaying, startAt: currentTime)
+        }
     }
 
     /// A stream that failed every retry, or sat stalled past the limit:
@@ -1492,7 +1562,7 @@ final class AudioPlayer {
         var underlying = error as NSError?
         while let current = underlying {
             if current.domain == "CoreMediaErrorDomain",
-               (current.userInfo["NSDescription"] as? String ?? current.localizedDescription).hasPrefix("HTTP ") {
+               (current.userInfo["NSDescription"] as? String ?? current.localizedDescription).contains("HTTP ") {
                 return true
             }
             underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError
@@ -1581,6 +1651,14 @@ final class AudioPlayer {
                 // predecessor's end never have been announced.
                 if let armed = self.armed, armed.item === item { self.handOver(to: armed) }
                 guard item === self.playingItem else { return }
+                // A tick cut before a seek landed gets here after it: the
+                // tick hops twice to the seek's once. It carries the time
+                // the head left, and put the scrubber's thumb back there
+                // until the next tick.
+                if let settling = self.settling {
+                    if abs(seconds - settling.target) > 2, ContinuousClock.now < settling.until { return }
+                    self.settling = nil
+                }
                 self.currentTime = seconds
                 if let itemDuration = self.player.currentItem?.duration.seconds,
                    itemDuration.isFinite, itemDuration > 0 {
@@ -1667,8 +1745,8 @@ final class AudioPlayer {
                     continue
                 }
                 let waiting = onItem && self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate
-                guard !self.hasEnded, !self.recovering, playing?.status != .failed,
-                      !(waiting && !self.currentItemIsLocal)
+                guard !self.hasEnded, !self.recovering, self.fileFallback != .fetching,
+                      playing?.status != .failed, !(waiting && !self.currentItemIsLocal)
                 else {
                     still = 0
                     continue
@@ -1744,8 +1822,11 @@ final class AudioPlayer {
     private func watchForStall(_ status: AVPlayer.TimeControlStatus) {
         stallWatchdog?.cancel()
         stallWatchdog = nil
-        if status == .playing { stallRebuilds = 0 }
-        guard status == .waitingToPlayAtSpecifiedRate, !currentItemIsLocal else { return }
+        if status == .playing {
+            stallRebuilds = 0
+            itemHasPlayed = true
+        }
+        guard status == .waitingToPlayAtSpecifiedRate, !currentItemIsLocal, fileFallback != .fetching else { return }
         let item = player.currentItem
         let buffered = item.map(Self.bufferedSeconds) ?? 0
         stallWatchdog = Task { [weak self] in
@@ -1760,6 +1841,17 @@ final class AudioPlayer {
             if Self.bufferedSeconds(item) > buffered {
                 self.log.info("still buffering in waiting, watching on")
                 self.watchForStall(status)
+                return
+            }
+            // The server is answering, with a status for each piece asked
+            // of it, and nothing has played: the address is right and
+            // this stream is not coming. A transcode the server's own
+            // transcoder dies on looks like this, every segment a 404,
+            // and asking where the server is, twice inside the probe's
+            // throttle, took the app offline over the one track.
+            if self.refusedItem === item, !self.itemHasPlayed, self.playingItem === item {
+                self.log.error("stream stalled with the server refusing it")
+                self.playFromFile(insteadOf: item)
                 return
             }
             self.log.error("stream stalled in waiting, asking for rediscovery")
@@ -1815,6 +1907,7 @@ final class AudioPlayer {
                 guard let self, let event = await item.errorLog?.events.last else { return }
                 let uri = event.uri.flatMap(URL.init(string:))?.path ?? event.uri ?? "?"
                 self.log.error("item error log: \(event.errorStatusCode) \(event.errorDomain, privacy: .public) \(event.errorComment ?? "", privacy: .public) uri=\(uri, privacy: .public)")
+                if event.errorComment?.contains("HTTP ") == true { self.refusedItem = item }
             }
         }
     }

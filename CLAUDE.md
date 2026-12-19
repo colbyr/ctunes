@@ -561,7 +561,10 @@ four. **A seek is made on `playingItem` and starts the handover over**
 (`notes/gapless.md`): the queued file comes out and goes back in on a
 tick, a seek that lands in the last five seconds leaves the track to end
 by hand, one into the last half second is the end, and a completion that
-lands after its track has gone reports no position. **While `isPlaying`
+lands after its track has gone reports no position; callers waiting on
+a seek hear from the last one made (`seekWaiters`), and a tick far from
+where a seek just landed is one cut before it and is dropped
+(`settling`). **While `isPlaying`
 holds, the player's clock has to move** (`watchProgress`): every other
 watch waits on a sign from the player, and the stops that kept coming
 back gave none. Stood still on the playing item, on no item or on
@@ -856,27 +859,43 @@ streaming quality; the pump serves the window before the pin queue, and
 root is renamed, never fetched twice, when it is as good as the pin asks.
 A local item that fails to load is evicted and re-loaded from the stream
 URL, or skipped offline. Keep the stream fallback and the `-1005` retry:
-the cache is an optimisation, never the only path. **A file the player
-can't read is mended or transcoded, never skipped while the server can
-play it, and never a reason to ask where the server is** (`unreadable`).
-A library kept at home has files named for one format and holding
-another. The one found here, an M4A named `.mp3` with an ID3v2 tag written
-in front of it, is opened by neither of AVFoundation's parsers (-11849,
-whatever MIME type it is told) and plays as it is once the tag is gone:
-a cached original that fails to load, playing or queued, has it removed
-where it lies (`LeadingID3Tag`) and is loaded again, gapless from then on.
-One that still can't be read is evicted and its part remembered
-(`transcodeOnly`, by `cachePath`, so a file fixed on the server is the
-original again): it streams through the transcoder at 320k whatever the
-setting or the lock, and is left out of the prefetch window. An original
-*stream* that fails to decode twice goes through the transcoder for that
-play only; the cache has the file by the next one. Retried and reported
-as a lost connection instead, that one file was ten seconds of silence
-under a playing button, and the second report inside the probe's throttle
-took the app offline. **An HTTP status is the server answering**
-(`serverRefused`): it never asks for rediscovery either, and a refused
-transcode start asks for the server's decision before its retry
-(`notes/always-transcode.md`, finding 7).
+the cache is an optimisation, never the only path. **A track the
+server answers for is played from whatever of it can be had, and is
+never a reason to ask where the server is** (`unreadable`,
+`serverRefused`, `refusedItem`). A library kept at home has files named
+for one format and holding another. The one found here, an M4A named
+`.mp3` with an ID3v2 tag written in front of it, is opened by neither of
+AVFoundation's parsers (-11849, whatever MIME type it is told), **and
+the server's own transcoder can't decode it either** (most likely its
+chunk offsets, which don't count the tag): every transcode of it dies (the
+download queue's `transcoderError`, each HLS segment a 404). Under a
+quality cap that is every stream of the track. With the tag gone the
+same bytes play, so:
+- the cache mends it on the way in (`LeadingID3Tag`, in `fetchOnce`), and
+  a file already on disk that fails to load, playing or queued, is
+  mended where it lies and loaded again;
+- **a window copy the server can't transcode comes in as the original**
+  (`DownloadQueueClient.Failure.failed`), the one case an original sits
+  behind a cap: there is no other copy to have;
+- **a stream that can't be had falls back to the file** (`playFromFile`):
+  the original fetched whole and played from disk. That is an original
+  stream that fails to decode twice, a transcode still refused after its
+  decision (`notes/always-transcode.md`, finding 7), and a transcode that
+  stalls with the server answering each segment with a status before
+  anything has played. Once an entry; nothing coming of it, the queue
+  moves on.
+A file that can't be mended and can't be read is evicted and its part
+remembered (`transcodeOnly`, by `cachePath`, so a file fixed on the
+server is the original again): it streams through the transcoder at 320k
+whatever the setting or the lock, and is left out of the prefetch
+window. Read as a lost connection instead, that one track was ten
+seconds of silence under a playing button, and the second report inside
+the probe's throttle took the app offline, every track not on disk
+greyed for half a minute. **The simulator had only ever played it at the
+original quality; the phone was set to 128k**, where the failure is the
+server's and comes as a stall, not an error. Check a playback fix at a
+capped quality too (`streamQuality` in the app's preferences,
+`CTUNES_DEV_ACCESS=unlocked`).
 
 **Sonic analysis** (`SonicKit`, `SonicLibrary.swift`,
 `notes/sonic-analysis.md`) is the phone reading the files it already
@@ -984,7 +1003,9 @@ Who is close comes from the artists' `Style`, `Mood` and `Similar`
 tags, which only the full records carry: `LibraryKey.artistTags`,
 fetched as `/library/metadata/{a,b,c}` a hundred keys at a time and
 **stale after a day, not 60s**. Draws are weighted by the score
-squared and lean to the least played. `Autoplay` is owned by
+squared, and among an artist's tracks lean a little to the hearted
+and the often played (it was the least played until 2026-12-19).
+`Autoplay` is owned by
 `AppRuntime` and follows the player through `Observations`; the player
 marks what it appended (`autoplayEntries`, kept in the saved queue) and
 **takes it back before Add to Queue and before the shuffle toggle**
@@ -1223,9 +1244,15 @@ Both of these compiled fine and crashed at runtime:
 - **SwiftUI's `Slider` doesn't always report the end of a drag**, and never
   says a finger is still down. The scrubber is a `UISlider` (`ScrubSlider`)
   for its control events: playback moves when the thumb is let go, not
-  before, and a drag held through a track change is dead until it lifts.
-  Guessing the lift from a thumb that had sat still seeked under a resting
-  finger, and again every second the track played on past it.
+  before. Guessing the lift from a thumb that had sat still seeked under
+  a resting finger, and again every second the track played on past it.
+  **A thumb can't be taken out from under a finger**, so a track change
+  that finds it held swaps in a new slider (`letGo`, an `.id`): the touch
+  belongs to the old view and the finger holds nothing until it lifts.
+  **A seek another overtook has not landed** (`seekWaiters`): the player
+  calls it finished at once, and the scrubber let its thumb go on that
+  and showed the old position until the later seek came in. The slider
+  repeating where it was let go is not a second seek (`released`).
 
 ## Testing
 

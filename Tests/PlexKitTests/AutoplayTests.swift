@@ -90,7 +90,7 @@ struct AutoplayTests {
         #expect(AutoplayPicker.artists(scores: bare, count: 3, using: &generator) == ["x"])
     }
 
-    @Test("tracks lean to the least played, rest a day and stay skipped")
+    @Test("tracks lean a little to the played and the hearted, rest a day and stay skipped")
     func drawsTracks() {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let candidates = [
@@ -100,13 +100,25 @@ struct AutoplayTests {
             Self.track("skipped", plays: 1, skips: 5),
         ]
         var counts: [String: Int] = [:]
-        for seed in 0..<300 {
+        for seed in 0..<2000 {
             var generator = SeededGenerator(seed: UInt64(seed))
             let drawn = AutoplayPicker.tracks(from: candidates, count: 1, now: now, using: &generator)
             counts[drawn[0].ratingKey, default: 0] += 1
         }
         #expect(counts["today"] == nil && counts["skipped"] == nil)
-        #expect(counts["never"]! > 10 * counts["worn", default: 0])
+        // Forty plays weigh 2.34 to the never played's 1: ahead, and not
+        // by so much that the never played stops coming up.
+        let (never, worn) = (Double(counts["never"]!), Double(counts["worn"]!))
+        #expect(worn > 1.8 * never && worn < 3 * never)
+
+        // A heart is half again, plays being equal.
+        let pair = [Self.track("plain", plays: 3), Self.track("loved", plays: 3, rating: 10)]
+        var loved = 0
+        for seed in 0..<2000 {
+            var generator = SeededGenerator(seed: UInt64(seed))
+            if AutoplayPicker.tracks(from: pair, count: 1, now: now, using: &generator)[0].ratingKey == "loved" { loved += 1 }
+        }
+        #expect(loved > 1100 && loved < 1300)
 
         var generator = SeededGenerator(seed: 3)
         let all = AutoplayPicker.tracks(from: candidates, count: 5, now: now, using: &generator)

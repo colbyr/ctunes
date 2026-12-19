@@ -23,8 +23,11 @@ Decided with Colby:
   and orders a batch. A server with sonic analysis on could put `/nearest` ahead of the
   tags later; nothing here needs it.
 - **Single tracks, always**, twenty at a time, one to three an artist, whatever was queued.
-- **It leans to the neglected.** Among close artists it prefers the tracks played
-  least: Autoplay is how a big library gets heard. A heart counts for a little.
+- **It leans a little to the favourites.** Among a close artist's tracks it prefers
+  the hearted and the often played, slightly: a track played fifteen times is twice as
+  likely as one never played. Until 2026-12-19 it leaned hard the other way (the least
+  played, "Autoplay is how a big library gets heard"), and Colby asked to try this
+  instead after living with it.
 - **It works offline**, from what is on disk.
 - **On by default, part of the full app** (`Access.Feature.autoplay`). A free copy's
   queue ends as it always did.
@@ -70,7 +73,7 @@ goes stale after a day, not 60s.**
 `TagIndex` (PlexKit, pure) is built from the artists and their tags: similar names
 resolved to library artists by folded title, and the style, mood and genre sets. With no
 tags saved (first run offline) every artist scores the same and Autoplay is a
-neglect-weighted shuffle of what can play.
+play-weighted shuffle of what can play.
 
 ## Picking (`AutoplayPicker`, PlexKit, pure, generator-injected)
 
@@ -91,7 +94,11 @@ for everyone else, who between them took most of the draws.
 twenty; it was ten until 2026-12-19, when an artist with three tracks came back every
 third): any track not in the queue, not
 vetoed, playable now, not played in the last day and not skipped more than played,
-drawn with weight `1 / (1 + plays)`, half again for a heart. The batch is then ordered
+drawn with weight `1 + log2(1 + plays) / 4`, half again for a heart (so 1 never played,
+2 at fifteen plays, 2.7 at a hundred; it was `1 / (1 + plays)` until 2026-12-19, eleven
+to one for the never played over ten plays). The plays are the listener's own
+(`viewCount`); the server's `ratingCount`, how popular a track is in the world, is not
+read. The batch is then ordered
 by `AppModel.shuffled`, the spread shuffle and seam repair every shuffle gets, with the
 queue's last track leading.
 
@@ -137,7 +144,7 @@ nothing isn't asked again for two minutes, unless the server has come or gone si
 
 ## Verification
 
-1. `make test`: seeds, ranking, the neglect weighting, vetoes and the tag decoding.
+1. `make test`: seeds, ranking, the play weighting, vetoes and the tag decoding.
 2. Simulator with `CTUNES_DEV_AUTOPLAY=last` and `CTUNES_DEV_NOWPLAYING=1`: an album
    rolls into twenty tracks; the divider shows; switching
    Autoplay off empties its section and the queue ends at the last track.

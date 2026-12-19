@@ -135,9 +135,15 @@ public enum AutoplayPicker {
         return draw(pool, count: count, using: &generator)
     }
 
-    /// Up to `count` of one artist's tracks, the less played the
+    /// Up to `count` of one artist's tracks, the more played a little
     /// likelier and a heart half again: nothing played in the last day,
-    /// nothing skipped more than it was played.
+    /// nothing skipped more than it was played. A little: the weight
+    /// grows with the logarithm of the plays, a quarter for each
+    /// doubling, so a track played fifteen times is twice as likely as
+    /// one never played, and a hundred plays is under three times. It
+    /// was `1 / (1 + plays)` until 2026-12-19, the never played eleven
+    /// times likelier than a track with ten plays, and what came up was
+    /// mostly what had been passed over.
     public static func tracks(
         from candidates: [PlexTrack], count: Int, now: Date = .now,
         using generator: inout some RandomNumberGenerator
@@ -145,7 +151,7 @@ public enum AutoplayPicker {
         let cutoff = Int(now.timeIntervalSince1970 - rest)
         let pool = candidates
             .filter { ($0.lastViewedAt ?? 0) < cutoff && ($0.skipCount ?? 0) <= ($0.viewCount ?? 0) }
-            .map { (item: $0, weight: ($0.isFavorite ? 1.5 : 1) / Double(1 + ($0.viewCount ?? 0))) }
+            .map { (item: $0, weight: ($0.isFavorite ? 1.5 : 1) * (1 + log2(Double(1 + max(0, $0.viewCount ?? 0))) / 4)) }
         return draw(pool, count: count, using: &generator)
     }
 
