@@ -39,6 +39,20 @@ final class SonicLibrary {
         didSet { UserDefaults.standard.set(smoothsShuffles, forKey: Self.smoothKey) }
     }
     private static let smoothKey = "sonic.smoothShuffles"
+    /// The full app is locked (`AppModel.locked`), and sound analysis is
+    /// part of it. Locked, nothing is read and nothing goes to or from
+    /// iCloud, and no track reads as analysed, so no shuffle is steered
+    /// and no menu or badge shows a reading. What was read is kept, here
+    /// and in iCloud, and counts again unlocked.
+    var locked = false {
+        didSet {
+            guard locked != oldValue, !locked else { return }
+            work()
+            sync()
+        }
+    }
+    /// Whether a shuffle is steered at all.
+    var steers: Bool { smoothsShuffles && !locked }
 
     enum Activity: Equatable {
         case idle
@@ -127,7 +141,8 @@ final class SonicLibrary {
     }
 
     func features(for track: PlexTrack, server: String?) -> TrackFeatures? {
-        server.flatMap { filed(track, server: $0) }.flatMap { features[$0] }
+        guard !locked else { return nil }
+        return server.flatMap { filed(track, server: $0) }.flatMap { features[$0] }
     }
 
     /// The key the track's features are under, if it has any: its GUID,
@@ -157,7 +172,7 @@ final class SonicLibrary {
     /// file twice.
     func backfill(server: String) {
         self.server = server
-        guard opened else { return }
+        guard opened, !locked else { return }
         guard backlog.isEmpty else { return work() }
         guard Date().timeIntervalSince(scanned) > 30 else { return }
         scanned = Date()
@@ -171,11 +186,11 @@ final class SonicLibrary {
     /// or a list someone is looking at the flow of. The rest follows,
     /// unless something holds it (`hold`).
     func consider(_ tracks: [PlexTrack], server: String, playing: Bool) {
-        guard opened else { return }
+        guard opened, !locked else { return }
         note(tracks, server: server)
         // A playing track already taken may be sitting in the backlog.
         let fresh = tracks.filter { track in
-            features(for: track, server: server) == nil
+            filed(track, server: server) == nil
                 && (playing || !taken.contains(track.localAnalysisKey(server: server)))
         }
         guard !fresh.isEmpty else { return }
@@ -268,6 +283,8 @@ final class SonicLibrary {
     }
 
     private func next() -> Job? {
+        // Locked, what is queued waits where it is.
+        guard !locked else { return nil }
         if !window.isEmpty { return window.removeFirst() }
         if !backlog.isEmpty, hold == nil { return backlog.removeFirst() }
         return nil
@@ -314,7 +331,7 @@ final class SonicLibrary {
     private func settle() {
         worker = nil
         current = nil
-        guard !backlog.isEmpty else {
+        guard !locked, !backlog.isEmpty else {
             activity = .idle
             return sync()
         }
@@ -364,7 +381,7 @@ final class SonicLibrary {
     /// a time, and once more after if asked meanwhile. Signed out of
     /// iCloud the store is only this device's, and nothing is lost.
     func sync() {
-        guard opened else { return }
+        guard opened, !locked else { return }
         guard exchange == nil else { return exchangeAgain = true }
         exchange = Task { [weak self] in
             repeat {

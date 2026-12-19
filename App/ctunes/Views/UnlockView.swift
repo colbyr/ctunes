@@ -100,7 +100,7 @@ struct UnlockView: View {
     }
 
     /// What the full app is, as the terms name it mid-sentence.
-    private static let gated = "mixes, listeners, downloads, CarPlay, widgets and the streaming quality setting"
+    private static let gated = "mixes, listeners, sound analysis, downloads, CarPlay, widgets and the streaming quality setting"
 
     /// The trial's terms, said before it starts and kept in view after.
     private var terms: String {
@@ -113,7 +113,7 @@ struct UnlockView: View {
         case .trial(let ends):
             return "The trial ends \(ends.formatted(date: .long, time: .omitted)). After that, \(Self.gated) stop until \(unlock). Music already downloaded keeps playing."
         case .expired:
-            return "Mixes, listeners, downloads, CarPlay, widgets and the streaming quality setting are off until \(unlock). Music already downloaded keeps playing, and you can still browse and stream your library."
+            return "Mixes, listeners, sound analysis, downloads, CarPlay, widgets and the streaming quality setting are off until \(unlock). Music already downloaded keeps playing, and you can still browse and stream your library."
         }
     }
 

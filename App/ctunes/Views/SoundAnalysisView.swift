@@ -95,11 +95,7 @@ struct SoundAnalysisList: View {
             }
             .padding(.vertical, 6)
         } footer: {
-            // Downloads are part of the full app; the analysis isn't.
-            Text((model.locked
-                ? "Tracks are analyzed on this device as they play."
-                : "Tracks are analyzed on this device as they play and once they are downloaded.")
-                + " The results sync through iCloud, so your other devices don't repeat the work.")
+            Text("Tracks are analyzed on this device as they play and once they are downloaded. The results sync through iCloud, so your other devices don't repeat the work.")
         }
     }
 
@@ -137,9 +133,7 @@ struct SoundAnalysisList: View {
 
     private var emptySection: some View {
         Section {
-            Text(model.locked
-                ? "Nothing in this library has been analyzed yet. Play an album."
-                : "Nothing in this library has been analyzed yet. Play an album or download one.")
+            Text("Nothing in this library has been analyzed yet. Play an album or download one.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

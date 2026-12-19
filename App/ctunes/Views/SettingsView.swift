@@ -77,7 +77,7 @@ struct SettingsSheet: View {
             // `storage` lands on the Storage page, for simulator checks.
             switch ProcessInfo.processInfo.environment["CTUNES_DEV_SETTINGS"] {
             case "storage": path.append(Page.storage)
-            case "sound": path.append(Page.sound)
+            case "sound": if model.permitted(.soundAnalysis) { path.append(Page.sound) }
             case "full": path.append(Page.fullVersion)
             default: break
             }
@@ -342,17 +342,34 @@ struct SettingsSheet: View {
                     }
                 }
             }
-            NavigationLink(value: Page.sound) {
-                HStack(spacing: 12) {
-                    Image(systemName: "waveform")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Sound Analysis")
-                        Text(soundSummary)
-                            .font(.caption).foregroundStyle(.secondary)
+            // Part of the full app: locked, the row is the Listeners
+            // row's, a lock where the chevron was, raising the offer.
+            if model.locked {
+                Button { model.permitted(.soundAnalysis) } label: {
+                    HStack(spacing: 12) {
+                        soundRow
+                        Spacer(minLength: 0)
+                        Image(systemName: "lock.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
                     }
                 }
+                .foregroundStyle(.primary)
+            } else {
+                NavigationLink(value: Page.sound) { soundRow }
+            }
+        }
+    }
+
+    private var soundRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "waveform")
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Sound Analysis")
+                Text(soundSummary)
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }

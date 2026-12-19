@@ -388,10 +388,9 @@ points at 77%, so a 1400pt Mac window is ~1818 iPad points.
 
 **The full app is a purchase** (`Purchases.swift`, `Access` in PlexKit,
 `UnlockView.swift`, `notes/payments.md`): browsing and streaming at the
-original quality are free for good, and so are hearts, Siri and sound
-analysis; mixes,
-listeners, downloads, CarPlay, the widgets and the streaming quality
-setting (`Access.Feature`, in the order the offer lists them) are free
+original quality are free for good, and so are hearts and Siri; mixes,
+listeners, sound analysis, downloads, CarPlay, the widgets and the
+streaming quality setting (`Access.Feature`, in the order the offer lists them) are free
 for a 14-day trial and then one non-consumable. `AppRuntime.purchases` reads StoreKit
 (`AppTransaction` for a copy bought while the app had a price,
 `Transaction.latest(for:)` for the two products) into `Access.Facts`, kept
@@ -867,9 +866,14 @@ copy of a track stands), at launch, on a change from outside, when the
 analyser runs dry and every two minutes of a long run; a later build's
 pack is left alone. **Reset is every device's**: it dates itself in
 `sonic.reset` and removes the packs, and a device that hears drops what
-it read before that date. **None of it is part of the purchase**: the
-analysis, the sync, the page, the badges and the steering run the same
-locked. What shows: the track menu's last line before
+it read before that date. **All of it is part of the full app**
+(`Access.Feature.soundAnalysis`, `SonicLibrary.locked`, which
+`model.locked` sets): locked, nothing is read and nothing goes to or
+from iCloud, and no track reads as analysed (`features(for:)` is nil),
+so every shuffle is the plain one and the menu line and the badges are
+gone; Settings' row wears a lock where the chevron was and raises the
+offer, as Play Similar does. What was read is kept, here and in iCloud,
+and counts again unlocked. What shows: the track menu's last line before
 anything destructive ("118 BPM · E minor", a disabled item), the
 playlist editor's `FlowBadge` in the ···'s place, and Settings' Sound
 Analysis page (`SoundAnalysisView.swift`, the row under Storage):

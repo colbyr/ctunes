@@ -241,10 +241,21 @@ What shows:
 - **Play Similar** in the track menu, only for a track the server has analysed: the
   track, then `/nearest`, under every veto.
 
-**None of it is part of the purchase** (decided 2026-12-18): the analysis, the sync,
-the page, the menu line, the badges and the steering of every shuffle run the same
-with the full app locked. Locked, the downloads already on disk are still read, and
-the page's copy leaves downloading out, since that is what the lock stops.
+**All of it is part of the full app** (decided 2026-12-18, `Access.Feature.soundAnalysis`):
+free for the trial, then the unlock. `model.locked` sets `SonicLibrary.locked`, and
+locked:
+
+- nothing is read (the queues wait where they are) and nothing goes to or from
+  iCloud;
+- no track reads as analysed (`features(for:)` and `flow` answer nil), so the menu
+  line and the badges are gone and every shuffle is the plain one (`steers`);
+- Settings' Sound Analysis row keeps its place and its count and wears a lock where
+  the chevron was, raising the offer, as the Listeners row does;
+- Play Similar raises the offer too: it is the server's analysis, not the phone's,
+  but it is sonic and it shipped with the rest.
+
+What a trial read is kept, in `Sonic.sqlite` and in iCloud, and counts again the
+moment the app unlocks, when the window and the downloads are offered again.
 
 Verified in the simulator: an album played (`CTUNES_DEV_AUTOPLAY`) had each track read
 as the prefetch landed it, matching the command line (Subterranean Homesick Alien 101
@@ -265,6 +276,14 @@ drew the same tempo range and keys; the launch after exchanged nothing.
 every record dropped, the 21 packs removed, the pinned playlist's 22 tracks queued and
 read again, two packs going up two minutes in. **Two real devices have not been
 tried.**
+
+The lock was run with an expired trial (a tester override written to the simulator's
+defaults, its notice already shown): the launch logged the store opening and nothing
+else, a favorites shuffle logged no steering, and `CTUNES_DEV_SETTINGS=sound` raised
+the offer, seven rows now, in place of the page. With the override removed the next
+launch read a waiting download, sent a pack up and steered the same shuffle (43 of
+156 analysed, 6 rough handovers to 0). The locked row in Settings sits under the fold
+and was not seen; it is the Listeners row's code.
 
 ## Shuffles and Mix Albums
 

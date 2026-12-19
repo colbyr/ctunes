@@ -12,8 +12,9 @@ private let log = Logger(subsystem: "com.colbyr.ctunes", category: "Sonic")
 /// shuffle put it.
 ///
 /// A track nobody has analysed is never rough and never moved for it,
-/// so with nothing analysed, or the Tester section's switch off, these
-/// are the plain shuffles. Hand them tracks already filtered: a track
+/// so with nothing analysed these are the plain shuffles, as they are
+/// with the full app locked (sound analysis is part of it) or the
+/// Tester section's switch off. Hand them tracks already filtered: a track
 /// dropped afterwards leaves a seam nobody looked at.
 extension AppModel {
     /// Spread-shuffled by artist then album. `leading` plays first and
@@ -28,7 +29,7 @@ extension AppModel {
     /// left first: what the Now Playing shuffle is refined by, where a
     /// track can be in the queue twice and the playing one stays put.
     func seamOrder(_ tracks: [PlexTrack]) -> [Int] {
-        guard sonic.smoothsShuffles, tracks.count > 2, let server = library?.serverIdentifier else {
+        guard sonic.steers, tracks.count > 2, let server = library?.serverIdentifier else {
             return Array(tracks.indices)
         }
         let items = tracks.map { (artist: $0.grandparentRatingKey ?? "", features: sonic.features(for: $0, server: server)) }
@@ -46,7 +47,7 @@ extension AppModel {
     /// with few of them to place it takes the best of `albumOrders`
     /// shuffles and repairs that.
     func albumShuffled(_ tracks: [PlexTrack]) -> [PlexTrack] {
-        guard sonic.smoothsShuffles, let server = library?.serverIdentifier else { return tracks.albumShuffled() }
+        guard sonic.steers, let server = library?.serverIdentifier else { return tracks.albumShuffled() }
         struct Album {
             let tracks: [PlexTrack]
             let artist: String

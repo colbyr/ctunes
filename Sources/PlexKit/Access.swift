@@ -3,9 +3,9 @@ import Foundation
 /// How much of the app this Apple ID gets (`notes/payments.md`). The app
 /// is free to download: browsing and streaming a library are free for
 /// good at the original quality, hearts and Siri with them, and mixes,
-/// listeners, downloads, CarPlay, the widgets and the streaming quality
-/// setting are the full app, free for a 14-day trial and then one
-/// purchase. The StoreKit reads live in the app target (`Purchases`);
+/// listeners, sound analysis, downloads, CarPlay, the widgets and the
+/// streaming quality setting are the full app, free for a 14-day trial
+/// and then one purchase. The StoreKit reads live in the app target (`Purchases`);
 /// what they add up to is worked out here, where it can be tested
 /// without a store.
 public enum Access: Codable, Equatable, Sendable {
@@ -24,7 +24,7 @@ public enum Access: Codable, Equatable, Sendable {
     /// What the trial covers and the free side doesn't, in the order
     /// the offer lists them: what only this app does first.
     public enum Feature: String, CaseIterable, Codable, Sendable {
-        case mixes, listeners, downloads, carPlay, widgets, streamingQuality
+        case mixes, listeners, soundAnalysis, downloads, carPlay, widgets, streamingQuality
     }
 
     /// What StoreKit knows, reduced to what the answer turns on. Saved

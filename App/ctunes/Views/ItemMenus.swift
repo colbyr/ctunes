@@ -133,8 +133,9 @@ struct LibraryActions {
 
     /// The track, then what the server's sonic analysis puts nearest it,
     /// nearest first, under every veto: they come from all over the
-    /// library.
+    /// library. Part of the full app with the rest of the sonic work.
     func playSimilar(to track: PlexTrack) async {
+        guard model.permitted(.soundAnalysis) else { return }
         guard let near = try? await model.library?.nearest(toTrack: track.ratingKey), !near.isEmpty else {
             return navigator.notice = "Nothing similar to \(track.title)."
         }

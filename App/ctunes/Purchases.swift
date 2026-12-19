@@ -7,9 +7,9 @@ import SwiftUI
 /// What this Apple ID has paid for, read from StoreKit and kept between
 /// launches (`notes/payments.md`). The app is free to download: browsing
 /// and streaming at the original quality are free for good, hearts and
-/// Siri with them, and mixes, listeners, downloads, CarPlay, the
-/// widgets and the streaming quality setting are the full app, free for
-/// 14 days and then one purchase.
+/// Siri with them, and mixes, listeners, sound analysis, downloads,
+/// CarPlay, the widgets and the streaming quality setting are the full
+/// app, free for 14 days and then one purchase.
 /// `Access` in PlexKit is what the reads add up to; this is the reads,
 /// the two products and the sheet that offers them.
 ///
@@ -520,6 +520,7 @@ extension Access.Feature {
         switch self {
         case .mixes: "Mixes"
         case .listeners: "Listeners"
+        case .soundAnalysis: "Sound Analysis"
         case .downloads: "Downloads"
         case .carPlay: "CarPlay"
         case .widgets: "Widgets"
@@ -531,6 +532,7 @@ extension Access.Feature {
         switch self {
         case .mixes: "Shuffle artists, albums and playlists together"
         case .listeners: "Hide what someone doesn't want to hear"
+        case .soundAnalysis: "Smoother shuffles, with tempo and key"
         case .downloads: "Albums, playlists and favorites, offline"
         case .carPlay: "Your library on the car's screen"
         case .widgets: "Your mixes on the Home and Lock Screen"
@@ -542,6 +544,7 @@ extension Access.Feature {
         switch self {
         case .mixes: "square.stack"
         case .listeners: "person.2"
+        case .soundAnalysis: "metronome"
         case .downloads: "arrow.down.circle"
         case .carPlay: "car"
         case .widgets: "square.grid.2x2"
@@ -553,7 +556,7 @@ extension Access.Feature {
     var needsFullApp: String {
         switch self {
         case .mixes, .listeners, .downloads, .widgets: "\(title) are part of the full app"
-        case .carPlay, .streamingQuality: "\(title) is part of the full app"
+        case .soundAnalysis, .carPlay, .streamingQuality: "\(title) is part of the full app"
         }
     }
 }

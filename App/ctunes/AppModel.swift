@@ -120,16 +120,18 @@ final class AppModel {
     private(set) var roster = ListenerRoster()
 
     /// The full app is locked (`Purchases`; set by the runtime, which owns
-    /// them). Mixes, listeners and downloads are part of it, and this is
-    /// what their screens read: locked, no veto applies and nobody reads
-    /// as listening (`ListenerRoster.locked`), the mix cards and the
-    /// builder raise the offer, and nothing reads as downloaded
-    /// (`Downloads.locked`).
+    /// them). Mixes, listeners, downloads and sound analysis are part of
+    /// it, and this is what their screens read: locked, no veto applies
+    /// and nobody reads as listening (`ListenerRoster.locked`), the mix
+    /// cards and the builder raise the offer, nothing reads as downloaded
+    /// (`Downloads.locked`), and no track reads as analysed
+    /// (`SonicLibrary.locked`).
     var locked = false {
         didSet {
             guard locked != oldValue else { return }
             roster.locked = locked
             downloads.locked = locked
+            sonic.locked = locked
         }
     }
     /// Asks whether a part of the full app may be used. False has already

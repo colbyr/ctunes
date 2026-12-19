@@ -132,6 +132,8 @@ final class AppRuntime {
             #endif
             for await (server, window) in Observations({ () -> (String?, [PlexTrack]) in
                 _ = model.downloads.generation
+                // Unlocked, what is playing and down is offered again.
+                _ = model.locked
                 let window = [player.currentTrack].compactMap { $0 } + player.queue.upcoming.prefix(3).map(\.item)
                 return (model.library?.serverIdentifier, window)
             }) {
