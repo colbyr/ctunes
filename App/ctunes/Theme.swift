@@ -78,12 +78,13 @@ extension Color {
     })
     /// The trial's last days, on its ring: past amber, short of an error.
     static let closing = dynamic(light: 0xC2410C, dark: 0xF28B50)
-    /// The playlist editor's flow badge: a handover that lands in the
-    /// next track's key, and one that clashes with it. In between is the
-    /// amber. `flowInk` is the glyph on either.
-    static let flowSmooth = dynamic(light: 0x3F8F4F, dark: 0x7FCB8C)
-    static let flowClash = dynamic(light: 0xC0392B, dark: 0xF07A6E)
-    static let flowInk = dynamic(light: 0xFFFFFF, dark: 0x1E1814)
+    /// The Sound Analysis page's findings, a color each beside the
+    /// amber of how far along it is: tempo, key, starts and endings.
+    /// Dark by day and bright by night as `accentText` is, so `pillInk`
+    /// reads on any of them.
+    static let analysisTempo = dynamic(light: 0x3A68AD, dark: 0x8FB4EE)
+    static let analysisKey = dynamic(light: 0x7B4FA6, dark: 0xC6A4EA)
+    static let analysisShape = dynamic(light: 0x23786A, dark: 0x7CD0BC)
     /// Amber as a glyph on a filled pill, which is ink by day and cream
     /// by night: the reverse of `accentText`.
     static let pillAccent = dynamic(light: 0xF2B33D, dark: 0x9A5F0F)
@@ -139,9 +140,10 @@ extension View {
     /// The same, washed at the top with the art's own color: the album and
     /// Now Playing screens take their ground from the cover on show.
     /// `mapped` takes the whole sleeve's colors, not its one.
-    func artworkBackground(_ url: URL?, mapped: Bool = false) -> some View {
+    /// `scrollsAway` moves the wash off with the top of the page.
+    func artworkBackground(_ url: URL?, mapped: Bool = false, scrollsAway: Bool = false) -> some View {
         scrollContentBackground(.hidden)
-            .modifier(ArtworkGround(url: url, mapped: mapped))
+            .modifier(ArtworkGround(url: url, mapped: mapped, scrollsAway: scrollsAway))
             .listRowSeparatorTint(.divider)
     }
 

@@ -19,6 +19,30 @@ struct PlayQueueTests {
         #expect(moved == [false, false, false, false])
     }
 
+    @Test("a drag reorders what is to come and leaves the rest where it was")
+    func movesUpcoming() {
+        var q = PlayQueue(["a", "b", "c", "d", "e"], startingAt: 1)
+        // Up next is c d e: e to the top.
+        q.moveUpcoming(fromOffsets: [2], toOffset: 0)
+        #expect(items(q) == ["a", "b", "e", "c", "d"])
+        #expect(q.current == "b")
+        // The first to the end, the destination counted before the move.
+        q.moveUpcoming(fromOffsets: [0], toOffset: 3)
+        #expect(items(q) == ["a", "b", "c", "d", "e"])
+        // Out of range, or with nothing to come, nothing happens.
+        q.moveUpcoming(fromOffsets: [7], toOffset: 0)
+        q.moveUpcoming(fromOffsets: [0], toOffset: 9)
+        #expect(items(q) == ["a", "b", "c", "d", "e"])
+        var last = PlayQueue(["a"], startingAt: 0)
+        last.moveUpcoming(fromOffsets: [0], toOffset: 0)
+        #expect(items(last) == ["a"])
+        // Shuffle is still undone to the order it began from.
+        q.shuffle()
+        q.moveUpcoming(fromOffsets: [0], toOffset: 2)
+        q.unshuffle()
+        #expect(items(q) == ["a", "b", "c", "d", "e"])
+    }
+
     @Test("start index is clamped into range")
     func clamps() {
         #expect(PlayQueue(["a", "b"], startingAt: -3).currentIndex == 0)

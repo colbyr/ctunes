@@ -128,14 +128,14 @@ struct NowPlayingView: View {
                             stripListHeight = size.height
                             fitStripArt()
                         }
-                        .artworkBackground(artworkURL, mapped: true)
+                        .artworkBackground(artworkURL, mapped: true, scrollsAway: true)
                         .hostsRoutePicker(routePicker, when: true)
                         .toolbar { stripItems }
                         .navigationBarTitleDisplayMode(.inline)
                 }
             } else {
                 scrollingList
-                    .artworkBackground(artworkURL, mapped: true)
+                    .artworkBackground(artworkURL, mapped: true, scrollsAway: true)
             }
         case .column:
             // The phone's screen beside the browser: the same hierarchy,
@@ -147,7 +147,7 @@ struct NowPlayingView: View {
             // browser, and the column's content ran 335pt wide in a 475pt
             // column.
             scrollingList
-                .artworkBackground(artworkURL, mapped: true)
+                .artworkBackground(artworkURL, mapped: true, scrollsAway: true)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { columnSize = $0 }
         case .fullScreen:
             // The header lives outside the List on purpose. A List row whose
@@ -256,6 +256,12 @@ struct NowPlayingView: View {
         let appended = player.autoplayEntries
         let firstAppended = upcoming.first { appended.contains($0.id) }?.id
         let filling = autoplay.isFilling
+        // The track each entry follows, for a tester's ears.
+        let ears = model.sonic.showsQueueClashes && AppRuntime.shared.purchases.showsTester
+        let entries = Array(upcoming)
+        let before = Dictionary(uniqueKeysWithValues: zip(entries, [player.currentTrack] + entries.map(\.item))
+            .map { ($0.id, $1) })
+        let server = model.library?.serverIdentifier
 
         return Section {
             if ended {
@@ -263,7 +269,10 @@ struct NowPlayingView: View {
             } else if upcoming.isEmpty, !filling {
                 Text("Last track").foregroundStyle(.secondary)
             }
-            ForEach(upcoming) { entry in
+            ForEach(entries) { entry in
+                // The divider is part of the row it heads, not a row of
+                // its own: a drag counts in entries.
+                VStack(alignment: .leading, spacing: 0) {
                 if entry.id == firstAppended { autoplayDivider }
                 HStack(spacing: 0) {
                     Button { player.jump(to: entry) } label: {
@@ -285,12 +294,17 @@ struct NowPlayingView: View {
                             }
                         }
                         .padding(.leading, 20)
-                        .padding(.trailing, 8)
+                        .padding(.trailing, ears ? 8 : 20)
                         .padding(.vertical, 10)
                     }
                     .buttonStyle(.row)
-                    MoreButton { TrackMenu(model: model, track: entry.item, placement: .queued(entry)) }
-                        .padding(.trailing, 12)
+                    if ears {
+                        ClashEar(clash: (before[entry.id] ?? nil).flatMap {
+                            model.sonic.clash(from: $0, to: entry.item, server: server)
+                        })
+                        .padding(.trailing, 8)
+                    }
+                }
                 }
                 // Zero insets so the press highlight reaches the row edges;
                 // the label pads itself back to the standard inset.
@@ -302,6 +316,9 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            // No edit mode and no handles: a row is held and dragged. Its
+            // menu is the same long press, let go without moving.
+            .onMove { player.moveUpcoming(fromOffsets: $0, toOffset: $1) }
             if filling, !ended, firstAppended == nil {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -342,8 +359,6 @@ struct NowPlayingView: View {
             .padding(.leading, 20)
             .padding(.top, 14)
             .padding(.bottom, 4)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
             .accessibilityAddTraits(.isHeader)
     }
 

@@ -109,7 +109,7 @@ costing buyers").
   "should not be behind the pay wall" as written; the build after put it
   behind. Locked, nothing is analysed or synced, every shuffle is the
   plain spread shuffle, a track's menu has no tempo and key, the
-  playlist editor has no flow badges, Settings' Sound Analysis row
+  playlist editor has no clash ears, Settings' Sound Analysis row
   wears a lock and raises the offer, and so does Play Similar (the
   server's own sonic analysis, kept with the rest). What a trial read is
   kept, on the device and in iCloud, and counts again with the unlock.

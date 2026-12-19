@@ -154,7 +154,7 @@ struct PlaylistView: View {
         let rows = rows
         let siblings = rows.map(\.track)
         // Each row's badge is how it hands over to the row under it.
-        let following = Dictionary(zip(rows, rows.dropFirst()).map { ($0.id, $1.track) }) { first, _ in first }
+        let preceding = Dictionary(zip(rows.dropFirst(), rows).map { ($0.id, $1.track) }) { first, _ in first }
         return List {
             header
             // A row rather than an overlay, so it sits under the cards and
@@ -167,7 +167,7 @@ struct PlaylistView: View {
                 .moveDisabled(true)
                 .deleteDisabled(true)
             ForEach(rows) { row in
-                self.row(row, siblings: siblings, next: following[row.id])
+                self.row(row, siblings: siblings, previous: preceding[row.id])
                     .listRowBackground(Color.clear)
             }
             .onMove(perform: moveHandler)
@@ -344,7 +344,7 @@ struct PlaylistView: View {
         return parts.joined(separator: " · ")
     }
 
-    private func row(_ row: Row, siblings: [PlexTrack], next: PlexTrack?) -> some View {
+    private func row(_ row: Row, siblings: [PlexTrack], previous: PlexTrack?) -> some View {
         let track = row.track
         // Offline, a row with no file has nothing to play; a file left in
         // the cache root from an earlier play counts.
@@ -387,10 +387,11 @@ struct PlaylistView: View {
             .opacity(playable ? 1 : 0.35)
             .foregroundStyle(player.currentTrack?.id == track.id ? AnyShapeStyle(Color.accentText) : AnyShapeStyle(.primary))
             if editMode.isEditing {
-                // In the ···'s place while the rows move: how this track
-                // hands over to the next, once the phone has read both.
-                FlowBadge(flow: next.flatMap {
-                    model.sonic.flow(from: track, to: $0, server: model.library?.serverIdentifier)
+                // In the ···'s place while the rows move: an ear where
+                // the track before hands over to this one badly, once the
+                // phone has read both.
+                ClashEar(clash: previous.flatMap {
+                    model.sonic.clash(from: $0, to: track, server: model.library?.serverIdentifier)
                 })
             } else {
                 MoreButton { TrackMenu(model: model, track: track, placement: placement) }

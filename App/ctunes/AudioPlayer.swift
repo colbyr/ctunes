@@ -535,6 +535,20 @@ final class AudioPlayer {
         prefetch()
     }
 
+    /// A drag in Up Next, in the list's terms (`PlayQueue.moveUpcoming`).
+    /// What the listener placed is theirs, and so is everything ahead of
+    /// it: Autoplay's part of the queue starts after the last track they
+    /// put down.
+    func moveUpcoming(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        let before = queue.upcoming.map(\.id)
+        queue.moveUpcoming(fromOffsets: offsets, toOffset: destination)
+        let after = queue.upcoming.map(\.id)
+        guard after != before else { return }
+        let moved = Set(offsets.map { before[$0] })
+        if let last = after.lastIndex(where: moved.contains) { autoplayEntries.subtract(after[...last]) }
+        prefetch()
+    }
+
     func jump(to entry: PlayQueue<PlexTrack>.Entry) {
         guard let index = queue.index(of: entry.id), index != queue.currentIndex else { return }
         queue.jump(to: index)

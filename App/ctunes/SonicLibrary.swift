@@ -39,6 +39,13 @@ final class SonicLibrary {
         didSet { UserDefaults.standard.set(smoothsShuffles, forKey: Self.smoothKey) }
     }
     private static let smoothKey = "sonic.smoothShuffles"
+    /// Whether Up Next wears the playlist editor's ear on a rough
+    /// handover: the Tester section's switch, for hearing what a shuffle
+    /// left in.
+    var showsQueueClashes = UserDefaults.standard.bool(forKey: queueClashesKey) {
+        didSet { UserDefaults.standard.set(showsQueueClashes, forKey: Self.queueClashesKey) }
+    }
+    private static let queueClashesKey = "sonic.queueClashes"
     /// The full app is locked (`AppModel.locked`), and sound analysis is
     /// part of it. Locked, nothing is read and nothing goes to or from
     /// iCloud, and no track reads as analysed, so no shuffle is steered
@@ -159,12 +166,15 @@ final class SonicLibrary {
         track.parentRatingKey.map { "\(server)/\($0)" }
     }
 
-    /// How `track` hands over to `next`, nil until both are analysed or
-    /// when the pair has no key to go by.
-    func flow(from track: PlexTrack, to next: PlexTrack, server: String?) -> TrackTransition.Flow? {
-        guard let from = features(for: track, server: server), let to = features(for: next, server: server)
+    /// What is rough about `previous` handing over to `track`, by the
+    /// shuffles' own measure: nil when it is fine, or until both are
+    /// analysed.
+    func clash(from previous: PlexTrack, to track: PlexTrack, server: String?) -> SeamClash? {
+        guard let from = features(for: previous, server: server), let to = features(for: track, server: server)
         else { return nil }
-        return TrackTransition.flow(from: from, to: to)
+        let reasons = Seam.reasons(from: from, to: to)
+        guard !reasons.isEmpty else { return nil }
+        return SeamClash(reasons: reasons, previous: previous.title, previousKey: from.key?.name, key: to.key?.name)
     }
 
     /// Queues every download not analysed yet, once the backlog has run

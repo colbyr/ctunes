@@ -2,7 +2,7 @@
 
 Status: v1 built 2026-12-18. The phone reads tempo, key, loudness and how each track
 starts and ends off the files it already holds; the track menu shows tempo and key and
-the playlist editor a flow badge. Instruments, mood, a similarity embedding and fetching
+the playlist editor an ear on a clash. Instruments, mood, a similarity embedding and fetching
 audio just to analyse it are not built. Measured against the real server (PMS 1.43.6)
 and 161 tracks from it; the audio and the reference numbers stay under `build/sonic/`
 and are not checked in.
@@ -208,12 +208,21 @@ What shows:
 - **The track menu** ends with "118 BPM · E minor", a disabled item, once the track has
   been read. A tempo with confidence under 0.1 is left out: 12 of the 161 fell under it
   and half of those were wrong, four of the seven unrelated ones among them.
-- **The playlist editor**: in edit mode the ···'s slot is a `FlowBadge`, how that row
-  hands over to the one under it, and entering edit mode asks for every row with a file
-  at once. Rows with no file have no badge, so a playlist never played or downloaded
-  shows none. That is the main limit of v1.
+- **The playlist editor**: in edit mode the ···'s slot is a `ClashEar`, an amber ear on
+  a track that clashes with the one before it (`Seam.reasons`: the key, a jump in
+  loudness, or both), and a tap says which in a popover. A handover that is fine shows
+  nothing. Until 2026-12-19 every row wore a `FlowBadge`, a green or amber arrow or a
+  red exclamation mark for how it handed over to the row under it; Colby had them
+  out for the one mark worth a look. Entering edit mode asks for every row with a file
+  at once. Rows with no file have no ear, so a playlist never played or downloaded
+  shows none. That is the main limit of v1. The Tester section's Show Clashes in Up
+  Next puts the same ear on Now Playing's queue, to hear what a shuffle left in.
 - **Settings → Sound Analysis** (`SoundAnalysisView.swift`), the row under Storage.
-  It answers three things in order:
+  It answers two things in order (a third, the flow badges' legend, went with the
+  badges on 2026-12-19, as did the footers under each finding and the tempo's
+  subtitle; the card is headed "Tracks Analyzed", not the library's name; and each
+  finding has a color of its own, blue, violet and teal, where one amber throughout
+  read as drab):
   - *How far along is it.* The Storage page's card with the library for a whole:
     "319 of 1,262", the bar (full amber read, soft amber waiting), and one line under
     it only while there is work: "Analyzing · 8 waiting", or "Paused in Low Power
@@ -225,9 +234,9 @@ What shows:
     the next two over the circle of fifths, majors outside and relative minors
     inside, each wedge lit in proportion to its tracks. Linear, not a square root:
     the root evened ten keys into one tint and the commonest no longer stood out.
+    Every gap between wedges is one width (3pt), not one angle, which was three
+    times wider at the rim than by the centre.
     Starts and endings: two thin bars, the harder the edge the fuller the amber.
-  - *What is it for.* The flow badges' legend, which the editor has no room for, and
-    where the tempo and key of one track are.
   - Reset Sound Analysis at the foot forgets every record, every library's, on
     every device, and says so.
 
@@ -292,7 +301,7 @@ one the spread shuffle makes. A "smoothest path" order was ruled out first: it c
 the queue by key, undoes the spread by artist, and rests on a score that sequenced
 albums don't bear out (above).
 
-**A seam is rough** (`Seam.isRough`) when the key clashes, the flow badge's red, or the
+**A seam is rough** (`Seam.isRough`) when the key clashes, or the
 loudness jumps more than 6 LU. Tempo is left out: folded to an octave every pair is
 within a factor of 1.4 and the octave errors are still there.
 

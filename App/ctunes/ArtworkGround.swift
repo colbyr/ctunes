@@ -113,6 +113,13 @@ extension UIImage {
 struct ArtworkGround: ViewModifier {
     let url: URL?
     var mapped = false
+    /// The wash belongs to the top of a scrolling page and leaves with
+    /// it: behind Now Playing's art it is the sleeve's own light, and
+    /// still there behind the tenth row of Up Next it was just a color.
+    /// Followed here, in a state of the ground's own, so a scroll
+    /// redraws the wash and not the page.
+    var scrollsAway = false
+    @State private var scrolled: CGFloat = 0
     @State private var tint: ArtworkTint?
     @State private var map: [ArtworkTint]?
 
@@ -137,9 +144,16 @@ struct ArtworkGround: ViewModifier {
         let shownMap = mapped ? url.flatMap { ImageLoader.shared.cachedMap(for: $0) } ?? map : nil
         content
             .environment(\.artworkAccent, shown?.accent)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                // Pulled down past the top it stays put.
+                scrollsAway ? max(0, geometry.contentOffset.y + geometry.contentInsets.top) : 0
+            } action: { _, offset in
+                scrolled = offset
+            }
             .background {
                 ZStack {
                     ParchmentBackground()
+                    Group {
                     if let shownMap, shownMap.count == Self.meshPoints.count {
                         MeshGradient(
                             width: UIImage.mapSide, height: UIImage.mapSide,
@@ -160,6 +174,8 @@ struct ArtworkGround: ViewModifier {
                         .ignoresSafeArea()
                         .transition(.opacity)
                     }
+                    }
+                    .offset(y: -scrolled)
                 }
                 .animation(.easeInOut(duration: 0.6), value: shown)
                 .animation(.easeInOut(duration: 0.6), value: shownMap)

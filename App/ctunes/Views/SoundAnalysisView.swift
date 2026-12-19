@@ -8,22 +8,23 @@ import SwiftUI
 /// them (`SonicLibrary`, `notes/sonic-analysis.md`). The open library's
 /// tracks and no other's, the counts of what is waiting included.
 ///
-/// It answers three questions in order. How far along is it, and is it
+/// It answers two questions in order. How far along is it, and is it
 /// working: the Storage page's card, with the library for a whole. What
 /// did it find: tempo, key, and how tracks start and end, each as one
-/// takeaway over one small picture. And what is that for: the flow
-/// badges, which the playlist editor shows with no legend of its own.
+/// takeaway over one small picture, with no explaining under it.
 ///
-/// One amber throughout and nothing else: full where the tracks are,
-/// or for a hard edge, and fainter for what is fewer, gentler or still
-/// to come. The flow badges alone bring their own colors.
+/// A color a section (the amber for how far along, then
+/// `Color.analysisTempo`, `analysisKey` and `analysisShape`): one amber
+/// throughout read as drab. Within a section the color is full where
+/// the tracks are, or for a hard edge, and fainter for what is fewer,
+/// gentler or still to come.
 struct SoundAnalysisList: View {
     let model: AppModel
     @State private var confirmingReset = false
 
     private var sonic: SonicLibrary { model.sonic }
-    private static let mid = Color.accentText.opacity(0.62)
-    private static let soft = Color.accentText.opacity(0.32)
+    private static func mid(_ color: Color) -> Color { color.opacity(0.62) }
+    private static func soft(_ color: Color) -> Color { color.opacity(0.32) }
 
     var body: some View {
         let overview = sonic.overview(server: model.library?.serverIdentifier, albums: model.downloads.albums)
@@ -37,14 +38,13 @@ struct SoundAnalysisList: View {
                     if let top = overview.topKeys.first { keySection(overview, top: top) }
                     shapeSection(overview)
                 }
-                flowSection
                 if !sonic.features.isEmpty { resetSection }
             }
             .settingsBackground()
             .listSectionSpacing(.compact)
             .task {
                 #if DEBUG
-                // A section's name here (`tempo`, `key`, `shape`, `flow`),
+                // A section's name here (`tempo`, `key`, `shape`),
                 // not an offset: a grouped list in a sheet doesn't
                 // follow a `ScrollPosition`.
                 if let section = ProcessInfo.processInfo.environment["CTUNES_DEV_SCROLL"] {
@@ -77,7 +77,7 @@ struct SoundAnalysisList: View {
         return Section {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(model.selectedSection?.title ?? "Library")
+                    Text("Tracks Analyzed")
                         .font(.title2.weight(.semibold))
                     Spacer()
                     Text(overview.total > 0
@@ -88,14 +88,14 @@ struct SoundAnalysisList: View {
                 }
                 SegmentBar(height: 22, segments: [
                     (.accentText, Double(overview.analysed) / whole),
-                    (Self.soft, Double(overview.waiting) / whole),
+                    (Self.soft(.accentText), Double(overview.waiting) / whole),
                 ])
                 .accessibilityLabel("\(overview.analysed) of \(overview.total) tracks analyzed")
                 status(overview)
             }
             .padding(.vertical, 6)
         } footer: {
-            Text("Tracks are analyzed on this device as they play and once they are downloaded. The results sync through iCloud, so your other devices don't repeat the work.")
+            Text("Tracks are analyzed as they are played or downloaded.")
         }
     }
 
@@ -147,15 +147,13 @@ struct SoundAnalysisList: View {
     private func tempoSection(_ overview: SonicOverview, middle: ClosedRange<Int>) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
-                Takeaway(title: "\(middle.lowerBound)–\(middle.upperBound) BPM", detail: "Where half of the tracks sit")
-                TempoChart(bins: overview.tempoBins, middle: middle, soft: Self.soft)
+                Takeaway(title: "\(middle.lowerBound)–\(middle.upperBound) BPM")
+                TempoChart(bins: overview.tempoBins, middle: middle, color: .analysisTempo, soft: Self.soft(.analysisTempo))
             }
             .padding(.vertical, 6)
             .id("tempo")
         } header: {
             Text("Tempo")
-        } footer: {
-            Text("A track with no steady beat is left out, and a very fast or slow one can read at half or double time.")
         }
     }
 
@@ -163,7 +161,7 @@ struct SoundAnalysisList: View {
         let others = overview.topKeys.dropFirst().map(\.name)
         let detail = others.isEmpty
             ? "The most common key"
-            : "The most common key, then \(others.joined(separator: " and "))"
+            : "The most common key, followed by \(others.joined(separator: " and "))"
         return Section {
             VStack(alignment: .leading, spacing: 12) {
                 Takeaway(title: top.name.capitalizedFirst, detail: detail)
@@ -174,63 +172,29 @@ struct SoundAnalysisList: View {
             .id("key")
         } header: {
             Text("Key")
-        } footer: {
-            Text("Major keys outside, minor inside. Neighbors on the circle share most of their notes, which is what a green flow badge goes by.")
         }
     }
 
-    /// The harder the edge the fuller the amber: straight in and a cold
+    /// The harder the edge the fuller the color: straight in and a cold
     /// stop at full, a ring-out between, a build and a fade faint.
     private func shapeSection(_ overview: SonicOverview) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 18) {
                 ShapeBar(title: "Starts", parts: [
-                    ("Straight In", .accentText, overview.starts[.cold] ?? 0),
-                    ("Builds In", Self.soft, overview.starts[.gradual] ?? 0),
+                    ("Straight In", .analysisShape, overview.starts[.cold] ?? 0),
+                    ("Builds In", Self.soft(.analysisShape), overview.starts[.gradual] ?? 0),
                 ])
                 ShapeBar(title: "Ends", parts: [
-                    ("Stops Cold", .accentText, overview.ends[.cold] ?? 0),
-                    ("Rings Out", Self.mid, overview.ends[.ringOut] ?? 0),
-                    ("Fades Out", Self.soft, overview.ends[.fade] ?? 0),
+                    ("Stops Cold", .analysisShape, overview.ends[.cold] ?? 0),
+                    ("Rings Out", Self.mid(.analysisShape), overview.ends[.ringOut] ?? 0),
+                    ("Fades Out", Self.soft(.analysisShape), overview.ends[.fade] ?? 0),
                 ])
             }
             .padding(.vertical, 6)
             .id("shape")
         } header: {
             Text("Starts and Endings")
-        } footer: {
-            Text("A fade leaves no last chord, so the flow badge goes by the track's key instead.")
         }
-    }
-
-    // MARK: - What it is for
-
-    /// The badges' legend: the editor has no room for one.
-    private var flowSection: some View {
-        Section {
-            flowRow(.smooth, "Flows", "The ending sits in the next track's key, or one beside it")
-                .id("flow")
-            flowRow(.neutral, "Neutral", "A change of key, neither close nor far")
-            flowRow(.clash, "Clashes", "The next track's key is far from the ending")
-        } header: {
-            Text("Flow")
-        } footer: {
-            Text("Beside each track when you edit a playlist: how it hands over to the one below. It goes by key alone, so take it as a hint. A track's tempo and key are at the end of its ··· menu.")
-        }
-    }
-
-    private func flowRow(_ flow: TrackTransition.Flow, _ title: String, _ detail: String) -> some View {
-        HStack(spacing: 12) {
-            FlowBadge(flow: flow)
-                .frame(height: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail)
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private var resetSection: some View {
@@ -246,18 +210,20 @@ struct SoundAnalysisList: View {
 }
 
 /// A section's one finding, over its picture: the figure, then what the
-/// figure is.
+/// figure is where it doesn't say so itself.
 private struct Takeaway: View {
     let title: String
-    let detail: String
+    var detail: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.title3.weight(.semibold))
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            if let detail {
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -331,12 +297,13 @@ private struct ShapeBar: View {
     }
 }
 
-/// Tracks per 10 BPM. The bars that hold the middle half are full
-/// amber and the tails soft, so the range in the takeaway is the shape
+/// Tracks per 10 BPM. The bars that hold the middle half are the full
+/// color and the tails soft, so the range in the takeaway is the shape
 /// the eye lands on. No count axis: the shape is the point.
 private struct TempoChart: View {
     let bins: [Int]
     let middle: ClosedRange<Int>
+    let color: Color
     let soft: Color
 
     private struct Bar: Identifiable {
@@ -371,7 +338,7 @@ private struct TempoChart: View {
                 yStart: .value("Tracks", 0),
                 yEnd: .value("Tracks", bar.count)
             )
-            .foregroundStyle(bar.inMiddle ? Color.accentText : soft)
+            .foregroundStyle(bar.inMiddle ? color : soft)
             .clipShape(.rect(topLeadingRadius: 3, topTrailingRadius: 3))
         }
         .chartXScale(domain: domain)
@@ -389,8 +356,7 @@ private struct TempoChart: View {
 /// The circle of fifths, each key lit by how many tracks are in it:
 /// major keys round the outside, each one's relative minor inside it.
 /// Keys that share notes sit together, so a library that lives in a few
-/// related keys reads as one warm arc, and the flow badge's "beside" is
-/// a place on the page.
+/// related keys reads as one lit arc.
 ///
 /// A fixed size, not the row's width: a row whose height follows its
 /// width recurses in a `List` during a live resize on the Mac.
@@ -400,16 +366,20 @@ private struct KeyCircle: View {
     let minor: [Int]
 
     private static let diameter: CGFloat = 236
-    /// The outer ring, the inner ring, and the gap between wedges.
+    /// The outer ring, the inner ring, and the gap between any two
+    /// wedges: one width everywhere, between the rings and between
+    /// neighbours on a ring from its inner edge to its outer. A gap of so
+    /// many degrees was a wedge itself, three times as wide at the rim
+    /// as by the centre.
     private static let outer: ClosedRange<CGFloat> = 79...118
     private static let inner: ClosedRange<CGFloat> = 42...76
-    private static let gap = Angle.degrees(1.2)
+    private static let gap: CGFloat = 3
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let peak = Double(max(major.max() ?? 0, minor.max() ?? 0, 1))
-        // Where a wedge is full enough to need the other ink: the amber
+        // Where a wedge is full enough to need the other ink: the color
         // is dark by day and bright by night, so it turns sooner at night.
         let turn = colorScheme == .dark ? 0.5 : 0.85
         Canvas { context, size in
@@ -439,12 +409,16 @@ private struct KeyCircle: View {
         _ key: MusicalKey, level: Double, turn: Double, ring: ClosedRange<CGFloat>, at angle: Angle,
         centre: CGPoint, font: Font, in context: inout GraphicsContext
     ) {
-        let start = angle - .degrees(15) + Self.gap, end = angle + .degrees(15) - Self.gap
+        // Half the gap off each side, as an angle at each radius, so the
+        // wedge's sides run parallel to its neighbours'.
+        func inset(_ radius: CGFloat) -> Angle { .radians(asin(Self.gap / 2 / radius)) }
+        let start = angle - .degrees(15), end = angle + .degrees(15)
+        let (rim, hub) = (ring.upperBound, ring.lowerBound)
         var wedge = Path()
-        wedge.addArc(center: centre, radius: ring.upperBound, startAngle: start, endAngle: end, clockwise: false)
-        wedge.addArc(center: centre, radius: ring.lowerBound, startAngle: end, endAngle: start, clockwise: true)
+        wedge.addArc(center: centre, radius: rim, startAngle: start + inset(rim), endAngle: end - inset(rim), clockwise: false)
+        wedge.addArc(center: centre, radius: hub, startAngle: end - inset(hub), endAngle: start + inset(hub), clockwise: true)
         wedge.closeSubpath()
-        context.fill(wedge, with: .color(level == 0 ? Color.ink.opacity(0.06) : Color.accentText.opacity(0.1 + 0.9 * level)))
+        context.fill(wedge, with: .color(level == 0 ? Color.ink.opacity(0.06) : Color.analysisKey.opacity(0.1 + 0.9 * level)))
 
         let radius = (ring.lowerBound + ring.upperBound) / 2
         let point = CGPoint(x: centre.x + radius * cos(angle.radians), y: centre.y + radius * sin(angle.radians))

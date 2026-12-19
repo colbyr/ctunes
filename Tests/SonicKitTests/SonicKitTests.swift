@@ -324,6 +324,11 @@ struct SeamTests {
         #expect(!Seam.isRough(from: c, to: features(key: nil, loudness: nil)))
         #expect(!Seam.isRough(from: c, to: nil))
         #expect(!Seam.isRough(from: nil, to: c))
+        // And why: the key, how much louder or quieter, or both.
+        #expect(Seam.reasons(from: c, to: features(key: 6, loudness: -10)) == [.key])
+        #expect(Seam.reasons(from: c, to: features(key: 7, loudness: -17)) == [.loudness(-7)])
+        #expect(Seam.reasons(from: c, to: features(key: 6, loudness: -2)) == [.key, .loudness(8)])
+        #expect(Seam.reasons(from: c, to: features(key: 7, loudness: -10)).isEmpty)
     }
 
     /// An artist and a color: two of one color in a row is the rough

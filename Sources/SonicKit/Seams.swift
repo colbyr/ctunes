@@ -6,14 +6,29 @@ public enum Seam {
     /// record into a loud master.
     public static let loudnessJump = 6.0
 
-    /// A clash of key (the flow badge's red) or a jump in loudness. A
-    /// track nobody has analysed is never rough: there is nothing to go
-    /// by, so it stays where the shuffle put it.
+    /// Why a handover is rough, for the ear that says so beside a track.
+    public enum Reason: Sendable, Equatable {
+        /// What is ringing at the end is outside the next track's key.
+        case key
+        /// The next track is this many LU louder, or quieter if negative.
+        case loudness(Double)
+    }
+
+    /// A clash of key or a jump in loudness, or both. A track nobody has
+    /// analysed is never rough: there is nothing to go by, so it stays
+    /// where the shuffle put it.
+    public static func reasons(from: TrackFeatures?, to: TrackFeatures?) -> [Reason] {
+        guard let from, let to else { return [] }
+        var reasons: [Reason] = []
+        if TrackTransition.flow(from: from, to: to) == .clash { reasons.append(.key) }
+        if let before = from.loudness, let after = to.loudness, abs(before - after) > loudnessJump {
+            reasons.append(.loudness(after - before))
+        }
+        return reasons
+    }
+
     public static func isRough(from: TrackFeatures?, to: TrackFeatures?) -> Bool {
-        guard let from, let to else { return false }
-        if TrackTransition.flow(from: from, to: to) == .clash { return true }
-        if let before = from.loudness, let after = to.loudness, abs(before - after) > loudnessJump { return true }
-        return false
+        !reasons(from: from, to: to).isEmpty
     }
 }
 

@@ -381,7 +381,9 @@ washes with the whole sleeve instead** (`artworkBackground(_:mapped:)`):
 `UIImage.colorMap()`, four colors by four (eight showed the sleeve's
 shapes as streaks), as a `MeshGradient` under the same fade, each color
 at `ArtworkTint.mapWash`, stronger than the plain wash. The map is
-computed and kept like the tint, in `ArtworkMaps-v1.json`. The same tint
+computed and kept like the tint, in `ArtworkMaps-v1.json`, and where the
+header scrolls with the queue the wash scrolls off with it
+(`scrollsAway`). The same tint
 is the page's `artworkAccent` in the environment, pushed to a readable
 value for each appearance, and the hero cards take it in the amber's
 place (a sleeve with no hue keeps the amber). **Keep width-dependent rows out of `List`** on any screen that
@@ -895,21 +897,28 @@ gone; Settings' row wears a lock where the chevron was and raises the
 offer, as Play Similar does. What was read is kept, here and in iCloud,
 and counts again unlocked. What shows: the track menu's last line before
 anything destructive ("118 BPM · E minor", a disabled item), the
-playlist editor's `FlowBadge` in the ···'s place, and Settings' Sound
+playlist editor's `ClashEar` in the ···'s place, and Settings' Sound
 Analysis page (`SoundAnalysisView.swift`, the row under Storage):
 `SonicLibrary.overview(server:albums:)` for the open library as the
 Storage page's card (read of the library's tracks, a line under the bar
 while it works or is held), **the open library's tracks and no
 other's**, what is waiting and the Settings row's count included, then
 one takeaway over one picture
-each for tempo (a histogram, the middle half full amber), key (the
+each for tempo (a histogram, the middle half full), key (the
 circle of fifths, a `Canvas` at a fixed size, each wedge lit in
-proportion to its tracks) and how tracks start and end, then the flow
-badges' legend and Reset. **One amber on that page**, fainter for what
-is fewer or gentler; only the badges bring other colors. **The badge is how a row hands over to the one under
-it** (`TrackTransition.flow`): the chord still ringing at the end scored
-against the next track's key, a fade falling back to its own key's
-tonic chord; smooth from 0.3, a clash under -0.5. Opening the editor
+proportion to its tracks, **every gap between wedges one width**) and
+how tracks start and end, then Reset. No footers under the findings and
+no legend. **A color a section**: the amber for how far along, then
+`Color.analysisTempo`, `analysisKey` and `analysisShape`, fainter for
+what is fewer or gentler. **The ear marks a track that clashes with the
+one before it** (`ClashEar`, `SonicLibrary.clash`, `Seam.reasons`): the
+shuffles' own measure, a clash of key (the chord still ringing at the
+end scored against the next track's key, a fade falling back to its own
+key's tonic chord; a clash under -0.5) or a jump in loudness, and a tap
+says which in a popover. A handover that is fine shows nothing: the
+green, amber and red badges on every row went. The Tester section's
+Show Clashes in Up Next (`SonicLibrary.showsQueueClashes`) puts the same
+ear on Now Playing's queue. Opening the editor
 asks for every row's file at once. The thresholds describe key distance
 and are not tuned to anyone's ear: albums' own running orders score no
 better than random pairs. **Shuffles and Mix Albums are steered by
@@ -1213,11 +1222,11 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_ACCESS` | `fresh`, `trial`, `ending` (two minutes left), `expired` or `unlocked`: starts in that state of the trial with its notices not yet shown, so `fresh` puts the welcome sheet up and `expired` the "trial ended" one. The simulator has no App Store account, so without it the app is simply open. With `CTUNES_DEV_PIN` the download is turned away and the offer goes up, for an album already down as well, as a tap on its cover would; `CTUNES_DEV_MIX` and `CTUNES_DEV_LISTENERS_SHEET` are turned away the same way |
 | `CTUNES_DEV_TRIAL_BANNER` | `hidden` starts with the home screen's trial banner closed, leaving its chip in the bar; needs `CTUNES_DEV_ACCESS`, which otherwise puts the banner up |
 | `CTUNES_DEV_REVIEW` | `1` makes the rating request 15s after launch as if an album had just started, with the listening counted as done and no version as asked; the trial, the offer and what is on screen are still checked, logged under category `Review`. Needs `CTUNES_DEV_ACCESS=trial` or `unlocked`: the simulator's App Store never answers |
-| `CTUNES_DEV_SCROLL` | a point offset, scrolls the browse root, album, artist or Favorites page there once it loads, to see the collapsed title over artwork and the toolbar icons; on the Sound Analysis page a section's name instead (`tempo`, `key`, `shape`, `flow`), since a grouped list in a sheet doesn't follow a `ScrollPosition` |
+| `CTUNES_DEV_SCROLL` | a point offset, scrolls the browse root, album, artist or Favorites page there once it loads, to see the collapsed title over artwork and the toolbar icons; on the Sound Analysis page a section's name instead (`tempo`, `key`, `shape`), since a grouped list in a sheet doesn't follow a `ScrollPosition` |
 | `CTUNES_DEV_OFFLINE` | `1` skips discovery and opens the saved library with the connection unreachable; "Try again" and the retry timer connect for real |
 | `CTUNES_DEV_PIN` | `1` pins the `CTUNES_DEV_ALBUM` album once its tracks load; `artist` pins its artist; `track` pins its first track; `playlist` pins the `CTUNES_DEV_PLAYLIST` playlist once its items load |
 | `CTUNES_DEV_PLAYLIST` | `ratingKey\|title` pushes that playlist's page; `list` switches the browse root to the Playlists subject |
-| `CTUNES_DEV_PLAYLIST_EDIT` | `1` puts the `CTUNES_DEV_PLAYLIST` page in edit mode once its items load, where the flow badges show; with `CTUNES_DEV_PIN=playlist` the files come down and are analysed, logged under category `Sonic` |
+| `CTUNES_DEV_PLAYLIST_EDIT` | `1` puts the `CTUNES_DEV_PLAYLIST` page in edit mode once its items load, where the clash ears show; with `CTUNES_DEV_PIN=playlist` the files come down and are analysed, logged under category `Sonic` |
 | `CTUNES_DEV_MIX` | `edit` opens the first pinned mix's editor; `artist`, `album` or `playlist` pushes Quick Mix with that pool showing; `artist:2899,649` also preselects those ratingKeys as artists, and a bare `album:` starts with nothing selected instead of the saved picks. With `CTUNES_DEV_AUTOPLAY` set, the mix plays once the pool loads, as Shuffle unless `CTUNES_DEV_MIX_MODE=albums` |
 | `CTUNES_DEV_MIX_REVIEW` | `1` opens the mix bar's picks sheet once `CTUNES_DEV_MIX` has preselected picks |
 | `CTUNES_DEV_INTENT` | runs an intent on launch, before any screen loads, and logs the outcome under `os.Logger` category `Siri`: `favorites`, `rotation`, `resume`, `playlist:<name>` or `shuffle:<name>` run the App Shortcuts (the name matched as the entity query matches speech); `search:<query>` logs what `AudioSearchQuery` would hand Siri, `play:<query>` plays its best hit through `PlayAudioIntent`, `playshuffle:<query>` shuffled, `playnext:<query>` as Play Next, and a bare `play:` is "play music"; `mix:<title or id>` plays a shortcut through `PlayMixIntent`, the widgets' tap. Combine with `CTUNES_DEV_OFFLINE=1` for the saved-library path, or leave the token off for the signed-out error |

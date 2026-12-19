@@ -76,6 +76,23 @@ public struct PlayQueue<Item: Sendable>: Sendable {
         return true
     }
 
+    /// Reorders what is still to come, in a list's terms: `offsets` and
+    /// `destination` count from the first upcoming entry, the
+    /// destination as the list stood before the move. The current item
+    /// and everything behind it stay put, and so does the order shuffle
+    /// would be undone to.
+    public mutating func moveUpcoming(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        let start = currentIndex + 1
+        guard start < entries.count else { return }
+        var upcoming = Array(entries[start...])
+        guard offsets.allSatisfy(upcoming.indices.contains), (0...upcoming.count).contains(destination) else { return }
+        let moved = offsets.map { upcoming[$0] }
+        let before = offsets.count { $0 < destination }
+        for offset in offsets.reversed() { upcoming.remove(at: offset) }
+        upcoming.insert(contentsOf: moved, at: destination - before)
+        entries.replaceSubrange(start..., with: upcoming)
+    }
+
     /// Out of range is a no-op. Returns true when the current item changed.
     @discardableResult
     public mutating func jump(to index: Int) -> Bool {
