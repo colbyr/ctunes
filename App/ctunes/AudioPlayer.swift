@@ -104,6 +104,8 @@ final class AudioPlayer {
     /// loaded and prerolled, late enough that a file the window fetched
     /// during the track is there to find.
     private let armLead: Double = 20
+    /// And how close to the end is too late to queue it.
+    private let armFloor: Double = 1
     /// The library the queue was started from, swapped by `adopt` when the
     /// app goes offline or comes back, so timeline reports resume in place.
     private var library: (any LibrarySource)?
@@ -890,7 +892,12 @@ final class AudioPlayer {
         guard armed == nil, isPlaying, !hasEnded, let library,
               let item = playingItem, item.status == .readyToPlay,
               player.currentItem === item,
-              duration > 0, duration - currentTime <= armLead,
+              // Running, and not in its last second: a file queued behind
+              // an item that has already stopped at its end (a seek into
+              // the last moments of an MP3, or a download landing right
+              // then) is moved to by the player and left there paused.
+              player.timeControlStatus == .playing,
+              duration > 0, duration - currentTime <= armLead, duration - currentTime >= armFloor,
               let entry = entryAfterCurrent,
               case .local(let url) = library.availability(of: entry.item, quality: effectiveStreamQuality)
         else { return }
@@ -909,7 +916,7 @@ final class AudioPlayer {
                 self.disarm()
             }
         }
-        log.info("queued the next file \(self.duration - self.currentTime, format: .fixed(precision: 1))s before the end")
+        log.notice("queued the next file \(self.duration - self.currentTime, format: .fixed(precision: 1))s before the end")
     }
 
     /// Takes the queued item back out, so the end of the current one
@@ -976,6 +983,13 @@ final class AudioPlayer {
         reportTimeline(isPlaying ? .playing : .paused)
         prefetch()
         if armed.item.status == .failed { itemFailedToLoad(armed.item, url: armed.url) }
+        // The queued file went in as the last one stopped at its end: the
+        // player has moved on to it but not started it (measured), and
+        // nothing else would, since no status changes from here.
+        if isPlaying, player.timeControlStatus == .paused {
+            log.error("the queued file was left paused at the handover, starting it")
+            player.play()
+        }
     }
 
     /// An item reached its end. One the player has already left for the

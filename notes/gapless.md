@@ -67,6 +67,16 @@ report and the prefetch window to match, without touching the player.
   the track goes through `loadCurrentItem` as before (evict, stream).
 - A tick from the queued item with no end announced is also taken as
   the handover.
+- **Nothing is queued behind an item that has stopped.** A file
+  inserted after the current item has already reached its end (a seek
+  into the last moments of an MP3, whose audio ends ~30ms short of its
+  duration, or a download landing right then) is moved to by the player
+  and left paused at 0:00, with nothing to say so (measured on the bare
+  player; reported from a phone on a 320k MP3 album as a blip, then
+  silence under controls that said playing). So the file is queued only
+  while the player is running and more than a second from the end, and
+  a handover that finds the player paused starts it. Inside the last
+  second the track ends by hand, as before.
 
 ## What is still not gapless
 
