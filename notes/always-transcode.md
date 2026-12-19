@@ -151,6 +151,22 @@ is built by hand.
    to 3s from the end followed by the play-out did **not** record a play, for direct play
    or transcoded alike; the dev hook is not a substitute for a real listen here.
 
+7. **A start with no decision is taken once per track, then refused.** `start.m3u8` for a
+   track the server hasn't transcoded lately makes an "AdHoc" session and answers 200. The
+   next start for that track, under any session id and from any client identifier, is a
+   `400 Bad Request` for about three minutes (`Denying access due to session lacking
+   decision for transcode of key …` in the server's log), whether the first session was
+   stopped or abandoned; a failed download-queue job for the track starts
+   the same clock. `GET /music/:/transcode/universal/decision` with the same query first
+   and every start is taken (200, 200, back to back). The player reports the 400 as
+   `NSURLErrorDomain -1008` over `CoreMediaErrorDomain "HTTP 400"`, which read as a lost
+   connection: three instant retries, rediscovery, three more, and the second ask inside
+   the probe's throttle took the app offline. So `itemFailedToLoad` treats an HTTP status
+   as the server answering (`serverRefused`), and for a transcode asks for the decision
+   (`PlexLibrary.decisionURL(forStream:)`) and loads the same URL again: half a second
+   where there was a skipped track. Not asked before every start: the URL is chosen
+   synchronously, and the first start of a track needs none.
+
 ## Steps
 
 ### 1. `StreamQuality` in PlexKit

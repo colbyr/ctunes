@@ -85,6 +85,39 @@ report and the prefetch window to match, without touching the player.
   way (`watchHandedOverStart`): a hiccup where there was a stop. Each
   logs what the player said of itself, as an error, which the phone
   keeps: `log collect --device` after one shows which it was.
+- **A seek starts the handover over.** One in ten was still a stop,
+  after a scrub towards the end, and the phone's log of one was never
+  had. So `seek` takes the queued file back out, and the tick puts it
+  in again once the item is playing where it was put; a seek that lands
+  in the last five seconds (`seekRunway`) leaves the track to end by
+  hand, as every track did before any of this, and one into the last
+  half second (`endZone`) is the end, taken there and then. A seek is
+  made on `playingItem`, not on the player: in the moment before a
+  handover is recorded the player's item is the queued one, so a seek
+  sent to the player then is a seek of the next track, past its end
+  when that one is shorter. Found with the player already on the queued
+  file, a seek records the handover and is dropped. Its completion
+  reports a position only while its item is still the one playing: one
+  that landed late wrote the old track's time over the new one's (seen
+  in the simulator, 206.6s on a track just started), which is where
+  every reload after a failure starts.
+- **A queued file that failed stays out** (`unqueueable`). Queued again
+  on the next tick it failed again, twenty-five times a second, and
+  each round held the playing track back: its last second and a half
+  took five.
+- **And under all of it, the clock is watched** (`watchProgress`).
+  Every check above waits on a sign from the player, and the stops that
+  were left gave none. While `isPlaying` holds, the player's clock is
+  looked at every two seconds; stood still for two looks on the item
+  that should be playing (five for a file left `waiting`, which a slow
+  route looks like too), or with the player on no item or another one,
+  or run on a second past the end, the entry is put back: its end taken
+  if that is where it stopped, else loaded again where it was. Twice
+  with nothing moving in between and playback is marked paused, so the
+  button at least says what is happening. It logs "playing, and the
+  clock isn't where it should be" with the player's state, as an error.
+  A buffering stream is `watchForStall`'s and a failed item its
+  retries'.
 
 ## What is still not gapless
 
@@ -99,6 +132,8 @@ report and the prefetch window to match, without touching the player.
 - **Tracks of different sample rates** (measured ~80ms between a 44.1
   and a 48kHz FLAC): the output is reconfigured.
 - **Repeat one**, and repeat all on a queue of one: a seek to zero.
+- **A track scrubbed into its last five seconds** ends by hand, the
+  90 to 135ms above.
 - **A streamed FLAC that was seeked** still ends by the clock fallback,
   up to a second late.
 - AirPlay and Bluetooth are the route's business.

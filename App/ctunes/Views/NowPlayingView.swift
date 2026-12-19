@@ -703,7 +703,7 @@ struct NowPlayingView: View {
 /// header and the whole of Up Next on every tick.
 struct NowPlayingScrubber: View {
     @Environment(AudioPlayer.self) private var player
-    /// Held while dragging so the slider doesn't fight the time observer.
+    /// Where the thumb is held: under a finger, then until the seek lands.
     @State private var scrubbing: Double?
 
     var body: some View {
@@ -716,23 +716,11 @@ struct NowPlayingScrubber: View {
         let shown = min(scrubbing ?? elapsed, total)
 
         return VStack(spacing: 4) {
-            Slider(
-                value: Binding(
-                    get: { shown },
-                    set: { scrubbing = $0 }
-                ),
-                in: 0...total,
-                onEditingChanged: { editing in
-                    if editing {
-                        // Pin the starting point so the thumb doesn't fight the
-                        // time observer mid-drag.
-                        scrubbing = scrubbing ?? elapsed
-                    } else {
-                        if let target = scrubbing { commitScrub(target) }
-                    }
-                }
-            )
-            .tint(Color.amber)
+            ScrubSlider(value: shown, total: total, entry: player.queue.currentEntry?.id) {
+                scrubbing = $0
+            } onRelease: {
+                commitScrub($0)
+            }
             HStack {
                 Text(TracksView.duration(shown))
                 Spacer()
@@ -748,31 +736,140 @@ struct NowPlayingScrubber: View {
         // Keyed on the queue entry, not the track: two adjacent copies of the
         // same track share a ratingKey and would otherwise not reset it.
         .onChange(of: player.queue.currentEntry?.id) { scrubbing = nil }
-        // A backstop for `onEditingChanged(false)`, which the seek above
-        // hangs on: when the slider never reports the end of a drag the
-        // thumb stays parked where it was dropped and the player is
-        // untouched. A thumb that has sat still this long is a seek either
-        // way; one still on the playing position is a touch that hasn't
-        // moved yet.
-        .task(id: scrubbing) {
-            guard let target = scrubbing else { return }
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            guard abs(target - player.currentTime) > 1 else {
-                scrubbing = nil
-                return
-            }
-            commitScrub(target)
-        }
     }
 
     /// The thumb stays pinned until the seek lands: released at once it
     /// flashed back to the old time for the length of the seek. A drag
     /// begun in the meantime has moved `scrubbing` and keeps it.
     private func commitScrub(_ target: Double) {
+        scrubbing = target
         player.seek(to: target) {
             if scrubbing == target { scrubbing = nil }
         }
+    }
+}
+
+/// The system slider, for the two things the scrubber needs to know and
+/// SwiftUI's `Slider` doesn't say: when the finger lifts, and that it is
+/// still down.
+///
+/// Playback moves when the thumb is let go and not before. `Slider`
+/// sometimes never reported the end of a drag, so a thumb that had sat
+/// still for 400ms was taken for one and seeked, which a finger resting
+/// on it is too: the track jumped under a thumb still being held, and
+/// jumped back to it each time it played on a second.
+///
+/// And a drag is of the track it began on. Held through a track change
+/// the thumb used to carry over at the same spot on the rail, the last
+/// seconds of the new track when that was where the old one was being
+/// scrubbed, and seek it there. Now that touch is dead until it lifts:
+/// the thumb goes back to the clock and letting go does nothing.
+private struct ScrubSlider: UIViewRepresentable {
+    /// Where the thumb sits with no finger on it.
+    let value: Double
+    let total: Double
+    let entry: Int?
+    /// Where the finger has the thumb, and nil when it lifts without
+    /// having moved it.
+    let onDrag: (Double?) -> Void
+    let onRelease: (Double) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UISlider {
+        let slider = UISlider()
+        slider.minimumTrackTintColor = UIColor(Color.amber)
+        let coordinator = context.coordinator
+        slider.addTarget(coordinator, action: #selector(Coordinator.touchDown), for: .touchDown)
+        slider.addTarget(coordinator, action: #selector(Coordinator.valueChanged), for: .valueChanged)
+        // A cancelled touch is a lift like any other: the thumb is where
+        // it was left either way.
+        slider.addTarget(
+            coordinator, action: #selector(Coordinator.touchUp),
+            for: [.touchUpInside, .touchUpOutside, .touchCancel]
+        )
+        #if DEBUG
+        if let script = ProcessInfo.processInfo.environment["CTUNES_DEV_SCRUB"] {
+            coordinator.rehearse(script, on: slider)
+        }
+        #endif
+        return slider
+    }
+
+    func updateUIView(_ slider: UISlider, context: Context) {
+        let coordinator = context.coordinator
+        if coordinator.parent.entry != entry, coordinator.held { coordinator.dead = true }
+        coordinator.parent = self
+        slider.maximumValue = Float(total)
+        // Under a live finger the thumb is the slider's own.
+        if !coordinator.held || coordinator.dead { slider.value = Float(value) }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var parent: ScrubSlider
+        var held = false
+        var moved = false
+        /// The track changed under the finger: nothing more comes of it.
+        var dead = false
+
+        init(_ parent: ScrubSlider) { self.parent = parent }
+
+        @objc func touchDown(_ slider: UISlider) {
+            held = true
+            moved = false
+            dead = false
+            parent.onDrag(Double(slider.value))
+        }
+
+        @objc func valueChanged(_ slider: UISlider) {
+            if dead {
+                slider.value = Float(parent.value)
+            } else if held {
+                moved = true
+                parent.onDrag(Double(slider.value))
+            } else {
+                // No touch behind it: VoiceOver's swipe, a key on a Mac.
+                parent.onRelease(Double(slider.value))
+            }
+        }
+
+        @objc func touchUp(_ slider: UISlider) {
+            let live = held && !dead
+            held = false
+            dead = false
+            guard live else { return }
+            // A touch that never moved the thumb isn't a seek.
+            if moved {
+                parent.onRelease(Double(slider.value))
+            } else {
+                parent.onDrag(nil)
+            }
+        }
+
+        #if DEBUG
+        /// `CTUNES_DEV_SCRUB`: a finger for the simulator. Five seconds
+        /// after the scrubber appears it takes the thumb to that fraction
+        /// of the rail and holds it there, moving the way a resting finger
+        /// does, for the seconds given (for good with none), then lifts.
+        func rehearse(_ script: String, on slider: UISlider) {
+            let parts = script.split(separator: ":").compactMap { Double($0) }
+            guard let fraction = parts.first else { return }
+            Task { [weak slider] in
+                try? await Task.sleep(for: .seconds(5))
+                guard let slider else { return }
+                touchDown(slider)
+                let lift = parts.count > 1 ? ContinuousClock.now + .seconds(parts[1]) : nil
+                while lift.map({ ContinuousClock.now < $0 }) ?? true {
+                    slider.value = slider.maximumValue * Float(fraction)
+                    valueChanged(slider)
+                    try? await Task.sleep(for: .milliseconds(200))
+                    guard slider.window != nil else { return }
+                }
+                touchUp(slider)
+            }
+        }
+        #endif
     }
 }
 

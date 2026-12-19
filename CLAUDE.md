@@ -557,7 +557,17 @@ its exact end from its STREAMINFO block (`FLACStreamInfo`,
 `forwardPlaybackEndTime`), and a streamed one falls to the periodic time
 observer, which treats `currentTime >= duration` as the end, guarded by a
 per-item flag. Not `duration - 0.25`, which cut the tail off one track in
-four. **iOS
+four. **A seek is made on `playingItem` and starts the handover over**
+(`notes/gapless.md`): the queued file comes out and goes back in on a
+tick, a seek that lands in the last five seconds leaves the track to end
+by hand, one into the last half second is the end, and a completion that
+lands after its track has gone reports no position. **While `isPlaying`
+holds, the player's clock has to move** (`watchProgress`): every other
+watch waits on a sign from the player, and the stops that kept coming
+back gave none. Stood still on the playing item, on no item or on
+another one, the entry is put back (its end taken, or loaded again where
+it was) twice, then marked paused; a buffering stream stays
+`watchForStall`'s. **iOS
 stops the player silently when Siri, a call or a car's voice assistant takes
 the audio**, so `AudioPlayer` observes `AVAudioSession.didBecomeInactiveNotification`
 (a `.system` source marks the player paused) and `resumptionRecommendationNotification`
@@ -846,7 +856,27 @@ streaming quality; the pump serves the window before the pin queue, and
 root is renamed, never fetched twice, when it is as good as the pin asks.
 A local item that fails to load is evicted and re-loaded from the stream
 URL, or skipped offline. Keep the stream fallback and the `-1005` retry:
-the cache is an optimisation, never the only path.
+the cache is an optimisation, never the only path. **A file the player
+can't read is mended or transcoded, never skipped while the server can
+play it, and never a reason to ask where the server is** (`unreadable`).
+A library kept at home has files named for one format and holding
+another. The one found here, an M4A named `.mp3` with an ID3v2 tag written
+in front of it, is opened by neither of AVFoundation's parsers (-11849,
+whatever MIME type it is told) and plays as it is once the tag is gone:
+a cached original that fails to load, playing or queued, has it removed
+where it lies (`LeadingID3Tag`) and is loaded again, gapless from then on.
+One that still can't be read is evicted and its part remembered
+(`transcodeOnly`, by `cachePath`, so a file fixed on the server is the
+original again): it streams through the transcoder at 320k whatever the
+setting or the lock, and is left out of the prefetch window. An original
+*stream* that fails to decode twice goes through the transcoder for that
+play only; the cache has the file by the next one. Retried and reported
+as a lost connection instead, that one file was ten seconds of silence
+under a playing button, and the second report inside the probe's throttle
+took the app offline. **An HTTP status is the server answering**
+(`serverRefused`): it never asks for rediscovery either, and a refused
+transcode start asks for the server's decision before its retry
+(`notes/always-transcode.md`, finding 7).
 
 **Sonic analysis** (`SonicKit`, `SonicLibrary.swift`,
 `notes/sonic-analysis.md`) is the phone reading the files it already
@@ -1190,6 +1220,12 @@ Both of these compiled fine and crashed at runtime:
 - SwiftUI observation registers only properties **read while the body runs**. A
   short-circuited read (`scrubbing ?? player.currentTime`) drops the dependency
   and the view stops updating. Read observable state unconditionally.
+- **SwiftUI's `Slider` doesn't always report the end of a drag**, and never
+  says a finger is still down. The scrubber is a `UISlider` (`ScrubSlider`)
+  for its control events: playback moves when the thumb is let go, not
+  before, and a drag held through a track change is dead until it lifts.
+  Guessing the lift from a thumb that had sat still seeked under a resting
+  finger, and again every second the track played on past it.
 
 ## Testing
 
@@ -1214,6 +1250,8 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_ARTIST` | `ratingKey\|title`, pushes that artist's page onto the stack |
 | `CTUNES_DEV_AUTOPLAY` | `1` starts playback once tracks load; `last` starts on the final track 3s from its end, so the queue finishes at once; `end` starts on the first track 3s from its end, so the next-track transition happens at once; `handover` starts it 25s from its end, far enough out that the next file is queued and the gapless handover shows in the log; `skip` starts on the first track and skips 8s in, while the server is still serving it |
 | `CTUNES_DEV_NOWPLAYING` | `1` opens the Now Playing sheet |
+| `CTUNES_DEV_SCRUB` | a fraction of the rail, with the sheet open: five seconds after the scrubber appears a finger takes the thumb there and holds it for good, through any track change; `0.97:8` lifts after 8s, which is the seek |
+| `CTUNES_DEV_MUTE` | `1` plays at volume zero, so a simulator run doesn't come out of the Mac |
 | `CTUNES_DEV_FAVORITES` | `1` pushes the Favorites page |
 | `CTUNES_DEV_ENQUEUE` | `1` appends the album to the queue again, so Up Next has duplicates |
 | `CTUNES_DEV_SEARCH` | `1` activates the search pill a few seconds after launch; any other text also seeds it as the query |

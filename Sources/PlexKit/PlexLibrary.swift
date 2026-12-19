@@ -374,6 +374,18 @@ public actor PlexLibrary {
         return URL(string: server.baseURL.absoluteString + "/music/:/transcode/universal/start.m3u8?" + query)
     }
 
+    /// The request that has the server decide a transcode `streamURL`
+    /// built, before `start.m3u8` asks for it; nil for any other URL. The
+    /// server starts one session per track without it and then refuses the
+    /// next start for about three minutes ("Denying access due to session
+    /// lacking decision", a 400), any track, any session id; with the
+    /// decision asked for first every start is taken (measured).
+    public nonisolated static func decisionURL(forStream url: URL) -> URL? {
+        let start = "/transcode/universal/start.m3u8?"
+        guard url.absoluteString.contains(start) else { return nil }
+        return URL(string: url.absoluteString.replacingOccurrences(of: start, with: "/transcode/universal/decision?"))
+    }
+
     /// Strict percent-encoding for a query the server splits on bare `&`
     /// and `=`: everything but unreserved characters.
     nonisolated static func encode(_ value: String) -> String {
