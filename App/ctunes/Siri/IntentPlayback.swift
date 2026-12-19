@@ -89,7 +89,7 @@ struct IntentPlayback {
     func shuffleFavorites() async throws -> Int {
         let hearted = try await fetch { try await library.favoriteTracks(inSection: section.key) }
         if hearted.isEmpty, !offline { throw IntentFailure.noFavorites }
-        let tracks = playable(hearted, within: nil).spreadShuffled()
+        let tracks = model.shuffled(playable(hearted, within: nil))
         try play(tracks)
         return tracks.count
     }
@@ -126,7 +126,7 @@ struct IntentPlayback {
     func play(playlist: PlexPlaylist, shuffled: Bool) async throws -> Int {
         let items = try await fetch { try await library.items(inPlaylist: playlist.ratingKey) }
         let tracks = playable(items.map(\.track), within: nil)
-        try play(shuffled ? tracks.spreadShuffled() : tracks)
+        try play(shuffled ? model.shuffled(tracks) : tracks)
         return tracks.count
     }
 
@@ -141,7 +141,7 @@ struct IntentPlayback {
         guard !model.locks(mix: mix.picks) else { throw IntentFailure.locked }
         let tracks = await model.tracks(of: mix.picks)
         if tracks.isEmpty, mix.picks == [.favorites], !offline { throw IntentFailure.noFavorites }
-        try play(mix.style.ordered(playable(tracks, within: nil)))
+        try play(model.ordered(playable(tracks, within: nil), as: mix.style))
         return mix
     }
 
@@ -269,10 +269,9 @@ struct IntentPlayback {
         }
         if attributes.contains(.shuffle), !tracks.isEmpty {
             if case .song = entity {
-                let first = tracks[start]
-                tracks = [first] + tracks.filter { $0.id != first.id }.spreadShuffled()
+                tracks = model.shuffled(tracks, leading: tracks[start])
             } else {
-                tracks = tracks.spreadShuffled()
+                tracks = model.shuffled(tracks)
             }
             start = 0
         }

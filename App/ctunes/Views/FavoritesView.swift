@@ -306,7 +306,7 @@ struct FavoritesView: View {
     /// The same spread shuffle as the root card, over the same set.
     private func shuffle() {
         guard let library = model.library, !playable.isEmpty else { return }
-        player.play(playable.spreadShuffled(), startingAt: 0, library: library)
+        player.play(model.shuffled(playable), startingAt: 0, library: library)
         model.recordMix([.favorites], style: .shuffle, player: player)
         nowPlaying.isShown = true
     }

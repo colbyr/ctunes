@@ -439,7 +439,7 @@ struct TracksView: View {
     /// Spread-shuffled once at enqueue time, the same way Shuffle Favorites does it.
     private func shuffle() {
         guard let library = model.library, !playableTracks.isEmpty else { return }
-        player.play(playableTracks.spreadShuffled(), startingAt: 0, library: library)
+        player.play(model.shuffled(playableTracks), startingAt: 0, library: library)
         model.recordMix([MixPick(album: album)], style: .shuffle, player: player)
         nowPlaying.isShown = true
     }

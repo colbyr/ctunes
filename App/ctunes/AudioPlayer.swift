@@ -47,6 +47,11 @@ final class AudioPlayer {
     /// queue starts: the tracks are that library's, and a queue carried
     /// across a library switch keeps saving where it began.
     @ObservationIgnored var queueKeyProvider: (@MainActor () -> String?)?
+    /// Reorders the shuffle the Now Playing toggle makes: handed the
+    /// tracks, the playing one first, it answers with their indices in
+    /// the order to play them. The runtime sets it to the model's
+    /// `seamOrder`, since the player knows nothing of the analysis.
+    @ObservationIgnored var shuffleRefinement: (([PlexTrack]) -> [Int])?
     @ObservationIgnored private var queueKey: String?
     @ObservationIgnored private var queueSave: Task<Void, Never>?
     @ObservationIgnored private var lastQueueSave = Date.distantPast
@@ -389,7 +394,11 @@ final class AudioPlayer {
     // MARK: - Modes
 
     func toggleShuffle() {
-        if queue.isShuffled { queue.unshuffle() } else { queue.shuffle(groupedBy: PlexTrack.shuffleGrouping) }
+        if queue.isShuffled {
+            queue.unshuffle()
+        } else {
+            queue.shuffle(groupedBy: PlexTrack.shuffleGrouping, refining: shuffleRefinement)
+        }
         updateNowPlayingModes()
         prefetch()
     }

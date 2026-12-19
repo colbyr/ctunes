@@ -142,6 +142,32 @@ struct PlayQueueTests {
         #expect(q.currentIndex == 2)
     }
 
+    @Test("a refinement reorders the shuffle behind the current item, and a bad one is ignored")
+    func shuffleRefined() {
+        let letters = ["a", "b", "c", "d", "e"]
+        var plain = PlayQueue(letters, startingAt: 2)
+        var rng = SeededGenerator(seed: 7)
+        plain.shuffle(groupedBy: [], using: &rng)
+
+        // The rest reversed, the current item left first.
+        var refined = PlayQueue(letters, startingAt: 2)
+        rng = SeededGenerator(seed: 7)
+        refined.shuffle(groupedBy: [], using: &rng) { items in [0] + (1..<items.count).reversed() }
+        #expect(refined.current == "c")
+        #expect(refined.currentIndex == 0)
+        #expect(items(refined) == ["c"] + items(plain).dropFirst().reversed())
+        refined.unshuffle()
+        #expect(items(refined) == letters)
+
+        // One that moves the current item, drops one or repeats one.
+        for bad in [[1, 0, 2, 3, 4], [0, 1, 2, 3], [0, 1, 1, 3, 4]] {
+            var queue = PlayQueue(letters, startingAt: 2)
+            rng = SeededGenerator(seed: 7)
+            queue.shuffle(groupedBy: [], using: &rng) { _ in bad }
+            #expect(items(queue) == items(plain))
+        }
+    }
+
     @Test("reshuffling shuffles against the original order, not the shuffled one")
     func reshuffle() {
         var q = PlayQueue(["a", "b", "c", "d"], startingAt: 0)

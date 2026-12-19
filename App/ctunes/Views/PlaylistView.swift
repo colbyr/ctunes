@@ -488,7 +488,7 @@ struct PlaylistView: View {
     /// The same spread shuffle as everywhere else, over the same rows.
     private func shuffle() {
         guard let library = model.library, !playable.isEmpty else { return }
-        player.play(playable.spreadShuffled(), startingAt: 0, library: library)
+        player.play(model.shuffled(playable), startingAt: 0, library: library)
         model.recordMix([MixPick(playlist: playlist)], style: .shuffle, player: player)
         nowPlaying.isShown = true
     }

@@ -130,7 +130,7 @@ extension LibraryActions {
             navigator.notice = "No favorites yet. Tap ··· on a track, or the heart in Now Playing, to favorite it."
             return false
         }
-        guard play(mix.style.ordered(tracks), within: nil, presenting: presenting) else { return false }
+        guard play(model.ordered(playable(tracks, within: nil), as: mix.style), within: nil, presenting: presenting) else { return false }
         model.recordMix(mix.picks, style: mix.style, player: player)
         return true
     }

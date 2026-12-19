@@ -584,7 +584,11 @@ expensive, which parks pins and the play cache alike and reads as waiting
 on every badge. That monitor answers cost only, never reachability. Every
 shuffle in the app (mixes, favorites, album shuffle, the Now Playing toggle)
 is a spread shuffle by artist then album (`SpreadShuffle.swift`,
-`PlexTrack.shuffleGrouping`), not a uniform `shuffled()`.
+`PlexTrack.shuffleGrouping`), not a uniform `shuffled()`, **and goes
+through the model** (`AppModel.shuffled`, `albumShuffled` and `ordered`
+in `SonicShuffle.swift`), which steers it round rough handovers; the
+Now Playing toggle through `AudioPlayer.shuffleRefinement`. Never call
+`spreadShuffled()` or `PlayStyle.ordered` from a screen again.
 
 **The queue survives a cold launch** (`QueueSnapshot`, `QueueStore` in
 PlexKit, `Application Support/ctunes/Queues/<storageKey>.json`, per
@@ -864,8 +868,23 @@ against the next track's key, a fade falling back to its own key's
 tonic chord; smooth from 0.3, a clash under -0.5. Opening the editor
 asks for every row's file at once. The thresholds describe key distance
 and are not tuned to anyone's ear: albums' own running orders score no
-better than random pairs. **The server's own sonic analysis is
-separate**: `PlexTrack.hasSonicAnalysis` (`musicAnalysisVersion` above
+better than random pairs. **Shuffles and Mix Albums are steered by
+it** (`Seams.swift` in SonicKit, `SonicShuffle.swift`): a seam is rough
+when the key clashes or the loudness jumps more than 6 LU
+(`Seam.isRough`), and `seamsRepaired` makes one pass over the spread
+shuffle swapping a rough seam's incoming track with one of the next
+four, when that leaves fewer rough seams, puts no more of one artist's
+tracks together and moves nothing more than six places from where the
+shuffle put it; the first track never moves. Mix Albums scores an
+album's last track into the next one's first, takes the best of 200
+album orders and repairs that. A track not analysed is never rough, so
+with nothing analysed these are the plain shuffles; filter (vetoes,
+what can play) before ordering. Each shuffle logs what it found under
+category `Sonic`, and the Tester section's Smooth Shuffles switch
+(`SonicLibrary.smoothsShuffles`, on by default) turns it off to hear
+the two side by side. `scripts/sonic/shuffle-seams.py` is the
+measurement: 35% of a shuffle's seams rough, 10% after. **The server's
+own sonic analysis is separate**: `PlexTrack.hasSonicAnalysis` (`musicAnalysisVersion` above
 0) gates the menu's Play Similar, which plays the track and then
 `/library/metadata/{rk}/nearest` under every veto. **SonicKit's type is
 `TrackTransition`** because every view file imports SwiftUI's

@@ -744,7 +744,7 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     /// it: what was put on in the car is there to play again, on the
     /// Mixes tab and on the phone.
     private func play(_ tracks: [PlexTrack], as style: PlayStyle, of picks: [MixPick], orSay nothing: String? = nil) {
-        guard play(style.ordered(tracks), orSay: nothing) else { return }
+        guard play(model.ordered(tracks, as: style), orSay: nothing) else { return }
         model.recordMix(picks, style: style, player: player)
     }
 

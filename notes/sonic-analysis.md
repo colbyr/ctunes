@@ -208,6 +208,66 @@ dark with the 296 tracks the Mac had read seeded into the simulator's store
 forgetting one album and playing it; "waiting for power" is unseen, the simulator
 having no battery.
 
+## Shuffles and Mix Albums
+
+The analysis as a signal in every shuffle: not an order of its own, a repair of the
+one the spread shuffle makes. A "smoothest path" order was ruled out first: it clumps
+the queue by key, undoes the spread by artist, and rests on a score that sequenced
+albums don't bear out (above).
+
+**A seam is rough** (`Seam.isRough`) when the key clashes, the flow badge's red, or the
+loudness jumps more than 6 LU. Tempo is left out: folded to an octave every pair is
+within a factor of 1.4 and the octave errors are still there.
+
+**The repair** (`Array.seamsRepaired` in `Seams.swift`) is one pass, front to back. At
+a rough seam the incoming track is swapped with one of the next four when the swap
+leaves fewer rough seams among the four it touches, mends this one, and puts no more
+of one artist's tracks side by side than there were. Every swap removes at least one
+rough seam, so the count only falls. Nothing ends more than six places from where the
+shuffle put it, and the first track is never moved (it is the one playing, or the one
+a shuffle was started from). A track not analysed is never rough and never moved for
+it: with nothing analysed the result is the plain shuffle.
+
+**Mix Albums** has only the seams between albums, a closer into an opener. It takes
+the best of 200 spread orders of the albums and repairs that.
+
+`scripts/sonic/shuffle-seams.py`, over the 296 tracks, 200 shuffles each:
+
+| | rough seams |
+|---|---|
+| spread shuffle | 35.1% (21% clash, 18.5% loudness) |
+| repaired, reach 2 | 16.0% |
+| **repaired, reach 4, drift 6** | **10.5%** |
+| reach 4, no drift cap | 10.2%, and one track moved 20 places |
+| reach 6, drift 6 | 8.7% |
+| Mix Albums, one order | 44.7% |
+| Mix Albums, best of 200 | 21.3% |
+| **Mix Albums, best of 200, repaired** | **13.0%** (one order repaired: 16.0%) |
+
+- **The cap is nearly free** (10.5% against 10.2%) and without it swaps cascade.
+- **Picking the best of many track shuffles isn't worth it**: 35% to 30% over 32
+  shuffles, and nothing once repaired. For albums the repair does most of it too.
+- **It only sees a seam when both tracks are analysed.** Half analysed, 9% of seams
+  are known to be rough and the repair leaves 1%; a quarter, 2%. On a phone that has
+  read a quarter of the library a shuffle is nearly the plain one. The work below
+  assumes a library that is analysed; getting there is its own piece.
+- **Reordering can't take the loudness jumps out**, only place them: the quiet and
+  the loud tracks all still play next to something. Levelling would.
+
+In the app (`SonicShuffle.swift`): `AppModel.shuffled(_:leading:)`, `albumShuffled`
+and `ordered(_:as:)` are the one way to a shuffle, for the pages, the menus, the mix
+cards, CarPlay, Siri and the widgets; the Now Playing toggle goes through
+`AudioPlayer.shuffleRefinement`, which answers with indices since a queue can hold a
+track twice (`PlayQueue.shuffle(groupedBy:refining:)`). Tracks are filtered before
+they are ordered. Settings' Tester section has **Smooth Shuffles** (on by default)
+to hear the two side by side, and each shuffle logs its counts under `Sonic`.
+
+Seen in the simulator, with 319 tracks seeded: Shuffle Favorites (156 tracks, 36
+analysed) 3 rough to 0; a mix of the 18 analysed artists (589 tracks, 319 analysed)
+59 to 8; the same as Mix Albums (47 albums) 4 to 7 rough, 0 after. **Nobody has
+listened to it yet**: the numbers say fewer seams the score calls rough, not that it
+sounds better, and the switch is there to find out.
+
 ## SoundAnalysis for instruments (step 4)
 
 `SNClassifySoundRequest(.version1)` over the same 161 tracks, `sonic tags`: 1.0s a track.
@@ -243,6 +303,12 @@ instrument list. Not in the app yet.
 6. A beat tracker, and tempo's octave errors.
 7. Filters and radio weighting over the features; ordering a playlist for flow once
    (1) says the score means something.
+8. **Loudness levelling**: the jumps are half of a shuffle's rough seams and no order
+   removes them. The server has `loudness`, `gain` and `albumGain` for every track on
+   the audio stream of `/library/metadata/{rk}` (not in any list), whatever the device
+   has read: -8.86 LUFS and a -10.76 gain for Airbag.
+9. Listen with Smooth Shuffles on and off; if the ear can't tell, log skips against
+   the seam they followed.
 
 ## Scripts
 
@@ -255,3 +321,5 @@ All under `scripts/sonic/`, writing to `build/sonic/` (ignored):
 - `compare.py` — runs `sonic` over the sample and prints the agreement above.
 - `library-features.py --albums N` — a whole album at a time: download, analyse, delete.
 - `transitions.py [--playlists]` — the album-order test and the badge's shares.
+- `shuffle-seams.py` — rough seams in a shuffle and in Mix Albums, before and after
+  the repair.

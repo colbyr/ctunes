@@ -112,9 +112,15 @@ public struct PlayQueue<Item: Sendable>: Sendable {
     ///
     /// `keys` spread the rest so items sharing a key are evenly interleaved
     /// (see `spreadShuffled(by:using:)`); empty keys shuffle uniformly.
+    ///
+    /// `refine` may then reorder the result: it is handed the items, the
+    /// current one first, and answers with their indices in the order it
+    /// wants (indices, since a queue can hold one item twice). An answer
+    /// that moves the current item or isn't a reordering is ignored.
     public mutating func shuffle(
         groupedBy keys: [@Sendable (Item) -> String],
-        using generator: inout some RandomNumberGenerator
+        using generator: inout some RandomNumberGenerator,
+        refining refine: (([Item]) -> [Int])? = nil
     ) {
         guard !entries.isEmpty else { return }
         let original = unshuffled ?? entries
@@ -122,13 +128,20 @@ public struct PlayQueue<Item: Sendable>: Sendable {
         guard let current = currentEntry else { return }
         let rest = original.filter { $0.id != current.id }
         let entryKeys: [@Sendable (Entry) -> String] = keys.map { key in { @Sendable entry in key(entry.item) } }
-        entries = [current] + rest.spreadShuffled(by: entryKeys, using: &generator)
+        var shuffled = [current] + rest.spreadShuffled(by: entryKeys, using: &generator)
+        if let order = refine?(shuffled.map(\.item)),
+           order.first == 0, order.sorted() == Array(shuffled.indices) {
+            shuffled = order.map { shuffled[$0] }
+        }
+        entries = shuffled
         currentIndex = 0
     }
 
-    public mutating func shuffle(groupedBy keys: [@Sendable (Item) -> String]) {
+    public mutating func shuffle(
+        groupedBy keys: [@Sendable (Item) -> String], refining refine: (([Item]) -> [Int])? = nil
+    ) {
         var generator = SystemRandomNumberGenerator()
-        shuffle(groupedBy: keys, using: &generator)
+        shuffle(groupedBy: keys, using: &generator, refining: refine)
     }
 
     public mutating func shuffle(using generator: inout some RandomNumberGenerator) {

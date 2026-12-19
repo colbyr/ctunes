@@ -108,22 +108,21 @@ struct LibraryActions {
         return true
     }
 
-    /// Every shuffle in the app is the spread shuffle. With a leading
+    /// Every shuffle in the app is the model's (`SonicShuffle.swift`):
+    /// the spread shuffle, steered round rough handovers. With a leading
     /// track it plays first and the rest of the list follows shuffled.
+    /// Filtered before it is ordered, so the order is of what plays.
     @discardableResult
     func shuffle(_ tracks: [PlexTrack], within container: VetoKind?, leading track: PlexTrack? = nil) -> Bool {
-        guard let track else {
-            return play(tracks.spreadShuffled(), within: container)
-        }
-        let rest = tracks.filter { $0.id != track.id }.spreadShuffled()
-        return play([track] + rest, within: container, from: track)
+        let tracks = playable(tracks, within: container, keeping: track)
+        return play(model.shuffled(tracks, leading: track), within: container, from: track)
     }
 
     /// Whole albums front to back, the album order shuffled, the way the
     /// artist page's Mix Albums does it.
     @discardableResult
     func mixAlbums(_ tracks: [PlexTrack], within container: VetoKind?) -> Bool {
-        play(tracks.albumShuffled(), within: container)
+        play(model.albumShuffled(playable(tracks, within: container)), within: container)
     }
 
     /// A whole collection just played, into the Music screen's mixes.

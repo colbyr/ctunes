@@ -302,6 +302,102 @@ struct TransitionTests {
     }
 }
 
+@Suite("Seams")
+struct SeamTests {
+    private func features(key: Int?, loudness: Double?) -> TrackFeatures {
+        TrackFeatures(
+            version: 1, duration: 200, bpm: nil, bpmConfidence: nil,
+            key: key.map { MusicalKey(tonic: $0, mode: .major) }, keyStrength: nil, tuning: 0,
+            loudness: loudness, brightness: 0, activity: 0, chroma: nil,
+            start: TrackStart(kind: .cold, silence: 0, ramp: 0, chroma: nil),
+            end: TrackEnd(kind: .fade, silence: 0, ramp: 0, chroma: nil)
+        )
+    }
+
+    @Test("a clash of key or a jump in loudness is rough, and an unknown track never is")
+    func rough() {
+        let c = features(key: 0, loudness: -10)
+        #expect(!Seam.isRough(from: c, to: features(key: 7, loudness: -10)))
+        #expect(Seam.isRough(from: c, to: features(key: 6, loudness: -10)))
+        #expect(Seam.isRough(from: c, to: features(key: 7, loudness: -17)))
+        #expect(!Seam.isRough(from: c, to: features(key: 7, loudness: -15)))
+        #expect(!Seam.isRough(from: c, to: features(key: nil, loudness: nil)))
+        #expect(!Seam.isRough(from: c, to: nil))
+        #expect(!Seam.isRough(from: nil, to: c))
+    }
+
+    /// An artist and a color: two of one color in a row is the rough
+    /// seam here, so every property can be read off the letters.
+    private struct Item: Equatable {
+        let artist: Int
+        let color: Int
+    }
+
+    private func repaired(_ items: [Item], reach: Int = 4, drift: Int = 6) -> (items: [Item], repair: SeamRepair) {
+        let repair = items.seamsRepaired(
+            reach: reach, drift: drift,
+            rough: { $0.color == $1.color }, together: { $0.artist == $1.artist }
+        )
+        return (repair.order.map { items[$0] }, repair)
+    }
+
+    @Test("a rough seam is mended by the nearest swap that helps")
+    func mends() {
+        let items = [Item(artist: 0, color: 0), Item(artist: 1, color: 0), Item(artist: 2, color: 1), Item(artist: 3, color: 2)]
+        let (out, repair) = repaired(items)
+        #expect(repair.before == 1)
+        #expect(repair.after == 0)
+        #expect(repair.order == [0, 2, 1, 3])
+        #expect(out.roughSeams { $0.color == $1.color } == repair.after)
+        #expect(out.first == items.first)
+    }
+
+    @Test("an order with nothing rough, or nothing known, comes back as it was")
+    func leavesAlone() {
+        let items = (0..<20).map { Item(artist: $0 % 5, color: $0) }
+        #expect(repaired(items).repair == SeamRepair(order: Array(0..<20), before: 0, after: 0))
+        #expect([Item]().seamsRepaired(rough: { _, _ in true }, together: { _, _ in false }).order.isEmpty)
+        #expect([items[0]].seamsRepaired(rough: { _, _ in true }, together: { _, _ in false }).order == [0])
+        // Every seam rough and no swap that helps: nothing moves.
+        let same = (0..<10).map { Item(artist: $0, color: 0) }
+        let stuck = repaired(same).repair
+        #expect(stuck.order == Array(0..<10))
+        #expect(stuck.before == 9)
+        #expect(stuck.after == 9)
+    }
+
+    @Test("over random orders it only removes rough seams, keeps artists apart and nothing drifts far")
+    func holdsOverRandomOrders() {
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            let items = (0..<60).map { _ in
+                Item(artist: Int.random(in: 0..<8, using: &generator), color: Int.random(in: 0..<3, using: &generator))
+            }
+            let (out, repair) = repaired(items)
+            #expect(repair.order.sorted() == Array(0..<60))
+            #expect(repair.order.first == 0)
+            #expect(repair.before == items.roughSeams { $0.color == $1.color })
+            #expect(repair.after == out.roughSeams { $0.color == $1.color })
+            #expect(repair.after <= repair.before)
+            #expect(out.roughSeams { $0.artist == $1.artist } <= items.roughSeams { $0.artist == $1.artist })
+            for (place, began) in repair.order.enumerated() { #expect(abs(place - began) <= 6) }
+        }
+    }
+
+    @Test("a swap that would put one artist's tracks together is passed over")
+    func keepsArtistsApart() {
+        // Swapping in the next one mends the seam and brings the two 1s
+        // together; the one after it mends it without.
+        let items = [Item(artist: 0, color: 0), Item(artist: 1, color: 0), Item(artist: 2, color: 1), Item(artist: 1, color: 2)]
+        let near = repaired(items, reach: 1).repair
+        #expect(near.order == [0, 1, 2, 3])
+        #expect(near.after == 1)
+        let far = repaired(items, reach: 2).repair
+        #expect(far.order == [0, 3, 2, 1])
+        #expect(far.after == 0)
+    }
+}
+
 @Suite("Feature store")
 struct FeatureStoreTests {
     private func features(bpm: Double, version: Int = TrackFeatures.currentVersion) -> TrackFeatures {

@@ -26,6 +26,13 @@ final class SonicLibrary {
     /// that read no GUID carries none, and names the track only that
     /// way; the second so the records can be counted against a library.
     private(set) var names: [String: FeatureStore.Name] = [:]
+    /// Whether shuffles and Mix Albums are steered round rough handovers
+    /// (`SonicShuffle.swift`). On; the switch in Settings' Tester section
+    /// turns it off, to hear the plain shuffle beside it.
+    var smoothsShuffles = UserDefaults.standard.object(forKey: smoothKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(smoothsShuffles, forKey: Self.smoothKey) }
+    }
+    private static let smoothKey = "sonic.smoothShuffles"
 
     enum Activity {
         case idle

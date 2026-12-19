@@ -54,6 +54,7 @@ final class AppRuntime {
             return recovered
         }
         player.queueKeyProvider = { [model] in model.storageKey("playQueue") }
+        player.shuffleRefinement = { [model] tracks in model.seamOrder(tracks) }
         // A download, a mix or a listener asked for without the full app
         // raises the offer instead; set before bootstrap so nothing is
         // fetched for a pin, and no veto applies, on a launch that is
