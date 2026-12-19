@@ -30,6 +30,9 @@ public protocol LibrarySource: Sendable {
     /// Tracks for the search page: the server's title filter, which
     /// matches a word prefix in the title, the album or the artist.
     func searchTracks(inSection section: String, query: String) async throws -> [PlexTrack]
+    /// The server's sonically nearest tracks, closest first; empty when
+    /// the track has no analysis, `.offline` with no server. Never saved.
+    func nearest(toTrack ratingKey: String, limit: Int, maxDistance: Double) async throws -> [PlexTrack]
     func setFavorite(_ ratingKey: String, _ favorite: Bool) async throws
     /// The section's playlists and one playlist's items; offline, the
     /// snapshot's list and the saved items of any playlist browsed.
@@ -73,6 +76,11 @@ extension LibrarySource {
     /// The part file as stored.
     public func streamURL(for track: PlexTrack) -> URL? {
         streamURL(for: track, quality: .original, sessionIdentifier: "")
+    }
+
+    /// Fifty within a distance of 0.25.
+    public func nearest(toTrack ratingKey: String) async throws -> [PlexTrack] {
+        try await nearest(toTrack: ratingKey, limit: 50, maxDistance: 0.25)
     }
 
     /// The part file as stored, for the cache.

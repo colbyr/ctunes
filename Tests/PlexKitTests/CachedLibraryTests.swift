@@ -186,6 +186,7 @@ struct CachedLibraryTests {
         await #expect(throws: PlexError.self) { try await library.albums(inSection: "1") }
         await #expect(throws: PlexError.self) { try await library.setFavorite("1", true) }
         await #expect(throws: PlexError.self) { try await library.renamePlaylist("440", title: "x") }
+        await #expect(throws: PlexError.self) { try await library.nearest(toTrack: "1") }
         #expect(server.requests.isEmpty)
         #expect(try await library.musicSections().count == 2, "the record's")
         let track = Support.track(id: 1, album: "9", artist: "A")

@@ -131,6 +131,17 @@ public actor PlexLibrary {
         )
     }
 
+    /// Tracks the server's sonic analysis places nearest this one,
+    /// closest first. Empty, not an error, when the library has no
+    /// analysis (measured: 200 with `size: 0`), so ask only for a track
+    /// with `hasSonicAnalysis`.
+    public func nearest(toTrack ratingKey: String, limit: Int, maxDistance: Double) async throws -> [PlexTrack] {
+        try await fetch(
+            PlexTrack.self,
+            path: "/library/metadata/\(ratingKey)/nearest?limit=\(limit)&maxDistance=\(maxDistance)"
+        )
+    }
+
     // MARK: - Ratings
 
     /// Every track rated a full 10 in the section.

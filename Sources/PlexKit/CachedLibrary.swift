@@ -193,6 +193,12 @@ public actor CachedLibrary: LibrarySource {
         return try await tracks(inSection: id.section).filter { LibrarySearch.matches($0, query: query) }
     }
 
+    /// The server's alone: nothing on disk can answer it.
+    public func nearest(toTrack ratingKey: String, limit: Int, maxDistance: Double) async throws -> [PlexTrack] {
+        guard let connection else { throw PlexError.offline }
+        return try await connection.nearest(toTrack: ratingKey, limit: limit, maxDistance: maxDistance)
+    }
+
     public func playlists(inSection section: String) async throws -> [PlexPlaylist] {
         try await read(.playlists, saved: await store.load([PlexPlaylist].self, for: .playlists, server: id.server, section: id.section))
     }

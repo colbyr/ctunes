@@ -182,9 +182,28 @@ public struct PlexTrack: Codable, Sendable, Identifiable, Hashable {
     /// Unix seconds of the last rating change; absent when never rated.
     /// Orders the Favorites page newest heart first.
     public let lastRatedAt: Int?
+    /// `plex://track/…` for a track the metadata agent matched, the same
+    /// on every server that holds the recording; `local://{ratingKey}`
+    /// for one it didn't. Absent on lists saved before it was read.
+    public let guid: String?
+    /// Set once the server's sonic analysis has run on the track (Plex
+    /// Pass, and switched on per library). Absent otherwise.
+    public let musicAnalysisVersion: LooseInt?
     public let media: [PlexMedia]?
 
     public var id: String { ratingKey }
+
+    /// Whether the server can answer `nearest` for this track. Any
+    /// version counts, so a later analysis doesn't hide the feature.
+    public var hasSonicAnalysis: Bool { (musicAnalysisVersion?.value ?? 0) > 0 }
+
+    /// What on-device analysis is filed under: the Plex GUID, so two
+    /// servers with the same recording share it, or failing a match the
+    /// server's own item.
+    public func analysisKey(server: String) -> String {
+        if let guid, guid.hasPrefix("plex://") { return guid }
+        return "\(server)/\(ratingKey)"
+    }
 
     /// The credited artist when it differs from the album artist, else nil.
     public var trackArtist: String? {
@@ -207,7 +226,33 @@ public struct PlexTrack: Codable, Sendable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case ratingKey, title, index, duration, grandparentRatingKey, grandparentTitle
         case parentRatingKey, parentTitle, parentIndex, originalTitle, thumb, userRating, lastRatedAt
+        case guid, musicAnalysisVersion
         case media = "Media"
+    }
+}
+
+/// An integer the server may send as a number or as a numeric string
+/// (`hasThumbnail` is `"1"`), for a field no fixture has captured yet.
+/// Anything else decodes as nil rather than failing the whole list.
+public struct LooseInt: Codable, Sendable, Hashable {
+    public let value: Int?
+
+    public init(_ value: Int?) { self.value = value }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Int.self) {
+            value = number
+        } else if let text = try? container.decode(String.self) {
+            value = Int(text)
+        } else {
+            value = nil
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(value)
     }
 }
 

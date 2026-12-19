@@ -169,6 +169,59 @@ struct PlexLibraryTests {
         #expect(abs((first.durationSeconds ?? 0) - 98.061) < 0.001)
     }
 
+    /// The server this was captured from has sonic analysis off, so its
+    /// tracks carry a GUID and no `musicAnalysisVersion`.
+    @Test("decodes the track's GUID, and no sonic analysis where the server sends none")
+    func guidAndAnalysis() async throws {
+        let body = try Fixture.string("tracks")
+        let first = try #require(try await library { _ in .json(body) }.tracks(inAlbum: "1029").first)
+        #expect(first.guid == "plex://track/5d07ebf3403c640290d36aac")
+        #expect(first.musicAnalysisVersion == nil)
+        #expect(first.hasSonicAnalysis == false)
+        // A matched track is filed under its GUID, whatever the server.
+        #expect(first.analysisKey(server: "M") == "plex://track/5d07ebf3403c640290d36aac")
+    }
+
+    /// No fixture has an analysed track yet, so the field is read as a
+    /// number or a numeric string, and anything else is not an error.
+    @Test("reads musicAnalysisVersion as a number or a string, and never fails the list on it")
+    func analysisVersionIsLoose() async throws {
+        func track(_ version: String) async throws -> PlexTrack {
+            let body = #"{"MediaContainer":{"Metadata":[{"ratingKey":"7","title":"T","guid":"local://7","musicAnalysisVersion":\#(version)}]}}"#
+            return try #require(try await library { _ in .json(body) }.tracks(inAlbum: "1").first)
+        }
+        #expect(try await track("1").hasSonicAnalysis)
+        #expect(try await track(#""1""#).hasSonicAnalysis)
+        #expect(try await track("2").hasSonicAnalysis)
+        #expect(try await track("0").hasSonicAnalysis == false)
+        #expect(try await track("true").hasSonicAnalysis == false)
+        #expect(try await track(#"{"a":1}"#).hasSonicAnalysis == false)
+        // An unmatched track's GUID is the server's own, so the key is too.
+        #expect(try await track("1").analysisKey(server: "M") == "M/7")
+
+        // And it survives the saved copy.
+        let saved = try JSONEncoder().encode(try await track("1"))
+        #expect(try JSONDecoder().decode(PlexTrack.self, from: saved).hasSonicAnalysis)
+    }
+
+    /// Measured on a library with analysis off: 200 and an empty container.
+    @Test("nearest asks the track's sonic neighbours and takes an empty answer as none")
+    func nearest() async throws {
+        let seen = Locked<String?>(nil)
+        let library = library { request in
+            seen.set(request.url?.absoluteString)
+            return .json(#"{"MediaContainer":{"size":0,"identifier":"com.plexapp.plugins.library"}}"#)
+        }
+        let tracks = try await library.nearest(toTrack: "3650")
+        #expect(tracks.isEmpty)
+        let url = try #require(seen.get())
+        #expect(url.hasSuffix("/library/metadata/3650/nearest?limit=50&maxDistance=0.25"))
+
+        let body = try Fixture.string("tracks")
+        let answered = try await self.library { _ in .json(body) }.nearest(toTrack: "1030", limit: 10, maxDistance: 0.5)
+        #expect(answered.count == 7)
+    }
+
     @Test("artist tracks query filters the section by artist")
     func tracksForArtist() async throws {
         let seen = Locked<String?>(nil)
