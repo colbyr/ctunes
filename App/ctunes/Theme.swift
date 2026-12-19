@@ -138,9 +138,10 @@ extension View {
 
     /// The same, washed at the top with the art's own color: the album and
     /// Now Playing screens take their ground from the cover on show.
-    func artworkBackground(_ url: URL?) -> some View {
+    /// `mapped` takes the whole sleeve's colors, not its one.
+    func artworkBackground(_ url: URL?, mapped: Bool = false) -> some View {
         scrollContentBackground(.hidden)
-            .modifier(ArtworkGround(url: url))
+            .modifier(ArtworkGround(url: url, mapped: mapped))
             .listRowSeparatorTint(.divider)
     }
 

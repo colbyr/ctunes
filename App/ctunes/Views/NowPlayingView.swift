@@ -128,14 +128,14 @@ struct NowPlayingView: View {
                             stripListHeight = size.height
                             fitStripArt()
                         }
-                        .artworkBackground(artworkURL)
+                        .artworkBackground(artworkURL, mapped: true)
                         .hostsRoutePicker(routePicker, when: true)
                         .toolbar { stripItems }
                         .navigationBarTitleDisplayMode(.inline)
                 }
             } else {
                 scrollingList
-                    .artworkBackground(artworkURL)
+                    .artworkBackground(artworkURL, mapped: true)
             }
         case .column:
             // The phone's screen beside the browser: the same hierarchy,
@@ -147,7 +147,7 @@ struct NowPlayingView: View {
             // browser, and the column's content ran 335pt wide in a 475pt
             // column.
             scrollingList
-                .artworkBackground(artworkURL)
+                .artworkBackground(artworkURL, mapped: true)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { columnSize = $0 }
         case .fullScreen:
             // The header lives outside the List on purpose. A List row whose
@@ -159,7 +159,7 @@ struct NowPlayingView: View {
             // toolbar item.
             NavigationStack {
                 panes
-                    .artworkBackground(artworkURL)
+                    .artworkBackground(artworkURL, mapped: true)
                     .navigationTitle("Now Playing")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {

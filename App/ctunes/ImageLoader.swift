@@ -114,6 +114,25 @@ final class ImageLoader {
         return tint
     }
 
+    /// The art's `colorMap()`, for the grounds that show the whole
+    /// sleeve. Kept for the launch only: the cover is on screen wherever
+    /// its map is, so the image is in memory and the map a millisecond.
+    private var maps: [String: [ArtworkTint]] = [:]
+
+    func cachedMap(for url: URL) -> [ArtworkTint]? {
+        maps[Self.tintKey(url)]
+    }
+
+    func map(for url: URL) async -> [ArtworkTint]? {
+        let key = Self.tintKey(url)
+        if let hit = maps[key] { return hit }
+        guard let image = await image(for: url) else { return nil }
+        if let hit = maps[key] { return hit }
+        let map = await Task.detached(priority: .userInitiated) { image.colorMap() }.value
+        if let map { maps[key] = map }
+        return map
+    }
+
     /// `/library/metadata/649/thumb/1746246600` however it is fetched:
     /// the `url` query of a transcode request, or the offline store's
     /// file name, which is the same path with its punctuation dashed.

@@ -376,7 +376,10 @@ their ground from the art (`ArtworkTint`, `artworkBackground(_:)`): the
 cover's dominant color, computed off the main actor the first time any
 size of it loads (a grid tile counts), keyed by the cover's thumb path
 rather than the URL, kept in `Application Support/ctunes/ArtworkTints-v2.json`
-across launches, and washed into the parchment at the top. The same tint
+across launches, and washed into the parchment at the top. **Now Playing
+washes with the whole sleeve instead** (`artworkBackground(_:mapped:)`):
+`UIImage.colorMap()`, eight colors by eight, as a `MeshGradient` under
+the same fade, kept in memory for the launch only. The same tint
 is the page's `artworkAccent` in the environment, pushed to a readable
 value for each appearance, and the hero cards take it in the amber's
 place (a sleeve with no hue keeps the amber). **Keep width-dependent rows out of `List`** on any screen that
