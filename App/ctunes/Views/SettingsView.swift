@@ -20,6 +20,7 @@ struct SettingsSheet: View {
     private enum Page: Hashable {
         case listeners
         case storage
+        case sound
         case fullVersion
     }
 
@@ -56,6 +57,8 @@ struct SettingsSheet: View {
                         .navigationTitle("Listeners")
                 case .storage:
                     StorageList(model: model)
+                case .sound:
+                    SoundAnalysisList(model: model)
                 case .fullVersion:
                     UnlockView(purchases: purchases, reason: .status)
                         .navigationTitle("Full Version")
@@ -74,6 +77,7 @@ struct SettingsSheet: View {
             // `storage` lands on the Storage page, for simulator checks.
             switch ProcessInfo.processInfo.environment["CTUNES_DEV_SETTINGS"] {
             case "storage": path.append(Page.storage)
+            case "sound": path.append(Page.sound)
             case "full": path.append(Page.fullVersion)
             default: break
             }
@@ -334,7 +338,26 @@ struct SettingsSheet: View {
                     }
                 }
             }
+            NavigationLink(value: Page.sound) {
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sound Analysis")
+                        Text(soundSummary)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
+    }
+
+    /// "312 tracks analyzed" under the Sound Analysis row: everything
+    /// read, since the page is where it is counted against a library.
+    private var soundSummary: String {
+        let count = model.sonic.features.count
+        return count == 0 ? "Nothing analyzed yet" : "\(DownloadText.count(count, "track")) analyzed"
     }
 
     /// "1.2 GB downloaded · 2 artists, 5 albums, Favorites" under the

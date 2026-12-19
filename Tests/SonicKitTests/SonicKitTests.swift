@@ -1,5 +1,6 @@
 import AVFAudio
 import Foundation
+import SQLite3
 import Testing
 @testable import SonicKit
 
@@ -313,7 +314,7 @@ struct FeatureStoreTests {
         )
     }
 
-    @Test("keeps records across a reopen, overwrites by key, and skips another version's")
+    @Test("keeps records and their names across a reopen, overwrites by key, and skips another version's")
     func roundTrip() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "sonic-\(UUID().uuidString)/Sonic.sqlite")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
@@ -322,8 +323,9 @@ struct FeatureStoreTests {
             #expect(await store.all().isEmpty)
             await store.save(features(bpm: 100), for: "plex://track/a")
             await store.save(features(bpm: 120), for: "plex://track/a")
-            await store.save(features(bpm: 90), for: "M/42", alias: "M/42")
+            await store.save(features(bpm: 90), for: "M/42", alias: "M/42", group: "M/album")
             await store.save(features(bpm: 120), for: "plex://track/a", alias: "M/7")
+            await store.name("N/9", as: .init(key: "plex://track/a", group: "N/album"))
             await store.save(features(bpm: 80, version: TrackFeatures.currentVersion + 1), for: "plex://track/old")
         }
         let reopened = try FeatureStore(url: url)
@@ -332,7 +334,33 @@ struct FeatureStoreTests {
         #expect(all["plex://track/a"] == features(bpm: 120))
         #expect(all["M/42"]?.bpm == 90)
         #expect(all["plex://track/old"] == nil)
-        // A key that is its own alias isn't one.
-        #expect(await reopened.aliases() == ["M/7": "plex://track/a"])
+        #expect(await reopened.names() == [
+            "M/42": .init(key: "M/42", group: "M/album"),
+            "M/7": .init(key: "plex://track/a", group: nil),
+            "N/9": .init(key: "plex://track/a", group: "N/album"),
+        ])
+
+        await reopened.removeAll()
+        #expect(await reopened.all().isEmpty)
+        #expect(await reopened.names().isEmpty)
+    }
+
+    @Test("a file from the first build gains the group column")
+    func migrates() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sonic-\(UUID().uuidString)/Sonic.sqlite")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var handle: OpaquePointer?
+        #expect(sqlite3_open(url.path, &handle) == SQLITE_OK)
+        sqlite3_exec(handle, """
+            CREATE TABLE aliases (alias TEXT PRIMARY KEY, key TEXT NOT NULL) WITHOUT ROWID;
+            INSERT INTO aliases VALUES ('M/7', 'plex://track/a');
+            """, nil, nil, nil)
+        sqlite3_close(handle)
+
+        let store = try FeatureStore(url: url)
+        #expect(await store.names() == ["M/7": .init(key: "plex://track/a", group: nil)])
+        await store.name("M/7", as: .init(key: "plex://track/a", group: "M/album"))
+        #expect(await store.names()["M/7"]?.group == "M/album")
     }
 }

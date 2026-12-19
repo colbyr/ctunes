@@ -834,18 +834,31 @@ in `Application Support/ctunes/Sonic.sqlite` (`FeatureStore`) under
 `PlexTrack.analysisKey`: the `plex://` GUID, else the server and rating
 key, **with an alias from the server and rating key**, since a list
 saved by a build that read no GUID names a track only that way and was
-analysed twice without it. **Nothing is fetched for analysis.**
+analysed twice without it. The alias row also carries the track's album
+(`FeatureStore.Name.group`, `server/albumKey`), which is how the records
+are counted against one library; `note` files a record the first build
+wrote without one the next time its track is seen. **Nothing is fetched
+for analysis.**
 `AppRuntime.followSonic` offers the queue's window (the playing track
 and the next three) whenever the queue moves or a file lands
 (`downloads.generation`, since the cache's event stream has one
 consumer), one track at a time at utility priority; the downloads
-(`OfflineStore.pinnedTracks`) are worked through only on power, out of
-Low Power Mode and with the phone cool, and a parked track that starts
+(`OfflineStore.pinnedTracks`) are queued whatever the power but worked
+through only on power, out of Low Power Mode and with the phone cool
+(`activity` is `parked` while they wait), and a parked track that starts
 playing jumps the wait. A track with no file has no features and every
 reader takes nil. What shows: the track menu's last line before
 anything destructive ("118 BPM · E minor", a disabled item), the
-playlist editor's `FlowBadge` in the ···'s place, and Storage's Tempo
-and Key section. **The badge is how a row hands over to the one under
+playlist editor's `FlowBadge` in the ···'s place, and Settings' Sound
+Analysis page (`SoundAnalysisView.swift`, the row under Storage):
+`SonicLibrary.overview(server:albums:)` for the open library as the
+Storage page's card (read of the library's tracks, a line under the bar
+while it works or waits for power), then one takeaway over one picture
+each for tempo (a histogram, the middle half full amber), key (the
+circle of fifths, a `Canvas` at a fixed size, each wedge lit in
+proportion to its tracks) and how tracks start and end, then the flow
+badges' legend and Reset. **One amber on that page**, fainter for what
+is fewer or gentler; only the badges bring other colors. **The badge is how a row hands over to the one under
 it** (`TrackTransition.flow`): the chord still ringing at the end scored
 against the next track's key, a fade falling back to its own key's
 tonic chord; smooth from 0.3, a clash under -0.5. Opening the editor
@@ -1113,11 +1126,11 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_LISTENING` | comma-separated listener names: exactly those are listening, every other one off |
 | `CTUNES_DEV_RESUME` | `1` plays the queue restored from the last session once the server answers, so every screen shows a track playing (the App Store shots) |
 | `CTUNES_DEV_LISTENERS_SHEET` | `1` opens the Listeners sheet once albums load; `detail` opens the page of the first listener with a veto, else the first listener's |
-| `CTUNES_DEV_SETTINGS` | `1` opens the Settings sheet once albums load; `storage` opens it on the Storage page, `full` on the Full Version page |
+| `CTUNES_DEV_SETTINGS` | `1` opens the Settings sheet once albums load; `storage` opens it on the Storage page, `sound` on the Sound Analysis page, `full` on the Full Version page |
 | `CTUNES_DEV_ACCESS` | `fresh`, `trial`, `ending` (two minutes left), `expired` or `unlocked`: starts in that state of the trial with its notices not yet shown, so `fresh` puts the welcome sheet up and `expired` the "trial ended" one. The simulator has no App Store account, so without it the app is simply open. With `CTUNES_DEV_PIN` the download is turned away and the offer goes up, for an album already down as well, as a tap on its cover would; `CTUNES_DEV_MIX` and `CTUNES_DEV_LISTENERS_SHEET` are turned away the same way |
 | `CTUNES_DEV_TRIAL_BANNER` | `hidden` starts with the home screen's trial banner closed, leaving its chip in the bar; needs `CTUNES_DEV_ACCESS`, which otherwise puts the banner up |
 | `CTUNES_DEV_REVIEW` | `1` makes the rating request 15s after launch as if an album had just started, with the listening counted as done and no version as asked; the trial, the offer and what is on screen are still checked, logged under category `Review`. Needs `CTUNES_DEV_ACCESS=trial` or `unlocked`: the simulator's App Store never answers |
-| `CTUNES_DEV_SCROLL` | a point offset, scrolls the browse root, album, artist or Favorites page there once it loads, to see the collapsed title over artwork and the toolbar icons |
+| `CTUNES_DEV_SCROLL` | a point offset, scrolls the browse root, album, artist or Favorites page there once it loads, to see the collapsed title over artwork and the toolbar icons; on the Sound Analysis page a section's name instead (`tempo`, `key`, `shape`, `flow`), since a grouped list in a sheet doesn't follow a `ScrollPosition` |
 | `CTUNES_DEV_OFFLINE` | `1` skips discovery and opens the saved library with the connection unreachable; "Try again" and the retry timer connect for real |
 | `CTUNES_DEV_PIN` | `1` pins the `CTUNES_DEV_ALBUM` album once its tracks load; `artist` pins its artist; `track` pins its first track; `playlist` pins the `CTUNES_DEV_PLAYLIST` playlist once its items load |
 | `CTUNES_DEV_PLAYLIST` | `ratingKey\|title` pushes that playlist's page; `list` switches the browse root to the Playlists subject |

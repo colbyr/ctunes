@@ -33,7 +33,6 @@ struct StorageList: View {
             if downloads.isEmpty { emptySection } else { pinsSection; removeSection }
             cacheSection
             clearCacheSection
-            sonicSection
         }
         .settingsBackground()
         .listSectionSpacing(.compact)
@@ -157,21 +156,6 @@ struct StorageList: View {
             Text("Cache")
         } footer: {
             Text("Recent and upcoming tracks, so they don't stream twice.")
-        }
-    }
-
-    /// What the phone has read off the files it holds: a few hundred
-    /// bytes a track, so a count rather than a size.
-    private var sonicSection: some View {
-        Section {
-            LabeledContent("Tracks Read", value: "\(model.sonic.features.count)")
-            if model.sonic.pending > 0 {
-                LabeledContent("Waiting", value: "\(model.sonic.pending)")
-            }
-        } header: {
-            Text("Tempo and Key")
-        } footer: {
-            Text("Worked out on this device from tracks as they play, and from downloads while it charges.")
         }
     }
 
@@ -560,8 +544,9 @@ private struct StorageBar: View {
 }
 
 /// An HStack that starts a new row when it runs out of width, for a
-/// legend that has to hold two entries or three.
-private struct WrappingHStack: Layout {
+/// legend that has to hold two entries or three. The Sound Analysis
+/// page's legends use it too.
+struct WrappingHStack: Layout {
     var spacing: CGFloat = 8
     var rowSpacing: CGFloat = 4
 

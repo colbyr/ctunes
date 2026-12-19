@@ -18,23 +18,33 @@ import UIKit
 final class SonicLibrary {
     /// By `PlexTrack.analysisKey(server:)`.
     private(set) var features: [String: TrackFeatures] = [:]
-    /// Tracks waiting on the analyser, for the Storage page.
+    /// Tracks with a file, waiting on the analyser.
     private(set) var pending = 0
+    private(set) var activity = Activity.idle
+    /// A track's server and rating key to what it was filed under, and
+    /// the album it is on. The first because a list saved by a build
+    /// that read no GUID carries none, and names the track only that
+    /// way; the second so the records can be counted against a library.
+    private(set) var names: [String: FeatureStore.Name] = [:]
+
+    enum Activity {
+        case idle
+        case working
+        /// Downloads are waiting for power.
+        case parked
+    }
 
     private struct Job {
         let key: String
         /// The track's server and rating key, which every copy of it has.
         let local: String
+        let group: String?
         let file: URL
     }
 
     @ObservationIgnored private let offline: OfflineStore
     @ObservationIgnored private let cache: TrackCache
     @ObservationIgnored private var store: FeatureStore?
-    /// A track's server and rating key to what it was filed under, where
-    /// they differ: a list saved by a build that read no GUID carries
-    /// none, and names the track only that way.
-    @ObservationIgnored private var aliases: [String: String] = [:]
     @ObservationIgnored private var opened = false
     @ObservationIgnored private var window: [Job] = []
     @ObservationIgnored private var backlog: [Job] = []
@@ -65,16 +75,28 @@ final class SonicLibrary {
             .appending(path: "ctunes/Sonic.sqlite")
         let store = try? FeatureStore(url: url)
         self.store = store
-        aliases = await store?.aliases() ?? [:]
+        names = await store?.names() ?? [:]
         features = await store?.all() ?? [:]
         opened = true
         log.info("opened with \(self.features.count) tracks")
     }
 
     func features(for track: PlexTrack, server: String?) -> TrackFeatures? {
-        guard let server else { return nil }
-        let local = track.localAnalysisKey(server: server)
-        return features[track.analysisKey(server: server)] ?? features[local] ?? aliases[local].flatMap { features[$0] }
+        server.flatMap { filed(track, server: $0) }.flatMap { features[$0] }
+    }
+
+    /// The key the track's features are under, if it has any: its GUID,
+    /// its server and rating key, or whatever that pair was named as.
+    private func filed(_ track: PlexTrack, server: String) -> String? {
+        let key = track.analysisKey(server: server), local = track.localAnalysisKey(server: server)
+        if features[key] != nil { return key }
+        if features[local] != nil { return local }
+        return names[local].flatMap { features[$0.key] == nil ? nil : $0.key }
+    }
+
+    /// What a track is counted under: its album on its server.
+    private nonisolated static func group(_ track: PlexTrack, server: String) -> String? {
+        track.parentRatingKey.map { "\(server)/\($0)" }
     }
 
     /// How `track` hands over to `next`, nil until both are analysed or
@@ -85,11 +107,13 @@ final class SonicLibrary {
         return TrackTransition.flow(from: from, to: to)
     }
 
-    /// Queues every download not analysed yet, when the backlog may run
-    /// and has run dry. The pins are read at most every 30s: a download
-    /// reports each file twice.
+    /// Queues every download not analysed yet, once the backlog has run
+    /// dry. On battery too, where it only waits (`next`): the Sound
+    /// Analysis page says how many are waiting for power, and a track
+    /// the first build read is filed under its album at once. The pins
+    /// are read at most every 30s: a download reports each file twice.
     func backfill(server: String) {
-        guard opened, mayBackfill else { return }
+        guard opened else { return }
         guard backlog.isEmpty else { return work() }
         guard Date().timeIntervalSince(scanned) > 30 else { return }
         scanned = Date()
@@ -103,6 +127,7 @@ final class SonicLibrary {
     /// someone is looking at the flow of. The rest waits for power.
     func consider(_ tracks: [PlexTrack], server: String, playing: Bool) {
         guard opened else { return }
+        note(tracks, server: server)
         // A playing track already taken may be sitting in the backlog.
         let fresh = tracks.filter { track in
             features(for: track, server: server) == nil
@@ -116,7 +141,8 @@ final class SonicLibrary {
                 fresh.compactMap { track -> Job? in
                     guard let part = track.part, let file = cache.localURL(server: server, part: part) else { return nil }
                     return Job(
-                        key: track.analysisKey(server: server), local: track.localAnalysisKey(server: server), file: file
+                        key: track.analysisKey(server: server), local: track.localAnalysisKey(server: server),
+                        group: Self.group(track, server: server), file: file
                     )
                 }
             }.value
@@ -131,6 +157,36 @@ final class SonicLibrary {
             pending = window.count + backlog.count
             work()
         }
+    }
+
+    /// Records the album of any track read before its album was known:
+    /// by the first build, or through a list that carried none.
+    private func note(_ tracks: [PlexTrack], server: String) {
+        var noted: [(String, FeatureStore.Name)] = []
+        for track in tracks {
+            let local = track.localAnalysisKey(server: server)
+            guard names[local]?.group == nil, let group = Self.group(track, server: server),
+                  let key = filed(track, server: server)
+            else { continue }
+            let name = FeatureStore.Name(key: key, group: group)
+            names[local] = name
+            noted.append((local, name))
+        }
+        guard !noted.isEmpty, let store else { return }
+        Task { for (local, name) in noted { await store.name(local, as: name) } }
+    }
+
+    /// Forgets everything read. Tracks are read again as they play and
+    /// as the downloads' turn comes round.
+    func reset() async {
+        window = []
+        backlog = []
+        taken = []
+        pending = 0
+        scanned = .distantPast
+        names = [:]
+        features = [:]
+        await store?.removeAll()
     }
 
     /// Whether the backlog may run: on power (or a device with no battery
@@ -154,6 +210,7 @@ final class SonicLibrary {
         guard worker == nil else { return }
         worker = Task { [weak self] in
             while let self, let job = self.next() {
+                self.activity = .working
                 let file = job.file
                 let began = Date()
                 let result = await Task.detached(priority: .utility) {
@@ -161,9 +218,9 @@ final class SonicLibrary {
                 }.value
                 switch result {
                 case .success(let features):
-                    if job.local != job.key { self.aliases[job.local] = job.key }
+                    self.names[job.local] = FeatureStore.Name(key: job.key, group: job.group)
                     self.features[job.key] = features
-                    await self.store?.save(features, for: job.key, alias: job.local)
+                    await self.store?.save(features, for: job.key, alias: job.local, group: job.group)
                     let took = Date().timeIntervalSince(began)
                     let summary = "\(features.summary ?? "no tempo or key"), ends \(features.end.kind.rawValue)"
                     self.log.info("analysed \(file.lastPathComponent, privacy: .public) in \(took, format: .fixed(precision: 1))s: \(summary, privacy: .public)")
@@ -174,8 +231,98 @@ final class SonicLibrary {
                 }
                 self.pending = self.window.count + self.backlog.count
             }
-            self?.worker = nil
+            self?.settle()
         }
+    }
+
+    private func settle() {
+        worker = nil
+        activity = backlog.isEmpty ? .idle : .parked
+    }
+}
+
+/// One library's analysis in sum, for the Sound Analysis page: how much
+/// of it has been read and what the readings look like together.
+struct SonicOverview {
+    /// Tracks of the library read, and how many it has (by its albums'
+    /// counts; 0 until the album list has loaded).
+    var analysed = 0
+    var total = 0
+    /// Records that belong to no album of this library: another
+    /// library's, or read before their album was known.
+    var elsewhere = 0
+
+    /// Tracks per 10 BPM, the first bin starting at `tempoFloor`.
+    var tempoBins = [Int](repeating: 0, count: 16)
+    static let tempoFloor = 50
+    static let tempoStep = 10
+    /// The quartiles either side of the median: half the tracks sit
+    /// between them. Nil with no steady tempo to count.
+    var tempoMiddle: ClosedRange<Int>?
+
+    /// Tracks per key, by the tonic's pitch class.
+    var major = [Int](repeating: 0, count: 12)
+    var minor = [Int](repeating: 0, count: 12)
+    /// The three commonest keys, commonest first.
+    var topKeys: [MusicalKey] = []
+
+    var starts: [TrackStart.Kind: Int] = [:]
+    var ends: [TrackEnd.Kind: Int] = [:]
+
+    fileprivate mutating func add(_ track: TrackFeatures, tempos: inout [Double]) {
+        if let bpm = track.bpm, (track.bpmConfidence ?? 0) >= TrackFeatures.steadyTempo {
+            tempos.append(bpm)
+            let bin = (Int(bpm) - Self.tempoFloor) / Self.tempoStep
+            tempoBins[min(max(bin, 0), tempoBins.count - 1)] += 1
+        }
+        if let key = track.key {
+            if key.mode == .major { major[key.tonic] += 1 } else { minor[key.tonic] += 1 }
+        }
+        starts[track.start.kind, default: 0] += 1
+        ends[track.end.kind, default: 0] += 1
+    }
+
+    fileprivate mutating func finish(tempos: [Double]) {
+        let sorted = tempos.sorted()
+        if let low = sorted[safe: sorted.count / 4], let high = sorted[safe: sorted.count * 3 / 4] {
+            tempoMiddle = Int(low.rounded())...Int(high.rounded())
+        }
+        let keys = (0..<12).flatMap { tonic in
+            [(MusicalKey(tonic: tonic, mode: .major), major[tonic]), (MusicalKey(tonic: tonic, mode: .minor), minor[tonic])]
+        }
+        topKeys = keys.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(3).map(\.0)
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+extension SonicLibrary {
+    /// The library whose albums these are, on `server`. Until the album
+    /// list has loaded there is nothing to count against, and it sums
+    /// everything read.
+    func overview(server: String?, albums: [PlexAlbum]) -> SonicOverview {
+        var overview = SonicOverview()
+        var tempos: [Double] = []
+        overview.total = albums.reduce(0) { $0 + ($1.leafCount ?? 0) }
+        guard let server, overview.total > 0 else {
+            for track in features.values { overview.add(track, tempos: &tempos) }
+            overview.analysed = features.count
+            overview.finish(tempos: tempos)
+            return overview
+        }
+        let library = Set(albums.map { "\(server)/\($0.ratingKey)" })
+        var counted: Set<String> = []
+        for name in names.values {
+            guard let group = name.group, library.contains(group), let track = features[name.key] else { continue }
+            overview.analysed += 1
+            counted.insert(name.key)
+            overview.add(track, tempos: &tempos)
+        }
+        overview.elsewhere = features.count - counted.count
+        overview.finish(tempos: tempos)
+        return overview
     }
 }
 

@@ -148,11 +148,17 @@ about 1 KB, with a version so a change to the analysis re-reads the track).
   rating key to that**: a track list saved by a build that read no GUID carries none,
   so the same track had two keys before and after its list refreshed and was analysed
   twice. Lookups try the GUID, the server key, then the alias.
+- **The alias row carries the track's album** (`server/albumKey`, the `grouping`
+  column, added to the first build's file by an `ALTER TABLE`), so the records can be
+  counted against one library: a GUID says nothing of where a track lives. A record
+  the first build wrote has none until its track is seen again (`note`), and until
+  then it counts as outside the library.
 - **Nothing is fetched for it.** The queue's window (the playing track and the next
   three, which the cache keeps on disk) is offered whenever the queue moves or a file
-  lands, and analysed one at a time at utility priority. The downloads are worked
-  through only on power, out of Low Power Mode, with the phone cool; one of them that
-  starts playing jumps the wait.
+  lands, and analysed one at a time at utility priority. The downloads are queued
+  whatever the power, so the page can say how many are waiting, and worked through
+  only on power, out of Low Power Mode, with the phone cool; one of them that starts
+  playing jumps the wait.
 - A track with no file has no features. Every reader takes nil.
 
 What shows:
@@ -164,7 +170,28 @@ What shows:
   hands over to the one under it, and entering edit mode asks for every row with a file
   at once. Rows with no file have no badge, so a playlist never played or downloaded
   shows none. That is the main limit of v1.
-- **Storage** has a Tempo and Key section: tracks read, and how many are waiting.
+- **Settings → Sound Analysis** (`SoundAnalysisView.swift`), the row under Storage.
+  It answers three things in order:
+  - *How far along is it.* The Storage page's card with the library for a whole:
+    "319 of 1,262", the bar (full amber read, soft amber waiting), and one line under
+    it only while there is work: "Analyzing · 8 waiting", or "412 downloads waiting
+    for power". A legend of one entry only said the count twice.
+  - *What did it find.* One takeaway over one small picture each. Tempo: "102–138
+    BPM, where half of the tracks sit" (the quartiles) over a histogram in 10 BPM
+    bins, the middle half full amber and the tails soft. Key: the commonest key and
+    the next two over the circle of fifths, majors outside and relative minors
+    inside, each wedge lit in proportion to its tracks. Linear, not a square root:
+    the root evened ten keys into one tint and the commonest no longer stood out.
+    Starts and endings: two thin bars, the harder the edge the fuller the amber.
+  - *What is it for.* The flow badges' legend, which the editor has no room for, and
+    where the tempo and key of one track are.
+  - Reset Sound Analysis at the foot forgets every record.
+
+  One amber throughout (the first pass had ink for a cold start and the bright amber
+  on the circle, three voices on one page); the badges alone bring green and red. The
+  circle is a `Canvas` at a fixed 236pt, since a row whose height follows its width
+  recurses in a `List` on the Mac. Counted per library through the album on each
+  record's alias row; tracks read from another library are a line in the footer.
 - **Play Similar** in the track menu, only for a track the server has analysed: the
   track, then `/nearest`, under every veto.
 
@@ -175,7 +202,11 @@ as the prefetch landed it, matching the command line (Subterranean Homesick Alie
 BPM, G major, rings out); a pinned playlist opened in edit mode
 (`CTUNES_DEV_PLAYLIST_EDIT=1`, `CTUNES_DEV_PIN=playlist`) drew its badges; a relaunch
 opened the saved records and read only what was new. The menu line is unseen: nothing
-opens a context menu from the terminal.
+opens a context menu from the terminal. The Sound Analysis page was checked light and
+dark with the 296 tracks the Mac had read seeded into the simulator's store
+(`CTUNES_DEV_SETTINGS=sound`, `CTUNES_DEV_SCROLL=key`), and its "Analyzing" line by
+forgetting one album and playing it; "waiting for power" is unseen, the simulator
+having no battery.
 
 ## SoundAnalysis for instruments (step 4)
 
