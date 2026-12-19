@@ -30,6 +30,18 @@ public enum Seam {
     public static func isRough(from: TrackFeatures?, to: TrackFeatures?) -> Bool {
         !reasons(from: from, to: to).isEmpty
     }
+
+    /// What a clash of key costs an order against a jump in loudness's
+    /// 1. The clash is the one that sounds wrong, and the jumps can only
+    /// be placed, not removed: the quiet tracks all still play next to
+    /// something. So a repair takes a clash out at the price of up to
+    /// three jumps, and never the other way.
+    public static let keyCost = 4
+
+    /// How bad a handover is, for `seamsRepaired`: 0 when it is fine.
+    public static func cost(from: TrackFeatures?, to: TrackFeatures?) -> Int {
+        reasons(from: from, to: to).reduce(0) { $0 + ($1 == .key ? keyCost : 1) }
+    }
 }
 
 /// What `seamsRepaired` did to an order.
@@ -37,7 +49,7 @@ public struct SeamRepair: Sendable, Equatable {
     /// Indices into the array repaired, in their new order. Indices, not
     /// elements, so a queue holding one track twice can follow it.
     public var order: [Int]
-    /// Rough seams before and after.
+    /// The seams' cost added up, before and after.
     public var before: Int
     public var after: Int
 }
@@ -51,48 +63,64 @@ extension Array {
     /// Takes the worst handovers out of an order that is otherwise left
     /// alone: a shuffle stays a shuffle.
     ///
-    /// One pass, front to back. Where a seam is rough the incoming item
-    /// is swapped with one of the next `reach`, when that leaves fewer
-    /// rough seams among the four the swap touches, mends this one, and
-    /// puts no more items `together` (one artist's tracks) side by side
-    /// than were. So every swap takes at least one rough seam away and
-    /// the total only falls. No item ends more than `drift` places from
-    /// where it began: without the cap a run of swaps carried one 20
-    /// places down a list of 300. The first item is never moved, being
-    /// the track already playing or the one a shuffle was started from.
+    /// Front to back, up to `passes` times, stopping when a pass moves
+    /// nothing. Where a seam has a `cost`, either of its two items may
+    /// swap with one up to `reach` places before or after it, and the
+    /// swap that takes the most cost off the four seams it touches is
+    /// made, the nearest on a tie, so long as it puts no more items
+    /// `together` (one artist's tracks) side by side than were. Every
+    /// swap lowers the total, so it only falls and the passes end. No
+    /// item ends more than `drift` places from where it began: without
+    /// the cap a run of swaps carries one far down a long list. The
+    /// first item is never moved, being the track already playing or
+    /// the one a shuffle was started from.
+    ///
+    /// One pass, the incoming item only, the next four places and a
+    /// drift of six was the first cut, and it left one seam in ten
+    /// rough (`notes/sonic-analysis.md`).
     public func seamsRepaired(
-        reach: Int = 4, drift: Int = 6,
-        rough: (Element, Element) -> Bool,
+        reach: Int = 8, drift: Int = 12, passes: Int = 4,
+        cost: (Element, Element) -> Int,
         together: (Element, Element) -> Bool
     ) -> SeamRepair {
         var order = Array<Int>(indices)
         let last = count - 1
-        func isRough(_ seam: Int) -> Bool {
-            seam >= 0 && seam < last && rough(self[order[seam]], self[order[seam + 1]])
+        func costAt(_ seam: Int) -> Int {
+            seam >= 0 && seam < last ? cost(self[order[seam]], self[order[seam + 1]]) : 0
         }
         func isTogether(_ seam: Int) -> Bool {
             seam >= 0 && seam < last && together(self[order[seam]], self[order[seam + 1]])
         }
-        let before = (0..<Swift.max(last, 0)).reduce(0) { $0 + (isRough($1) ? 1 : 0) }
+        let before = (0..<Swift.max(last, 0)).reduce(0) { $0 + costAt($1) }
         var after = before
-        guard before > 0 else { return SeamRepair(order: order, before: 0, after: 0) }
+        guard before > 0, last >= 2 else { return SeamRepair(order: order, before: before, after: before) }
 
-        for seam in 0..<last where isRough(seam) {
-            let incoming = seam + 1
-            guard incoming + 1 <= last else { break }
-            for other in (incoming + 1)...Swift.min(incoming + reach, last) {
-                // `order[x]` is where the item at x began.
-                guard abs(order[other] - incoming) <= drift, abs(order[incoming] - other) <= drift else { continue }
-                let touched = Set([seam, incoming, other - 1, other])
-                let roughBefore = touched.count(where: isRough), togetherBefore = touched.count(where: isTogether)
-                order.swapAt(incoming, other)
-                let roughAfter = touched.count(where: isRough)
-                if roughAfter < roughBefore, !isRough(seam), touched.count(where: isTogether) <= togetherBefore {
-                    after -= roughBefore - roughAfter
-                    break
+        for _ in 0..<passes {
+            var moved = false
+            for seam in 0..<last where costAt(seam) > 0 {
+                var best: (gain: Int, from: Int, to: Int)?
+                for from in [seam + 1, seam] where from > 0 {
+                    for to in Swift.max(1, from - reach)...Swift.min(last, from + reach) where to != from {
+                        // `order[x]` is where the item at x began.
+                        guard abs(order[to] - from) <= drift, abs(order[from] - to) <= drift else { continue }
+                        let touched = Set([from - 1, from, to - 1, to])
+                        let costBefore = touched.reduce(0) { $0 + costAt($1) }
+                        let togetherBefore = touched.count(where: isTogether)
+                        order.swapAt(from, to)
+                        let gain = costBefore - touched.reduce(0) { $0 + costAt($1) }
+                        let keepsApart = touched.count(where: isTogether) <= togetherBefore
+                        order.swapAt(from, to)
+                        guard gain > 0, keepsApart else { continue }
+                        if let held = best, (held.gain, -abs(held.from - held.to)) >= (gain, -abs(from - to)) { continue }
+                        best = (gain, from, to)
+                    }
                 }
-                order.swapAt(incoming, other)
+                guard let best else { continue }
+                order.swapAt(best.from, best.to)
+                after -= best.gain
+                moved = true
             }
+            if !moved { break }
         }
         return SeamRepair(order: order, before: before, after: after)
     }

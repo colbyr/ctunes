@@ -329,6 +329,12 @@ struct SeamTests {
         #expect(Seam.reasons(from: c, to: features(key: 7, loudness: -17)) == [.loudness(-7)])
         #expect(Seam.reasons(from: c, to: features(key: 6, loudness: -2)) == [.key, .loudness(8)])
         #expect(Seam.reasons(from: c, to: features(key: 7, loudness: -10)).isEmpty)
+        // And what it costs an order: the key well over the loudness.
+        #expect(Seam.cost(from: c, to: features(key: 6, loudness: -10)) == Seam.keyCost)
+        #expect(Seam.cost(from: c, to: features(key: 7, loudness: -17)) == 1)
+        #expect(Seam.cost(from: c, to: features(key: 6, loudness: -2)) == Seam.keyCost + 1)
+        #expect(Seam.cost(from: c, to: features(key: 7, loudness: -10)) == 0)
+        #expect(Seam.cost(from: c, to: nil) == 0)
     }
 
     /// An artist and a color: two of one color in a row is the rough
@@ -338,10 +344,12 @@ struct SeamTests {
         let color: Int
     }
 
-    private func repaired(_ items: [Item], reach: Int = 4, drift: Int = 6) -> (items: [Item], repair: SeamRepair) {
+    private func repaired(
+        _ items: [Item], reach: Int = 4, drift: Int = 6, passes: Int = 4
+    ) -> (items: [Item], repair: SeamRepair) {
         let repair = items.seamsRepaired(
-            reach: reach, drift: drift,
-            rough: { $0.color == $1.color }, together: { $0.artist == $1.artist }
+            reach: reach, drift: drift, passes: passes,
+            cost: { $0.color == $1.color ? 1 : 0 }, together: { $0.artist == $1.artist }
         )
         return (repair.order.map { items[$0] }, repair)
     }
@@ -361,8 +369,8 @@ struct SeamTests {
     func leavesAlone() {
         let items = (0..<20).map { Item(artist: $0 % 5, color: $0) }
         #expect(repaired(items).repair == SeamRepair(order: Array(0..<20), before: 0, after: 0))
-        #expect([Item]().seamsRepaired(rough: { _, _ in true }, together: { _, _ in false }).order.isEmpty)
-        #expect([items[0]].seamsRepaired(rough: { _, _ in true }, together: { _, _ in false }).order == [0])
+        #expect([Item]().seamsRepaired(cost: { _, _ in 1 }, together: { _, _ in false }).order.isEmpty)
+        #expect([items[0]].seamsRepaired(cost: { _, _ in 1 }, together: { _, _ in false }).order == [0])
         // Every seam rough and no swap that helps: nothing moves.
         let same = (0..<10).map { Item(artist: $0, color: 0) }
         let stuck = repaired(same).repair
@@ -387,6 +395,28 @@ struct SeamTests {
             #expect(out.roughSeams { $0.artist == $1.artist } <= items.roughSeams { $0.artist == $1.artist })
             for (place, began) in repair.order.enumerated() { #expect(abs(place - began) <= 6) }
         }
+    }
+
+    @Test("the costlier seam goes at the price of a cheaper one")
+    func tradesDown() {
+        // Two of a color in a row costs 4 and a change of level 1, as a
+        // clash of key does against a jump in loudness. The swap leaves
+        // as many seams with a cost as there were and is still made.
+        struct Track { let color: Int, level: Int }
+        let tracks = [Track(color: 0, level: 0), Track(color: 0, level: 0), Track(color: 1, level: 9)]
+        let repair = tracks.seamsRepaired(
+            cost: { ($0.color == $1.color ? 4 : 0) + ($0.level == $1.level ? 0 : 1) }, together: { _, _ in false }
+        )
+        #expect(repair == SeamRepair(order: [0, 2, 1], before: 5, after: 2))
+    }
+
+    @Test("the track before a seam moves when the one after it has nowhere to go")
+    func movesTheOutgoing() {
+        // The rough seam is the last one: nothing after it to swap in,
+        // and the first item stays, so the track going out moves back.
+        let items = [Item(artist: 0, color: 9), Item(artist: 1, color: 8), Item(artist: 2, color: 0), Item(artist: 3, color: 0)]
+        let repair = repaired(items).repair
+        #expect(repair == SeamRepair(order: [0, 2, 1, 3], before: 1, after: 0))
     }
 
     @Test("a swap that would put one artist's tracks together is passed over")

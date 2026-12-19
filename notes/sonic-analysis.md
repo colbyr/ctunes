@@ -210,7 +210,8 @@ What shows:
   and half of those were wrong, four of the seven unrelated ones among them.
 - **The playlist editor**: in edit mode the ···'s slot is a `ClashEar`, an amber ear on
   a track that clashes with the one before it (`Seam.reasons`: the key, a jump in
-  loudness, or both), and a tap says which in a popover. A handover that is fine shows
+  loudness, or both), and a tap says which in a popover. The ear is gray when only
+  the loudness jumps (2026-12-19), so the clashes of key stand out. A handover that is fine shows
   nothing. Until 2026-12-19 every row wore a `FlowBadge`, a green or amber arrow or a
   red exclamation mark for how it handed over to the row under it; Colby had them
   out for the one mark worth a look. Entering edit mode asks for every row with a file
@@ -305,19 +306,28 @@ albums don't bear out (above).
 loudness jumps more than 6 LU. Tempo is left out: folded to an octave every pair is
 within a factor of 1.4 and the octave errors are still there.
 
-**The repair** (`Array.seamsRepaired` in `Seams.swift`) is one pass, front to back. At
-a rough seam the incoming track is swapped with one of the next four when the swap
-leaves fewer rough seams among the four it touches, mends this one, and puts no more
-of one artist's tracks side by side than there were. Every swap removes at least one
-rough seam, so the count only falls. Nothing ends more than six places from where the
-shuffle put it, and the first track is never moved (it is the one playing, or the one
-a shuffle was started from). A track not analysed is never rough and never moved for
-it: with nothing analysed the result is the plain shuffle.
+**The repair** (`Array.seamsRepaired` in `Seams.swift`) goes front to back, up to four
+times, stopping when a pass moves nothing. A seam has a cost (`Seam.cost`): 4 for a
+clash of key, 1 for a jump in loudness. At a seam with a cost either of its two tracks
+may swap with one up to eight places before or after it, and the swap that takes the
+most off the four seams it touches is made, the nearest on a tie, when it puts no more
+of one artist's tracks side by side than there were. Every swap lowers the total, so it
+only falls. Nothing ends more than twelve places from where the shuffle put it, and the
+first track is never moved (it is the one playing, or the one a shuffle was started
+from). A track not analysed costs nothing and is never moved for it: with nothing
+analysed the result is the plain shuffle.
+
+**The first cut was too weak** (until 2026-12-19): one pass, only the incoming track,
+only the next four places, a drift of six, and a clash and a jump counted the same, so
+it wouldn't trade one for the other. Colby's favorites, all analysed, showed three ears
+on six rows of Up Next, and the key ones sounded bad. Key first because of that, and
+because no order takes the jumps out (below).
 
 **Mix Albums** has only the seams between albums, a closer into an opener. It takes
 the best of 200 spread orders of the albums and repairs that.
 
-`scripts/sonic/shuffle-seams.py`, over the 296 tracks, 200 shuffles each:
+`scripts/sonic/shuffle-seams.py`, over the 296 tracks, 200 shuffles each, **for the
+first cut**:
 
 | | rough seams |
 |---|---|
@@ -330,7 +340,27 @@ the best of 200 spread orders of the albums and repairs that.
 | Mix Albums, best of 200 | 21.3% |
 | **Mix Albums, best of 200, repaired** | **13.0%** (one order repaired: 16.0%) |
 
-- **The cap is nearly free** (10.5% against 10.2%) and without it swaps cascade.
+**The repair as it is now has not been run on those tracks**: `build/sonic/` was gone
+when it was written, so it was measured on tracks made up to the same rates
+(`--synthetic 156`: 22% of random pairs clash, 16% jump, one artist with 30% of the
+list as a favorites list has), 40 shuffles each. Read it for how the repairs compare:
+
+| | key clashes | loudness jumps | furthest moved |
+|---|---|---|---|
+| spread shuffle | 22.8% | 15.7% | |
+| first cut | 5.8% | 5.9% | 6 |
+| reach 4, drift 6, 4 passes, key first, either track | 0.8% | 5.4% | 6 |
+| reach 8, drift 12, 1 pass | 0.7% | 4.2% | 12 |
+| **reach 8, drift 12, 4 passes** | **0.0%** | **2.4%** | **12** |
+| reach 12, drift 16, 4 passes | 0.0% | 1.8% | 16 |
+
+One artist's tracks side by side stay at 2% throughout. The best of 16 shuffles before
+the repair added nothing, as before. A big artist was not what held the first cut
+back: it did no worse with one than without. Mix Albums on the same tracks: 37% rough
+in one order, 1.6% after the best of 200 and the repair.
+
+- **The cap is nearly free** (10.5% against 10.2% in the first cut) and without it
+  swaps cascade.
 - **Picking the best of many track shuffles isn't worth it**: 35% to 30% over 32
   shuffles, and nothing once repaired. For albums the repair does most of it too.
 - **It only sees a seam when both tracks are analysed.** Half analysed, 9% of seams
@@ -409,5 +439,6 @@ All under `scripts/sonic/`, writing to `build/sonic/` (ignored):
 - `compare.py` — runs `sonic` over the sample and prints the agreement above.
 - `library-features.py --albums N` — a whole album at a time: download, analyse, delete.
 - `transitions.py [--playlists]` — the album-order test and the badge's shares.
-- `shuffle-seams.py` — rough seams in a shuffle and in Mix Albums, before and after
-  the repair.
+- `shuffle-seams.py` — key clashes and loudness jumps in a shuffle and in Mix Albums,
+  before and after the repair; `--synthetic N` makes the tracks up when
+  `build/sonic/library.jsonl` isn't there.

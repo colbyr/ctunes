@@ -7,9 +7,9 @@ private let log = Logger(subsystem: "com.colbyr.ctunes", category: "Sonic")
 /// Every shuffle in the app goes through here: the spread shuffle, or
 /// Mix Albums' album order, then steered round the handovers the
 /// analysis calls rough (`Seam`, `notes/sonic-analysis.md`): a clash of
-/// key or a jump in loudness. It stays a shuffle: the same tracks, the
-/// artists still spread, nothing more than a few places from where the
-/// shuffle put it.
+/// key first, a jump in loudness after it. It stays a shuffle: the same
+/// tracks, the artists still spread, nothing more than a dozen places
+/// from where the shuffle put it.
 ///
 /// A track nobody has analysed is never rough and never moved for it,
 /// so with nothing analysed these are the plain shuffles, as they are
@@ -34,11 +34,15 @@ extension AppModel {
         }
         let items = tracks.map { (artist: $0.grandparentRatingKey ?? "", features: sonic.features(for: $0, server: server)) }
         let repair = items.seamsRepaired(
-            rough: { Seam.isRough(from: $0.features, to: $1.features) },
+            cost: { Seam.cost(from: $0.features, to: $1.features) },
             together: { $0.artist == $1.artist }
         )
         let known = items.count { $0.features != nil }
-        log.info("shuffled \(tracks.count) tracks, \(known) analysed: \(repair.before) rough handovers, \(repair.after) after repair")
+        let repaired = repair.order.map { items[$0].features }
+        func clashes(_ order: [TrackFeatures?]) -> Int {
+            order.roughSeams { Seam.reasons(from: $0, to: $1).contains(.key) }
+        }
+        log.info("shuffled \(tracks.count) tracks, \(known) analysed: \(clashes(items.map(\.features))) key clashes, \(clashes(repaired)) after repair; \(items.map(\.features).roughSeams(Seam.isRough)) rough handovers in all, \(repaired.roughSeams(Seam.isRough)) after")
         return repair.order
     }
 
@@ -78,9 +82,12 @@ extension AppModel {
             let count = order.roughSeams(rough)
             if count < fewest { (best, fewest) = (order, count) }
         }
-        let repair = best.seamsRepaired(rough: rough, together: { $0.artist == $1.artist })
-        log.info("mixed \(albums.count) albums: \(first) rough handovers, \(repair.after) after choosing and repair")
-        return repair.order.flatMap { best[$0].tracks }
+        let repair = best.seamsRepaired(
+            cost: { Seam.cost(from: $0.closer, to: $1.opener) }, together: { $0.artist == $1.artist }
+        )
+        let mixed = repair.order.map { best[$0] }
+        log.info("mixed \(albums.count) albums: \(first) rough handovers, \(mixed.roughSeams(rough)) after choosing and repair")
+        return mixed.flatMap(\.tracks)
     }
 
     /// 24 albums' seams fell from 45% rough to 21% over 200 orders, and

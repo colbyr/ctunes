@@ -11,6 +11,9 @@ struct SeamClash: Equatable {
     let previousKey: String?
     let key: String?
 
+    /// The volume jumps and the key is fine: the ear is gray, not amber.
+    var loudnessOnly: Bool { !reasons.contains(.key) }
+
     /// One sentence a reason.
     var lines: [String] {
         reasons.map { reason in
@@ -27,8 +30,10 @@ struct SeamClash: Equatable {
     }
 }
 
-/// An amber ear on a track that clashes with the one before it, in a
-/// playlist being edited and, for a tester, in Up Next. A tap says why.
+/// An ear on a track that clashes with the one before it, in a
+/// playlist being edited and, for a tester, in Up Next: amber for a
+/// clash of key, gray when only the loudness jumps, which sounds less
+/// wrong and no order takes out. A tap says why.
 /// Nothing shows for a handover that is fine: the green and amber arrows
 /// this replaced marked every row, and only the clashes are worth a
 /// look.
@@ -45,18 +50,18 @@ struct ClashEar: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Color.accentInk)
                 .frame(width: 24, height: 24)
-                .background(Color.amber, in: .circle)
+                .background(clash?.loudnessOnly == true ? Color(.systemGray) : Color.amber, in: .circle)
                 .frame(width: 32, height: 44)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .opacity(clash == nil ? 0 : 1)
         .disabled(clash == nil)
-        .accessibilityLabel("Clashes with the last track")
+        .accessibilityLabel(clash?.loudnessOnly == true ? "Louder or quieter than the last track" : "Clashes with the last track")
         .accessibilityHidden(clash == nil)
         .popover(isPresented: $explaining) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Clashes with the last track")
+                Text(clash?.loudnessOnly == true ? "Volume jumps from the last track" : "Clashes with the last track")
                     .font(.subheadline.weight(.semibold))
                 ForEach(clash?.lines ?? [], id: \.self) { line in
                     Text(line)
