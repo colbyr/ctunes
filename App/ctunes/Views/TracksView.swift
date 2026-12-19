@@ -56,7 +56,18 @@ struct TracksView: View {
     /// transition to the next track happens almost immediately.
     private static var autoPlayNearEnd: Bool {
         #if DEBUG
-        autoPlayLast || ProcessInfo.processInfo.environment["CTUNES_DEV_AUTOPLAY"] == "end"
+        autoPlayLast || autoPlayHandover || ProcessInfo.processInfo.environment["CTUNES_DEV_AUTOPLAY"] == "end"
+        #else
+        false
+        #endif
+    }
+    /// `handover` starts on the first track 25s from its end: far enough
+    /// out that the track ends by itself (a seek to the last seconds runs
+    /// the clock past the end with no end announced), so the gapless
+    /// handover to the next file is what the log shows.
+    private static var autoPlayHandover: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["CTUNES_DEV_AUTOPLAY"] == "handover"
         #else
         false
         #endif
@@ -212,7 +223,7 @@ struct TracksView: View {
                 if Self.autoPlayNearEnd, let seconds = tracks[start].durationSeconds {
                     // Let the item become ready before seeking near its end.
                     try? await Task.sleep(for: .seconds(2))
-                    player.seek(to: max(0, seconds - 4))
+                    player.seek(to: max(0, seconds - (Self.autoPlayHandover ? 25 : 4)))
                 }
                 if Self.autoSkip {
                     // A skip mid-track, while the server is still serving

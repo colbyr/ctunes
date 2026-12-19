@@ -1,0 +1,93 @@
+# Gapless playback
+
+Asked in December 2026: can the app say it plays gapless? Before this
+work, no. After it, between two tracks whose files are on the device,
+yes by the player's clock; not yet confirmed by ear on a phone.
+
+## What was wrong
+
+`AudioPlayer` held one `AVPlayer`, and built the next track's item only
+after the last one's end was announced: hop to the main actor, pause,
+`replaceCurrentItem`, play. Measured on a Mac with a tone cut in two
+(`AVQueuePlayer`, the gap read off the player's clock: when the second
+item's zero falls against when the first one's last sample did):
+
+| Files | Built after the end | Queued behind the track |
+|---|---|---|
+| FLAC | ~94ms | 0.0ms |
+| AAC (M4A) | 124–135ms | 0.0ms |
+| WAV | 125–136ms | 0.0ms |
+| MP3 (LAME header) | ~124ms | 0.0ms, encoder padding trimmed |
+
+That is the floor, with the next item already built; the app also built
+it then, and a stream has its first request on top.
+
+Two more things cut into a seam:
+
+- **The clock fallback ended tracks early.** `finishIfRunPastEnd` took
+  `currentTime >= duration - 0.25` as the end. The clock ticks once a
+  second, so about one track in four had up to its last quarter second
+  cut off. It now waits for the duration itself.
+- **A FLAC that has been seeked never ends.** This is the bug CLAUDE.md
+  recorded as "not reliable after a seek near the end". It is any seek,
+  anywhere, in a FLAC: the clock runs past the audio (7s past and
+  counting on a 66s track) and no end is announced, queued item or not.
+  M4A and MP3 end on time after a seek. AVFoundation also reports a
+  FLAC's duration rounded up to a whole packet, up to ~100ms long.
+  Telling the item its exact end fixes both:
+  `forwardPlaybackEndTime = totalSamples / sampleRate` from the file's
+  STREAMINFO block (`FLACStreamInfo` in PlexKit). Seeked or not, the
+  item then ends on that sample, announces it, and the queued item
+  starts 0.0ms after (Mean Mr Mustard into Polythene Pam, the real
+  files).
+
+## The handover
+
+The player is an `AVQueuePlayer` holding the current item and, near its
+end, at most the one after. On the clock's tick, inside the last 20s
+(`armLead`) of a track whose successor `availability` answers `.local`
+for, `armNextIfDue` queues that file behind the current item and sets
+`actionAtItemEnd = .advance`. The player runs into it by itself. The end
+notification for the old item then finds the player on the queued one
+and `handOver` moves the cursor, the now-playing info, the timeline
+report and the prefetch window to match, without touching the player.
+
+- **The queued item is only ever the entry a natural end moves to.**
+  `queue`'s `didSet` and `setRepeat` call `disarmIfStale`; every
+  `loadItem` and `emptyPlayer` disarms first. `replaceCurrentItem`
+  leaves a queued item queued (measured), so it has to come out by
+  hand.
+- **`playingItem` is the item this class made current.** Ends,
+  failures and ticks are checked against it, not `player.currentItem`,
+  which is on the queued item a moment before the handover is recorded.
+- **The end is announced before the player moves on**: not yet when
+  the notification posts, done one hop later. `itemPlayedToEnd` waits
+  up to half a second for it before loading by hand.
+- A queued file that fails to load is taken back out, and the end of
+  the track goes through `loadCurrentItem` as before (evict, stream).
+- A tick from the queued item with no end announced is also taken as
+  the handover.
+
+## What is still not gapless
+
+- **The next track isn't on disk when this one ends.** The prefetch
+  window keeps the next three on disk, so this is the first seconds of
+  a session on a slow link, downloads held off cellular, a full or
+  failing cache. Those go through `loadCurrentItem` with a pause.
+- **A capped streaming quality on the track's first listen**: the
+  current track is the HLS transcode. It hands over to a prefetched MP3
+  without a pause, but the server encoded each track on its own, so a
+  segue across them is as good as its MP3 padding; not measured.
+- **Tracks of different sample rates** (measured ~80ms between a 44.1
+  and a 48kHz FLAC): the output is reconfigured.
+- **Repeat one**, and repeat all on a queue of one: a seek to zero.
+- **A streamed FLAC that was seeked** still ends by the clock fallback,
+  up to a second late.
+- AirPlay and Bluetooth are the route's business.
+
+## Testing
+
+`CTUNES_DEV_AUTOPLAY=handover` starts the first track 25s from its end.
+The log (category `AudioPlayer`) should read "queued the next file" and
+then "handed over to the queued file with no gap", with no `paused` or
+`waiting` between. By ear: Abbey Road's side two, any live album.

@@ -533,11 +533,24 @@ no call site should build them by hand. `PlexAuth`, `PlexServerDirectory` and
 `AudioPlayer` (`@MainActor @Observable`, in the app target) wraps a single
 `AVPlayer` and advances the queue by hand on `AVPlayerItemDidPlayToEndTime`.
 AVQueuePlayer's implicit advancement lets the index, now-playing metadata and
-UI drift apart. Gapless playback is out of scope and would need a different
-design. **`AVPlayerItemDidPlayToEndTime` is not reliable after a seek near the
-end of a track**: the clock runs past the item's duration at rate 1 and the
-notification never posts, so the periodic time observer also treats
-`currentTime >= duration` as the end, guarded by a per-item flag. **iOS
+UI drift apart. **The one exception is the gapless handover**
+(`notes/gapless.md`): the player is an `AVQueuePlayer` that, in the last 20s
+of a track whose successor is a file on disk, queues that file behind it
+(`armNextIfDue`) and runs on into it; `handOver` then moves the cursor to
+match. Built after the end, the next track came in 90–135ms late even from
+disk. The queued item is only ever the entry a natural end moves to
+(`disarmIfStale` on every queue or repeat change), `replaceCurrentItem`
+leaves a queued item queued so `loadItem` and `emptyPlayer` take it out
+first, and **ends, failures and ticks are checked against `playingItem`,
+not `player.currentItem`**, which is on the queued item a moment before
+the handover is recorded. A successor that would stream still loads by
+hand with a pause. **A FLAC that has been seeked never ends**: the clock
+runs past the audio and no end is announced, so a file on disk is told
+its exact end from its STREAMINFO block (`FLACStreamInfo`,
+`forwardPlaybackEndTime`), and a streamed one falls to the periodic time
+observer, which treats `currentTime >= duration` as the end, guarded by a
+per-item flag. Not `duration - 0.25`, which cut the tail off one track in
+four. **iOS
 stops the player silently when Siri, a call or a car's voice assistant takes
 the audio**, so `AudioPlayer` observes `AVAudioSession.didBecomeInactiveNotification`
 (a `.system` source marks the player paused) and `resumptionRecommendationNotification`
@@ -1176,7 +1189,7 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_TOKEN` | skips sign-in with a token from the environment |
 | `CTUNES_DEV_ALBUM` | `ratingKey\|title\|artist\|artistKey`, pushes that album onto the stack |
 | `CTUNES_DEV_ARTIST` | `ratingKey\|title`, pushes that artist's page onto the stack |
-| `CTUNES_DEV_AUTOPLAY` | `1` starts playback once tracks load; `last` starts on the final track 3s from its end, so the queue finishes at once; `end` starts on the first track 3s from its end, so the next-track transition happens at once; `skip` starts on the first track and skips 8s in, while the server is still serving it |
+| `CTUNES_DEV_AUTOPLAY` | `1` starts playback once tracks load; `last` starts on the final track 3s from its end, so the queue finishes at once; `end` starts on the first track 3s from its end, so the next-track transition happens at once; `handover` starts it 25s from its end, far enough out that the next file is queued and the gapless handover shows in the log; `skip` starts on the first track and skips 8s in, while the server is still serving it |
 | `CTUNES_DEV_NOWPLAYING` | `1` opens the Now Playing sheet |
 | `CTUNES_DEV_FAVORITES` | `1` pushes the Favorites page |
 | `CTUNES_DEV_ENQUEUE` | `1` appends the album to the queue again, so Up Next has duplicates |

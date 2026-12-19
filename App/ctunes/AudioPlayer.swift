@@ -10,14 +10,19 @@ import SwiftUI
 /// The queue is managed here rather than with AVQueuePlayer: advancing by hand
 /// on end-of-item keeps the current index, the now-playing metadata and the UI
 /// in agreement, which AVQueuePlayer's implicit item advancement makes fiddly.
-/// Gapless playback is explicitly out of scope and would need a different
-/// design. The index bookkeeping itself lives in `PlayQueue` so it is tested
-/// natively on macOS.
+/// The one exception is the gapless handover (`armNextIfDue`,
+/// `notes/gapless.md`): near the end of a track whose successor is a file
+/// on disk, that file is queued behind it and the player runs on into it
+/// with no pause, after which the cursor is moved to match. The index
+/// bookkeeping itself lives in `PlayQueue` so it is tested natively on macOS.
 @MainActor
 @Observable
 final class AudioPlayer {
     private(set) var queue = PlayQueue<PlexTrack>() {
-        didSet { scheduleQueueSave() }
+        didSet {
+            scheduleQueueSave()
+            disarmIfStale()
+        }
     }
     /// Whether playback is wanted: what the transport buttons show. The
     /// player can lag behind it while a track buffers or a Bluetooth route
@@ -75,8 +80,30 @@ final class AudioPlayer {
     var currentTrack: PlexTrack? { queue.current }
     var upcoming: ArraySlice<PlayQueue<PlexTrack>.Entry> { queue.upcoming }
 
-    /// Replaced only by `rebuildPlayer`, after a media services reset.
-    @ObservationIgnored private nonisolated(unsafe) var player = AVPlayer()
+    /// Replaced only by `rebuildPlayer`, after a media services reset. A
+    /// queue player only for the gapless handover: it holds the current
+    /// item and, near its end, at most the one after.
+    @ObservationIgnored private nonisolated(unsafe) var player = AVQueuePlayer()
+    /// The item this class made current, by `loadItem` or a handover. Ends,
+    /// failures and clock ticks are checked against it, not
+    /// `player.currentItem`, which runs on into the armed item a moment
+    /// before the handover is recorded.
+    @ObservationIgnored private var playingItem: AVPlayerItem?
+    /// The next entry's file, queued behind the current item so the player
+    /// plays into it with no gap. Only ever the entry a natural end would
+    /// move to: any change to the queue or the repeat mode that makes it
+    /// another takes the item back out (`disarmIfStale`).
+    private struct Armed {
+        let entry: Int
+        let item: AVPlayerItem
+        let url: URL
+    }
+    @ObservationIgnored private var armed: Armed?
+    @ObservationIgnored private nonisolated(unsafe) var armedStatusObserver: NSKeyValueObservation?
+    /// How long before the end the next file is queued. Early enough to be
+    /// loaded and prerolled, late enough that a file the window fetched
+    /// during the track is there to find.
+    private let armLead: Double = 20
     /// The library the queue was started from, swapped by `adopt` when the
     /// app goes offline or comes back, so timeline reports resume in place.
     private var library: (any LibrarySource)?
@@ -273,6 +300,7 @@ final class AudioPlayer {
     deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeControlObserver?.invalidate()
+        armedStatusObserver?.invalidate()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let errorLogObserver { NotificationCenter.default.removeObserver(errorLogObserver) }
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
@@ -425,6 +453,7 @@ final class AudioPlayer {
     /// Siri's "repeat" sets a mode outright rather than cycling.
     func setRepeat(_ mode: RepeatMode) {
         repeatMode = mode
+        disarmIfStale()
         updateNowPlayingModes()
         prefetch()
         scheduleQueueSave()
@@ -518,7 +547,7 @@ final class AudioPlayer {
             return
         }
         guard queue.current != nil else {
-            player.replaceCurrentItem(with: nil)
+            emptyPlayer()
             pause()
             hasEnded = false
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -674,7 +703,7 @@ final class AudioPlayer {
         queueKey = nil
         isRestored = false
         restoredSavedAt = nil
-        player.replaceCurrentItem(with: nil)
+        emptyPlayer()
         isPlaying = false
         hasEnded = false
         autoplayEntries = []
@@ -777,8 +806,49 @@ final class AudioPlayer {
             ? "local" + (TrackCache.quality(ofFile: url).bitrate.map { "(\($0)k)" } ?? "")
             : effectiveStreamQuality.bitrate.map { "stream(\($0)k)" } ?? "stream"
         log.info("load item \(source, privacy: .public) autoPlay=\(autoPlay) retry=\(self.itemLoadRetries)")
-        let item = AVPlayerItem(url: url)
+        let item = currentItemIsLocal ? Self.localItem(url: url) : AVPlayerItem(url: url)
         itemBaseURL = currentItemIsLocal ? nil : library?.serverURL
+        observeStatus(of: item, url: url)
+        if startAt > 0 {
+            item.seek(to: CMTime(seconds: startAt, preferredTimescale: 600), completionHandler: nil)
+        }
+        // `replaceCurrentItem` is asynchronous, and at rate 1 the outgoing
+        // item keeps rendering until the swap lands. A new `start.m3u8`
+        // makes the server tear down the client's previous transcode, so a
+        // skipped HLS item played a truncated segment in that gap: a burst
+        // of garbled audio before the next track. Stop the clock first.
+        player.pause()
+        // Before the swap: replacing the current item leaves a queued one
+        // queued, to play after this one whatever the cursor says.
+        disarm()
+        player.replaceCurrentItem(with: item)
+        playingItem = item
+        // An item loaded paused starts its transcode session all the same,
+        // and the server's idle clock with it.
+        pausedAt = autoPlay ? nil : Date()
+        if autoPlay {
+            player.play()
+            isPlaying = true
+        }
+    }
+
+    /// An item for a file on disk. A FLAC is told its exact end: the
+    /// player takes its length rounded up to a whole packet, and after any
+    /// seek never notices the audio ending at all, running the clock on
+    /// past it with no end announced and nothing queued behind it started
+    /// (`FLACStreamInfo`). A streamed FLAC still has only the clock
+    /// fallback, `finishIfRunPastEnd`.
+    private static func localItem(url: URL) -> AVPlayerItem {
+        let item = AVPlayerItem(url: url)
+        if url.pathExtension.lowercased() == "flac", let info = FLACStreamInfo(fileAt: url) {
+            item.forwardPlaybackEndTime = CMTime(value: info.totalSamples, timescale: info.sampleRate)
+        }
+        return item
+    }
+
+    /// Watches the current item fail, whether `loadItem` built it or a
+    /// handover made it current.
+    private func observeStatus(of item: AVPlayerItem, url: URL) {
         itemStatusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard let self else { return }
             switch item.status {
@@ -793,22 +863,148 @@ final class AudioPlayer {
             guard item.status == .failed else { return }
             Task { @MainActor in self.itemFailedToLoad(item, url: url) }
         }
-        if startAt > 0 {
-            item.seek(to: CMTime(seconds: startAt, preferredTimescale: 600), completionHandler: nil)
+    }
+
+    // MARK: - Gapless handover
+
+    /// The entry a natural end of the current one moves to, when that is
+    /// another entry: none under repeat-one, which plays the same item
+    /// again, or at the end of a queue that doesn't wrap.
+    private var entryAfterCurrent: PlayQueue<PlexTrack>.Entry? {
+        switch repeatMode {
+        case .one: nil
+        case .off: queue.upcoming.first
+        case .all: queue.upcoming.first ?? (queue.entries.count > 1 ? queue.entries.first : nil)
         }
-        // `replaceCurrentItem` is asynchronous, and at rate 1 the outgoing
-        // item keeps rendering until the swap lands. A new `start.m3u8`
-        // makes the server tear down the client's previous transcode, so a
-        // skipped HLS item played a truncated segment in that gap: a burst
-        // of garbled audio before the next track. Stop the clock first.
-        player.pause()
-        player.replaceCurrentItem(with: item)
-        // An item loaded paused starts its transcode session all the same,
-        // and the server's idle clock with it.
-        pausedAt = autoPlay ? nil : Date()
-        if autoPlay {
-            player.play()
-            isPlaying = true
+    }
+
+    /// Called on the clock's tick. Inside the last `armLead` seconds of a
+    /// track whose successor is a file on disk, queues that file behind
+    /// the current item and lets the player advance by itself: built and
+    /// started only after the end, as `loadCurrentItem` does, the next
+    /// track came in 90 to 135ms late even from disk, and by the player's
+    /// clock a queued one starts on the sample the last one ended on. A
+    /// successor that would stream is left to `loadCurrentItem`, with
+    /// every retry and the stall watchdog that path has.
+    private func armNextIfDue() {
+        guard armed == nil, isPlaying, !hasEnded, let library,
+              let item = playingItem, item.status == .readyToPlay,
+              player.currentItem === item,
+              duration > 0, duration - currentTime <= armLead,
+              let entry = entryAfterCurrent,
+              case .local(let url) = library.availability(of: entry.item, quality: effectiveStreamQuality)
+        else { return }
+        let next = Self.localItem(url: url)
+        guard player.canInsert(next, after: item) else { return }
+        player.insert(next, after: item)
+        player.actionAtItemEnd = .advance
+        armed = Armed(entry: entry.id, item: next, url: url)
+        // A file that won't load is taken back out, so the end of this
+        // track goes through `loadCurrentItem`, which evicts and streams.
+        armedStatusObserver = next.observe(\.status, options: [.new]) { [weak self] next, _ in
+            guard next.status == .failed else { return }
+            Task { @MainActor in
+                guard let self, self.armed?.item === next, self.playingItem !== next else { return }
+                self.log.error("the queued next file failed to load, leaving it to the end of the track")
+                self.disarm()
+            }
+        }
+        log.info("queued the next file \(self.duration - self.currentTime, format: .fixed(precision: 1))s before the end")
+    }
+
+    /// Takes the queued item back out, so the end of the current one
+    /// pauses and comes through `currentItemEnded` again.
+    private func disarm() {
+        guard let armed else { return }
+        self.armed = nil
+        armedStatusObserver?.invalidate()
+        armedStatusObserver = nil
+        player.actionAtItemEnd = .pause
+        player.remove(armed.item)
+    }
+
+    /// After anything that can change which entry follows the current one.
+    private func disarmIfStale() {
+        guard let armed, armed.entry != entryAfterCurrent?.id else { return }
+        log.info("the next entry changed, taking the queued file back out")
+        disarm()
+    }
+
+    /// Nothing in the player, the queued item included: replacing the
+    /// current item with none would leave that one to play.
+    private func emptyPlayer() {
+        disarm()
+        player.removeAllItems()
+        playingItem = nil
+    }
+
+    /// The player has run on into the queued item: move the cursor and
+    /// everything hanging off it to match, touching the player only to
+    /// put its end-of-item action back.
+    private func handOver(to armed: Armed) {
+        self.armed = nil
+        armedStatusObserver?.invalidate()
+        armedStatusObserver = nil
+        player.actionAtItemEnd = .pause
+        guard queue.advance(wrapping: repeatMode == .all), queue.currentEntry?.id == armed.entry,
+              let track = currentTrack
+        else {
+            // Never seen; the queue and the player disagree, so the queue wins.
+            log.error("handed over to an entry the queue doesn't have next, reloading")
+            loadCurrentItem(autoPlay: isPlaying)
+            return
+        }
+        log.notice("handed over to the queued file with no gap")
+        playingItem = armed.item
+        observeStatus(of: armed.item, url: armed.url)
+        currentItemIsLocal = true
+        currentItemIsTranscode = false
+        itemBaseURL = nil
+        if isPlaying { pausedAt = nil }
+        itemLoadRetries = 0
+        stallRebuilds = 0
+        resumeOnReconnect = false
+        let playerTime = player.currentTime().seconds
+        currentTime = playerTime.isFinite ? playerTime : 0
+        duration = track.durationSeconds ?? 0
+        hasEnded = false
+        itemEndHandled = false
+        if let part = track.part, let server = library?.serverIdentifier {
+            Task { await cache.touch(server: server, part: part) }
+        }
+        updateNowPlayingInfo(for: track)
+        reportTimeline(isPlaying ? .playing : .paused)
+        prefetch()
+        if armed.item.status == .failed { itemFailedToLoad(armed.item, url: armed.url) }
+    }
+
+    /// An item reached its end. One the player has already left for the
+    /// queued item is the handover; otherwise the queue advances by hand.
+    private func itemPlayedToEnd(_ item: AVPlayerItem, waited: Int = 0) {
+        // Only the item this class made current: by the time this hop
+        // lands a skip may have replaced the one that ended and reset
+        // `itemEndHandled`, and its end would advance the queue again.
+        guard item === playingItem else { return }
+        guard let armed else {
+            currentItemEnded()
+            return
+        }
+        if player.currentItem === armed.item {
+            handOver(to: armed)
+            return
+        }
+        // The end is announced a moment before the player moves on
+        // (measured: not yet when the notification posts, done one hop
+        // later). Loading the entry by hand now would start it a second
+        // time over the queued copy, so give the player half a second.
+        guard waited < 10 else {
+            log.error("the player never moved to the queued file, loading it by hand")
+            currentItemEnded()
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            itemPlayedToEnd(item, waited: waited + 1)
         }
     }
 
@@ -823,7 +1019,7 @@ final class AudioPlayer {
 
     private func itemFailedToLoad(_ item: AVPlayerItem, url: URL) {
         // A stale observer from an item that was already replaced.
-        guard player.currentItem === item else { return }
+        guard playingItem === item else { return }
         // Every reload below starts at `currentTime`: zero for an item that
         // never loaded, and where it got to for one that died mid-track,
         // which used to start the track over.
@@ -931,7 +1127,7 @@ final class AudioPlayer {
     /// a press of play tries again.
     private func waitForServer(on track: PlexTrack, startAt: Double) {
         log.notice("no file and no server for the current entry, waiting")
-        player.replaceCurrentItem(with: nil)
+        emptyPlayer()
         currentItemIsLocal = false
         currentItemIsTranscode = false
         itemBaseURL = nil
@@ -1047,6 +1243,10 @@ final class AudioPlayer {
                 // A tick from an item since replaced would put its time on
                 // the new track, and could read as that track's end.
                 guard let self, self.player.currentItem === item else { return }
+                // The queued item ticking is the handover, should its
+                // predecessor's end never have been announced.
+                if let armed = self.armed, armed.item === item { self.handOver(to: armed) }
+                guard item === self.playingItem else { return }
                 self.currentTime = seconds
                 if let itemDuration = self.player.currentItem?.duration.seconds,
                    itemDuration.isFinite, itemDuration > 0 {
@@ -1059,6 +1259,7 @@ final class AudioPlayer {
                 // twice a second for the whole session.
                 self.reportProgressIfDue()
                 self.finishIfRunPastEnd()
+                self.armNextIfDue()
             }
         }
     }
@@ -1151,12 +1352,17 @@ final class AudioPlayer {
     /// After a seek close to the end of a track, AVPlayer was observed to keep
     /// running the clock past the item's duration at rate 1 without ever
     /// posting `AVPlayerItemDidPlayToEndTime`. Treat the clock as the source
-    /// of truth once it passes the end.
+    /// of truth once it passes the end. Past it, not near it: a tick that
+    /// landed in the last quarter second used to count, which cut the tail
+    /// off one track in four before its last samples had played. With the
+    /// next file queued the end is the player's to take, and the clock's
+    /// last tick lands on the duration exactly, before the player has
+    /// moved on: only a clock past the end counts then.
     private func finishIfRunPastEnd() {
         guard isPlaying, !itemEndHandled,
-              let itemDuration = player.currentItem?.duration.seconds,
+              let itemDuration = playingItem?.duration.seconds,
               itemDuration.isFinite, itemDuration > 0,
-              currentTime >= itemDuration - 0.25
+              currentTime >= itemDuration + (armed == nil ? 0 : 0.1)
         else { return }
         currentItemEnded()
     }
@@ -1168,13 +1374,7 @@ final class AudioPlayer {
             queue: .main
         ) { [weak self] notification in
             guard let item = notification.object as? AVPlayerItem else { return }
-            // Only the item in the player: by the time this hop lands a
-            // skip may have replaced the one that ended and reset
-            // `itemEndHandled`, and its end would advance the queue again.
-            Task { @MainActor in
-                guard let self, self.player.currentItem === item else { return }
-                self.currentItemEnded()
-            }
+            Task { @MainActor in self?.itemPlayedToEnd(item) }
         }
         // An HLS item reports segment failures (404s, timeouts, bandwidth)
         // here and nowhere else: the status stays readyToPlay while it
@@ -1294,7 +1494,10 @@ final class AudioPlayer {
         timeObserver = nil
         timeControlObserver?.invalidate()
         itemStatusObserver?.invalidate()
-        player = AVPlayer()
+        armedStatusObserver?.invalidate()
+        armed = nil
+        playingItem = nil
+        player = AVQueuePlayer()
         player.actionAtItemEnd = .pause
         playerIsRunning = false
         observeTime()
