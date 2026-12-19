@@ -202,7 +202,14 @@ public struct PlexTrack: Codable, Sendable, Identifiable, Hashable {
     /// server's own item.
     public func analysisKey(server: String) -> String {
         if let guid, guid.hasPrefix("plex://") { return guid }
-        return "\(server)/\(ratingKey)"
+        return localAnalysisKey(server: server)
+    }
+
+    /// The server's own name for the track, which every copy of it has:
+    /// a list saved before the GUID was read carries none, and has to
+    /// find what was filed under it all the same.
+    public func localAnalysisKey(server: String) -> String {
+        "\(server)/\(ratingKey)"
     }
 
     /// The credited artist when it differs from the album artist, else nil.

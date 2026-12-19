@@ -1,0 +1,126 @@
+import Foundation
+import SQLite3
+
+/// Every analysed track's features in one SQLite file, keyed by whatever
+/// the caller files a track under (the app uses the Plex GUID). A record
+/// is a few hundred bytes of JSON, so ten thousand tracks load whole in
+/// one read and every lookup after that is the caller's dictionary.
+///
+/// A record can have other names (`aliases`): the app also knows a track
+/// by its server and rating key, which is all a list saved by an older
+/// build carries.
+///
+/// Records from another `TrackFeatures.currentVersion` are left where
+/// they are and not returned: the track is analysed again and overwrites.
+public actor FeatureStore {
+    public enum Failure: Error {
+        case cannotOpen(String)
+    }
+
+    private nonisolated(unsafe) let database: OpaquePointer
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    public init(url: URL) throws {
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        var handle: OpaquePointer?
+        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
+              let handle
+        else {
+            let message = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "no handle"
+            sqlite3_close(handle)
+            throw Failure.cannotOpen(message)
+        }
+        database = handle
+        let schema = """
+            CREATE TABLE IF NOT EXISTS features (
+                key TEXT PRIMARY KEY,
+                version INTEGER NOT NULL,
+                analyzed_at REAL NOT NULL,
+                payload BLOB NOT NULL
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS aliases (
+                alias TEXT PRIMARY KEY,
+                key TEXT NOT NULL
+            ) WITHOUT ROWID;
+            """
+        guard sqlite3_exec(handle, schema, nil, nil, nil) == SQLITE_OK else {
+            let message = String(cString: sqlite3_errmsg(handle))
+            sqlite3_close(handle)
+            throw Failure.cannotOpen(message)
+        }
+    }
+
+    deinit { sqlite3_close(database) }
+
+    /// Every record of the current version.
+    public func all() -> [String: TrackFeatures] {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(
+            database, "SELECT key, payload FROM features WHERE version = ?", -1, &statement, nil
+        ) == SQLITE_OK else { return [:] }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_int(statement, 1, Int32(TrackFeatures.currentVersion))
+        var records: [String: TrackFeatures] = [:]
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let key = sqlite3_column_text(statement, 0), let bytes = sqlite3_column_blob(statement, 1) else { continue }
+            let payload = Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 1)))
+            if let features = try? decoder.decode(TrackFeatures.self, from: payload) {
+                records[String(cString: key)] = features
+            }
+        }
+        return records
+    }
+
+    /// Every other name a record goes by, to its key.
+    public func aliases() -> [String: String] {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(database, "SELECT alias, key FROM aliases", -1, &statement, nil) == SQLITE_OK
+        else { return [:] }
+        defer { sqlite3_finalize(statement) }
+        var aliases: [String: String] = [:]
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let alias = sqlite3_column_text(statement, 0), let key = sqlite3_column_text(statement, 1) else { continue }
+            aliases[String(cString: alias)] = String(cString: key)
+        }
+        return aliases
+    }
+
+    /// SQLite copies a bound value before the call returns.
+    private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+    /// Files `features` under `key`, and `alias` as another name for it
+    /// when it is one.
+    public func save(_ features: TrackFeatures, for key: String, alias: String? = nil) {
+        guard let payload = try? encoder.encode(features) else { return }
+        if let alias, alias != key { name(alias, key) }
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(
+            database,
+            "INSERT OR REPLACE INTO features (key, version, analyzed_at, payload) VALUES (?, ?, ?, ?)",
+            -1, &statement, nil
+        ) == SQLITE_OK else { return }
+        defer { sqlite3_finalize(statement) }
+        let transient = Self.transient
+        sqlite3_bind_text(statement, 1, key, -1, transient)
+        sqlite3_bind_int(statement, 2, Int32(features.version))
+        sqlite3_bind_double(statement, 3, Date().timeIntervalSince1970)
+        payload.withUnsafeBytes { bytes in
+            _ = sqlite3_bind_blob(statement, 4, bytes.baseAddress, Int32(bytes.count), transient)
+        }
+        sqlite3_step(statement)
+    }
+
+    private func name(_ alias: String, _ key: String) {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(
+            database, "INSERT OR REPLACE INTO aliases (alias, key) VALUES (?, ?)", -1, &statement, nil
+        ) == SQLITE_OK else { return }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_text(statement, 1, alias, -1, Self.transient)
+        sqlite3_bind_text(statement, 2, key, -1, Self.transient)
+        sqlite3_step(statement)
+    }
+}

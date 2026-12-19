@@ -2,7 +2,7 @@ import Foundation
 
 /// How one track hands over to the next, by ear: whether what is still
 /// ringing at the end sits inside the key the next one is in.
-public enum Transition {
+public enum TrackTransition {
     public enum Flow: String, Codable, Sendable {
         /// The ending lands on the next key's tonic chord or near it.
         case smooth
@@ -57,5 +57,19 @@ public enum Transition {
         }
         guard let key = from.key else { return nil }
         return score(chroma: triad(key), into: next)
+    }
+
+    /// At or above this the handover reads as smooth; under `clashBelow`
+    /// as a clash.
+    public static let smoothFrom = 0.3
+    public static let clashBelow = 0.0
+
+    public static func flow(_ score: Double) -> Flow {
+        if score >= smoothFrom { return .smooth }
+        return score < clashBelow ? .clash : .neutral
+    }
+
+    public static func flow(from: TrackFeatures, to: TrackFeatures) -> Flow? {
+        score(from: from, to: to).map(flow)
     }
 }

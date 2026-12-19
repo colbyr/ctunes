@@ -251,17 +251,17 @@ struct TransitionTests {
     @Test("an ending chord scores by where it sits in the next key")
     func scores() {
         let cMajor = MusicalKey(tonic: 0, mode: .major)
-        let tonic = Transition.score(chroma: chroma([0, 4, 7]), into: cMajor)
-        let dominant = Transition.score(chroma: chroma([7, 11, 2]), into: cMajor)
-        let relative = Transition.score(chroma: chroma([9, 0, 4]), into: cMajor)
-        let tritone = Transition.score(chroma: chroma([6, 10, 1]), into: cMajor)
+        let tonic = TrackTransition.score(chroma: chroma([0, 4, 7]), into: cMajor)
+        let dominant = TrackTransition.score(chroma: chroma([7, 11, 2]), into: cMajor)
+        let relative = TrackTransition.score(chroma: chroma([9, 0, 4]), into: cMajor)
+        let tritone = TrackTransition.score(chroma: chroma([6, 10, 1]), into: cMajor)
         #expect(tonic > dominant)
         #expect(dominant > 0)
         #expect(relative > dominant)
         #expect(abs(tritone - -1) < 1e-6)
 
         // The same chord against a key a semitone up clashes.
-        #expect(Transition.score(chroma: chroma([0, 4, 7]), into: MusicalKey(tonic: 1, mode: .major)) < 0)
+        #expect(TrackTransition.score(chroma: chroma([0, 4, 7]), into: MusicalKey(tonic: 1, mode: .major)) < 0)
     }
 
     @Test("a fade is scored by its key's tonic chord")
@@ -277,18 +277,54 @@ struct TransitionTests {
         let c = MusicalKey(tonic: 0, mode: .major)
         let g = MusicalKey(tonic: 7, mode: .major)
         let fSharp = MusicalKey(tonic: 6, mode: .major)
-        let same = try #require(Transition.score(from: features(key: c, ending: nil), to: features(key: c, ending: nil)))
-        let fifth = try #require(Transition.score(from: features(key: c, ending: nil), to: features(key: g, ending: nil)))
-        let far = try #require(Transition.score(from: features(key: c, ending: nil), to: features(key: fSharp, ending: nil)))
+        let same = try #require(TrackTransition.score(from: features(key: c, ending: nil), to: features(key: c, ending: nil)))
+        let fifth = try #require(TrackTransition.score(from: features(key: c, ending: nil), to: features(key: g, ending: nil)))
+        let far = try #require(TrackTransition.score(from: features(key: c, ending: nil), to: features(key: fSharp, ending: nil)))
         #expect(same > fifth)
         #expect(fifth > 0)
         #expect(abs(far - -1) < 1e-6)
         // An ending chord wins over the key when there is one.
-        let held = try #require(Transition.score(
+        let held = try #require(TrackTransition.score(
             from: features(key: fSharp, ending: chroma([0, 4, 7])), to: features(key: c, ending: nil)
         ))
-        #expect(held == Transition.score(chroma: chroma([0, 4, 7]), into: c))
+        #expect(held == TrackTransition.score(chroma: chroma([0, 4, 7]), into: c))
         #expect(held > 0.5)
-        #expect(Transition.score(from: features(key: c, ending: nil), to: features(key: nil, ending: nil)) == nil)
+        #expect(TrackTransition.score(from: features(key: c, ending: nil), to: features(key: nil, ending: nil)) == nil)
+    }
+}
+
+@Suite("Feature store")
+struct FeatureStoreTests {
+    private func features(bpm: Double, version: Int = TrackFeatures.currentVersion) -> TrackFeatures {
+        TrackFeatures(
+            version: version, duration: 200, bpm: bpm, bpmConfidence: 0.5,
+            key: MusicalKey(tonic: 9, mode: .minor), keyStrength: 0.8, tuning: 3, loudness: -9.5,
+            brightness: 600, activity: 1.2, chroma: [Float](repeating: 1 / 12, count: 12),
+            start: TrackStart(kind: .cold, silence: 0.1, ramp: 0.2, chroma: nil),
+            end: TrackEnd(kind: .ringOut, silence: 2, ramp: 3, chroma: [Float](repeating: 1 / 12, count: 12))
+        )
+    }
+
+    @Test("keeps records across a reopen, overwrites by key, and skips another version's")
+    func roundTrip() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sonic-\(UUID().uuidString)/Sonic.sqlite")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        do {
+            let store = try FeatureStore(url: url)
+            #expect(await store.all().isEmpty)
+            await store.save(features(bpm: 100), for: "plex://track/a")
+            await store.save(features(bpm: 120), for: "plex://track/a")
+            await store.save(features(bpm: 90), for: "M/42", alias: "M/42")
+            await store.save(features(bpm: 120), for: "plex://track/a", alias: "M/7")
+            await store.save(features(bpm: 80, version: TrackFeatures.currentVersion + 1), for: "plex://track/old")
+        }
+        let reopened = try FeatureStore(url: url)
+        let all = await reopened.all()
+        #expect(all.count == 2)
+        #expect(all["plex://track/a"] == features(bpm: 120))
+        #expect(all["M/42"]?.bpm == 90)
+        #expect(all["plex://track/old"] == nil)
+        // A key that is its own alias isn't one.
+        #expect(await reopened.aliases() == ["M/7": "plex://track/a"])
     }
 }
