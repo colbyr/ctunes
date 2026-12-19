@@ -11,12 +11,16 @@ albums:
   key -> key        the two keys' tonic chords alone
   ending -> start   the ending chord against the next track's first seconds
 
+Then how far apart the two tracks sit in tempo, loudness, brightness and
+activity, to see what a sequenced album does keep close.
+
     python3 scripts/sonic/transitions.py [--playlists]
 
 --playlists scores the regular playlists in build/sonic/tracks.json too.
 """
 import argparse
 import json
+import math
 import random
 from pathlib import Path
 
@@ -118,12 +122,43 @@ for name, fn in SCORES.items():
     wins2 = sum(sum(1 for y in c if x > y) for x in a) / (len(a) * len(c))
     print(f"   a back-to-back pair beats a same-album pair {wins:.0%} of the time, a cross-album pair {wins2:.0%}\n")
 
+
+def tempo_gap(a, b):
+    # Octaves apart, a doubling or halving counted as the same tempo.
+    if not a.get("bpm") or not b.get("bpm"):
+        return None
+    return abs((math.log2(a["bpm"] / b["bpm"]) + 0.5) % 1 - 0.5)
+
+
+def gap(field, log=False):
+    def fn(a, b):
+        x, y = a.get(field), b.get(field)
+        if x is None or y is None or (log and (x <= 0 or y <= 0)):
+            return None
+        return abs(math.log2(x / y)) if log else abs(x - y)
+    return fn
+
+
+GAPS = {"tempo (octaves, folded)": tempo_gap, "loudness (LU)": gap("loudness"),
+        "brightness (octaves)": gap("brightness", log=True), "activity (onsets/s)": gap("activity")}
+print("how far apart, smaller is closer")
+for name, fn in GAPS.items():
+    rows = {}
+    for label, pairs in (("back to back", adjacent), ("same album", same_album), ("across albums", other)):
+        rows[label] = [v for v in (fn(a, b) for a, b in pairs) if v is not None]
+    a, b, c = rows["back to back"], rows["same album"], rows["across albums"]
+    closer = sum(sum(1 for y in b if x < y) + 0.5 * sum(1 for y in b if x == y) for x in a) / (len(a) * len(b))
+    mean = lambda v: sum(v) / len(v)
+    print(f"   {name:24} back to back {mean(a):.3f}  same album {mean(b):.3f}  across albums {mean(c):.3f}"
+          f"   back to back is the closer {closer:.0%} of the time")
+print()
+
 # What the endings are, and which thresholds would colour what.
 kinds = {}
 for a, _ in adjacent:
     kinds[a["end"]["kind"]] = kinds.get(a["end"]["kind"], 0) + 1
 print("endings before a next track:", kinds)
-for low, high in ((-0.1, 0.25), (0.0, 0.3), (0.0, 0.35), (0.1, 0.4)):
+for low, high in ((0.0, 0.3), (-0.4, 0.3), (-0.5, 0.3), (-0.5, 0.4), (-0.6, 0.4)):
     def colours(pairs):
         v = [x for x in (ending_to_key(a, b) for a, b in pairs) if x is not None]
         return (sum(x >= high for x in v) / len(v), sum(low <= x < high for x in v) / len(v), sum(x < low for x in v) / len(v))

@@ -54,6 +54,9 @@ final class AppModel {
 
     /// Pinned albums and their download state, for the views.
     let downloads: Downloads
+    /// Tempo, key and how each track starts and ends, worked out on the
+    /// device from the files on disk.
+    let sonic: SonicLibrary
     private let offline: OfflineStore
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ctunes", category: "Connection")
 
@@ -199,6 +202,7 @@ final class AppModel {
     init(offline: OfflineStore, cache: TrackCache) {
         self.offline = offline
         downloads = Downloads(store: offline, cache: cache)
+        sonic = SonicLibrary(store: offline, cache: cache)
         monitor.reconnect = { [weak self] force in await self?.attemptConnect(tapped: force, patience: .zero) }
         followMonitor()
         startCloudSync()

@@ -60,9 +60,13 @@ public enum TrackTransition {
     }
 
     /// At or above this the handover reads as smooth; under `clashBelow`
-    /// as a clash.
+    /// as a clash. Between two tonic chords that makes the same key, a
+    /// fourth or fifth apart and the relative key smooth, and a tritone,
+    /// a semitone down or a major third's drop a clash; across the pairs
+    /// albums put back to back it is about a quarter smooth, half
+    /// neutral and a quarter clash (`notes/sonic-analysis.md`).
     public static let smoothFrom = 0.3
-    public static let clashBelow = 0.0
+    public static let clashBelow = -0.5
 
     public static func flow(_ score: Double) -> Flow {
         if score >= smoothFrom { return .smooth }

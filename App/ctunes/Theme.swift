@@ -78,6 +78,12 @@ extension Color {
     })
     /// The trial's last days, on its ring: past amber, short of an error.
     static let closing = dynamic(light: 0xC2410C, dark: 0xF28B50)
+    /// The playlist editor's flow badge: a handover that lands in the
+    /// next track's key, and one that clashes with it. In between is the
+    /// amber. `flowInk` is the glyph on either.
+    static let flowSmooth = dynamic(light: 0x3F8F4F, dark: 0x7FCB8C)
+    static let flowClash = dynamic(light: 0xC0392B, dark: 0xF07A6E)
+    static let flowInk = dynamic(light: 0xFFFFFF, dark: 0x1E1814)
     /// Amber as a glyph on a filled pill, which is ink by day and cream
     /// by night: the reverse of `accentText`.
     static let pillAccent = dynamic(light: 0xF2B33D, dark: 0x9A5F0F)

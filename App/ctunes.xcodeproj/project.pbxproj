@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AA0000000000000000000012 /* PlexKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000011 /* PlexKit */; };
+		AA0000000000000000000014 /* SonicKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000013 /* SonicKit */; };
 		AA0000000000000000000023 /* ctunesWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000020 /* ctunesWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -64,6 +65,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0000000000000000000012 /* PlexKit in Frameworks */,
+				AA0000000000000000000014 /* SonicKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -120,6 +122,7 @@
 			name = ctunes;
 			packageProductDependencies = (
 				AA0000000000000000000011 /* PlexKit */,
+				AA0000000000000000000013 /* SonicKit */,
 			);
 			productName = ctunes;
 			productReference = AA0000000000000000000001 /* ctunes.app */;
@@ -489,6 +492,10 @@
 		AA0000000000000000000011 /* PlexKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PlexKit;
+		};
+		AA0000000000000000000013 /* SonicKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SonicKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

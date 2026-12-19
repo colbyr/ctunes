@@ -58,6 +58,12 @@ Two pieces, split so the interesting logic is testable without a simulator:
 - **`Sources/PlexKit/`** — an SPM package with no UIKit or SwiftUI dependency.
   It also declares a macOS platform purely so `swift test` runs natively in
   seconds rather than booting a simulator.
+- **`Sources/SonicKit/`** — on-device audio analysis
+  (`notes/sonic-analysis.md`): Accelerate and AVFAudio, no PlexKit, tested
+  the same way. `Sources/sonic/` is its command line, `swift run -c release
+  sonic <file>…` for a line of JSON a track and `sonic tags <file>…` for
+  SoundAnalysis's labels; `scripts/sonic/` measures it against essentia on
+  tracks fetched from the server (under `build/sonic/`).
 - **`App/ctunes/`** — the SwiftUI app. `App/ctunes.xcodeproj` is hand-written
   using file-system synchronized groups, so **new source files need no project
   edits** — they are picked up from the directory automatically.
@@ -816,6 +822,42 @@ A local item that fails to load is evicted and re-loaded from the stream
 URL, or skipped offline. Keep the stream fallback and the `-1005` retry:
 the cache is an optimisation, never the only path.
 
+**Sonic analysis** (`SonicKit`, `SonicLibrary.swift`,
+`notes/sonic-analysis.md`) is the phone reading the files it already
+holds. `SonicAnalyzer.analyze(url)` decodes to 16 kHz mono and returns a
+`TrackFeatures`: tempo, key, tuning, BS.1770 loudness, brightness, and a
+`TrackStart` and `TrackEnd` (cold, gradual, ring-out or fade, with the
+chord still sounding), about a second a track in a Release build and six
+to thirteen in Debug. `SonicLibrary` is `model.sonic`, reached through
+the model so no screen needs another environment object, and keeps them
+in `Application Support/ctunes/Sonic.sqlite` (`FeatureStore`) under
+`PlexTrack.analysisKey`: the `plex://` GUID, else the server and rating
+key, **with an alias from the server and rating key**, since a list
+saved by a build that read no GUID names a track only that way and was
+analysed twice without it. **Nothing is fetched for analysis.**
+`AppRuntime.followSonic` offers the queue's window (the playing track
+and the next three) whenever the queue moves or a file lands
+(`downloads.generation`, since the cache's event stream has one
+consumer), one track at a time at utility priority; the downloads
+(`OfflineStore.pinnedTracks`) are worked through only on power, out of
+Low Power Mode and with the phone cool, and a parked track that starts
+playing jumps the wait. A track with no file has no features and every
+reader takes nil. What shows: the track menu's last line before
+anything destructive ("118 BPM · E minor", a disabled item), the
+playlist editor's `FlowBadge` in the ···'s place, and Storage's Tempo
+and Key section. **The badge is how a row hands over to the one under
+it** (`TrackTransition.flow`): the chord still ringing at the end scored
+against the next track's key, a fade falling back to its own key's
+tonic chord; smooth from 0.3, a clash under -0.5. Opening the editor
+asks for every row's file at once. The thresholds describe key distance
+and are not tuned to anyone's ear: albums' own running orders score no
+better than random pairs. **The server's own sonic analysis is
+separate**: `PlexTrack.hasSonicAnalysis` (`musicAnalysisVersion` above
+0) gates the menu's Play Similar, which plays the track and then
+`/library/metadata/{rk}/nearest` under every veto. **SonicKit's type is
+`TrackTransition`** because every view file imports SwiftUI's
+`Transition` beside it.
+
 Listeners (`ListenerRoster`, owned by `AppModel`, `notes/listeners.md`)
 sync through `NSUbiquitousKeyValueStore` under one `listeners.<account>`
 key holding the `[Listener]` JSON, last writer wins: the roster is the
@@ -969,6 +1011,21 @@ appears to offer.
   so the section choice is persisted rather than inferred, per account and
   server (`selected-section-key.<account>.<server>`): section keys are small numbers every
   server reuses.
+- **Sonic analysis is a per-library setting and off by default, Plex Pass
+  or not** (`/library/sections/{key}/prefs` → `musicAnalysis=false` on all
+  three libraries here). Off, tracks carry no `musicAnalysisVersion`,
+  `/library/metadata/{rk}/nearest?limit=50&maxDistance=0.25` is a 200 with
+  `size: 0`, `/library/sections/{key}/stations` is a 404, and a
+  `track.musicAnalysisVersion=1` filter is ignored and returns every
+  track. **No analysed track's record and no `/nearest` answer with
+  tracks in it has been captured**: `LooseInt` decodes the version as a
+  number or a string, and the `nearest` test answers with an album's
+  track list by assumption. Every track list carries `guid`: `plex://track/…` for a
+  matched track, `local://…` otherwise (165 of 1,262 here).
+- **Two part downloads at once from one client are cut short**
+  (`IncompleteRead`, or a 503) often enough to matter over a remote
+  address; one at a time completes. `TrackCache`'s pump is sequential
+  already; the scripts under `scripts/sonic/` fetch one at a time too.
 - **Ratings: `PUT /:/rate?identifier=com.plexapp.plugins.library&key={ratingKey}&rating=N`**,
   `N` in 0–10, `-1` clears. The app treats only a full 10 as a favorite. Query
   favorite tracks with `/library/sections/{key}/all?type=10&userRating=10` —
@@ -1064,6 +1121,7 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_OFFLINE` | `1` skips discovery and opens the saved library with the connection unreachable; "Try again" and the retry timer connect for real |
 | `CTUNES_DEV_PIN` | `1` pins the `CTUNES_DEV_ALBUM` album once its tracks load; `artist` pins its artist; `track` pins its first track; `playlist` pins the `CTUNES_DEV_PLAYLIST` playlist once its items load |
 | `CTUNES_DEV_PLAYLIST` | `ratingKey\|title` pushes that playlist's page; `list` switches the browse root to the Playlists subject |
+| `CTUNES_DEV_PLAYLIST_EDIT` | `1` puts the `CTUNES_DEV_PLAYLIST` page in edit mode once its items load, where the flow badges show; with `CTUNES_DEV_PIN=playlist` the files come down and are analysed, logged under category `Sonic` |
 | `CTUNES_DEV_MIX` | `edit` opens the first pinned mix's editor; `artist`, `album` or `playlist` pushes Quick Mix with that pool showing; `artist:2899,649` also preselects those ratingKeys as artists, and a bare `album:` starts with nothing selected instead of the saved picks. With `CTUNES_DEV_AUTOPLAY` set, the mix plays once the pool loads, as Shuffle unless `CTUNES_DEV_MIX_MODE=albums` |
 | `CTUNES_DEV_MIX_REVIEW` | `1` opens the mix bar's picks sheet once `CTUNES_DEV_MIX` has preselected picks |
 | `CTUNES_DEV_INTENT` | runs an intent on launch, before any screen loads, and logs the outcome under `os.Logger` category `Siri`: `favorites`, `rotation`, `resume`, `playlist:<name>` or `shuffle:<name>` run the App Shortcuts (the name matched as the entity query matches speech); `search:<query>` logs what `AudioSearchQuery` would hand Siri, `play:<query>` plays its best hit through `PlayAudioIntent`, `playshuffle:<query>` shuffled, `playnext:<query>` as Play Next, and a bare `play:` is "play music"; `mix:<title or id>` plays a shortcut through `PlayMixIntent`, the widgets' tap. Combine with `CTUNES_DEV_OFFLINE=1` for the saved-library path, or leave the token off for the signed-out error |

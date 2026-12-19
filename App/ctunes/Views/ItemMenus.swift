@@ -132,6 +132,16 @@ struct LibraryActions {
         model.recordMix([pick], style: style, player: player)
     }
 
+    /// The track, then what the server's sonic analysis puts nearest it,
+    /// nearest first, under every veto: they come from all over the
+    /// library.
+    func playSimilar(to track: PlexTrack) async {
+        guard let near = try? await model.library?.nearest(toTrack: track.ratingKey), !near.isEmpty else {
+            return navigator.notice = "Nothing similar to \(track.title)."
+        }
+        play([track] + near.filter { $0.id != track.id }, within: nil, from: track)
+    }
+
     func enqueue(_ tracks: [PlexTrack], within container: VetoKind?, next: Bool) {
         guard let library = model.library else { return }
         let tracks = playable(tracks, within: container)
@@ -586,6 +596,10 @@ enum MenuSymbol {
     /// Taking something out of a list: the queue, a playlist, recents.
     /// The trash is kept for deleting a thing itself.
     static let removeFromList = "minus.circle"
+    /// Play Similar, by the server's sonic analysis.
+    static let similar = "waveform"
+    /// What the phone's own analysis read off a track: its tempo and key.
+    static let tempo = "metronome"
 }
 
 extension MixPickKind {
@@ -706,6 +720,17 @@ struct TrackMenu: View {
         case .playing:
             EmptyView()
         }
+        // Only for a track the server has analysed: its `/nearest` has
+        // nothing to go on otherwise.
+        if !offline, track.hasSonicAnalysis {
+            Section {
+                Button {
+                    Task { await actions.playSimilar(to: track) }
+                } label: {
+                    Label("Play Similar", systemImage: MenuSymbol.similar)
+                }
+            }
+        }
         Section {
             if showAlbum, let album = track.album {
                 Button { actions.open(.album(album)) } label: {
@@ -743,6 +768,15 @@ struct TrackMenu: View {
             remove: { model.downloads.unpin(track) }
         )
         ListenersMenu(model: model, scope: VetoScope(track: track))
+        // Read off the file by the phone, so only once it has had one.
+        if let summary = model.sonic.features(for: track, server: model.library?.serverIdentifier)?.summary {
+            Section {
+                Button {} label: {
+                    Label(summary, systemImage: MenuSymbol.tempo)
+                }
+                .disabled(true)
+            }
+        }
         switch placement {
         case .queued(let entry):
             Section {

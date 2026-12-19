@@ -67,6 +67,7 @@ final class AppRuntime {
         followModel()
         followSavedQueue()
         followPlaylists()
+        followSonic()
         followSceneActivation()
         Task { await model.bootstrap() }
         #if DEBUG
@@ -105,6 +106,26 @@ final class AppRuntime {
             for await current in Observations({ model.playlists.map(\.title) }) where current != titles {
                 titles = current
                 CtunesShortcuts.updateAppShortcutParameters()
+            }
+        }
+    }
+
+    /// Analysis follows the files (`SonicLibrary`): the queue's window is
+    /// offered whenever the queue moves or a file lands, which is when a
+    /// track just fetched has something to read, and the pins on the same
+    /// beat, though those only run on power.
+    private func followSonic() {
+        let model = model, player = player
+        Task { @MainActor in
+            await model.sonic.open()
+            for await (server, window) in Observations({ () -> (String?, [PlexTrack]) in
+                _ = model.downloads.generation
+                let window = [player.currentTrack].compactMap { $0 } + player.queue.upcoming.prefix(3).map(\.item)
+                return (model.library?.serverIdentifier, window)
+            }) {
+                guard let server else { continue }
+                model.sonic.consider(window, server: server, playing: true)
+                model.sonic.backfill(server: server)
             }
         }
     }

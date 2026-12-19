@@ -290,6 +290,14 @@ struct TransitionTests {
         #expect(held == TrackTransition.score(chroma: chroma([0, 4, 7]), into: c))
         #expect(held > 0.5)
         #expect(TrackTransition.score(from: features(key: c, ending: nil), to: features(key: nil, ending: nil)) == nil)
+
+        // The grades: a fifth away is smooth, a whole step is neither,
+        // a tritone clashes, and no key is no grade.
+        let d = MusicalKey(tonic: 2, mode: .major)
+        #expect(TrackTransition.flow(from: features(key: c, ending: nil), to: features(key: g, ending: nil)) == .smooth)
+        #expect(TrackTransition.flow(from: features(key: c, ending: nil), to: features(key: d, ending: nil)) == .neutral)
+        #expect(TrackTransition.flow(from: features(key: c, ending: nil), to: features(key: fSharp, ending: nil)) == .clash)
+        #expect(TrackTransition.flow(from: features(key: c, ending: nil), to: features(key: nil, ending: nil)) == nil)
     }
 }
 
