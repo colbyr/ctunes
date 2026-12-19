@@ -107,22 +107,23 @@ Step 3 of the plan was to test this against Laura's hand-built playlists. **Thos
 visible to the dev token**: the only regular playlists in Music are two Laura Stevenson
 ones (7 and 6 tracks, one artist) and "Test playlist". So the stand-in was album order:
 if artists sequence for key, the pairs they put back to back should outscore the album's
-other pairs. `scripts/sonic/transitions.py` over 17 whole albums (209 tracks, 192
-back-to-back pairs; the run goes to 60 albums and is resumable):
+other pairs. `scripts/sonic/transitions.py` over 24 whole albums (296 tracks, 272
+back-to-back pairs; stopped there to spare the server's uplink, and resumable):
 
 | Measure | Back to back | Same album, not adjacent | Across albums | Adjacent wins |
 |---|---|---|---|---|
-| ending → key (the app's) | mean -0.09 | -0.08 | -0.13 | 50% |
-| key → key | -0.10 | -0.07 | -0.10 | 48% |
-| ending → next start, cosine | 0.47 | 0.48 | 0.46 | 48% |
-| tempo gap, octaves folded | 0.25 | 0.24 | 0.24 | 49% |
-| loudness gap, LU | 1.8 | 1.7 | 3.5 | 49% |
-| brightness gap, octaves | 0.46 | 0.44 | 0.61 | 48% |
+| ending → key (the app's) | mean -0.07 | -0.07 | -0.10 | 50% |
+| key → key | -0.04 | -0.04 | -0.08 | 50% |
+| ending → next start, cosine | 0.52 | 0.51 | 0.50 | 51% |
+| tempo gap, octaves folded | 0.24 | 0.23 | 0.24 | 49% |
+| loudness gap, LU | 1.8 | 1.8 | 3.6 | 50% |
+| brightness gap, octaves | 0.43 | 0.42 | 0.57 | 49% |
 
 A coin flip on every row. An album keeps its tracks close in loudness and brightness
 compared with the rest of the library (that is mastering), and does nothing measurable
 to keep neighbours closer than non-neighbours, in key or anything else here. The mean
-key score is what random keys give (-0.13). Either artists don't sequence for key, or
+key score is near what random keys give (-0.13); tracks on one album share keys a
+little more than that. Either artists don't sequence for key, or
 with a second of silence between tracks it doesn't matter, or the measure misses what
 they do; album order can't tell those apart. **So the score is a description of key
 distance, not a validated judgment of what sounds good**, and it wants real hand-built
@@ -132,8 +133,8 @@ playlists or a listening test before it orders anything on its own.
 
 `TrackTransition.flow`: smooth from 0.3, a clash under -0.5, neutral between. That is
 the same key, a fourth or fifth and the relative key as green; a tritone, a semitone
-down or a drop of a major third as red. On the back-to-back pairs it is 27% green, 51%
-amber, 22% red. The first cut (clash under 0) made 56% of real album transitions red,
+down or a drop of a major third as red. On the back-to-back pairs it is 25% green, 56%
+amber, 19% red. The first cut (clash under 0) made 54% of real album transitions red,
 three of the first four on Is This It.
 
 ## In the app
