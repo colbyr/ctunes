@@ -1,22 +1,33 @@
-# Autoplay: keep playing on-theme tracks when the queue runs out
+# Autoplay: keep playing on-theme music when the queue runs out
 
-Status: plan only, nothing built. Measured against the real server (PMS 1.43.3) on
-2026-09-10; the probe responses are not checked in.
+Status: decided 2026-12-18, being built on `colbyr/sonic-analysis`. The Plex findings
+below were measured against the real server (PMS 1.43.3) on 2026-09-10; the probe
+responses are not checked in. This replaces the September plan, which predates the
+unified library, SonicKit and the Apple Music spike (whose `Autoplay` driver and Up Next
+divider this borrows; its picker ranked by Apple Music's similar artists and is not used).
 
-## Context
+## What it does
 
-Today the queue is finite. `AudioPlayer.advance` fails at the last entry and calls
-`finish()`: the player pauses, `hasEnded` flips, the Up Next header disappears and the
-lock screen's play button restarts the queue from the top. Every way of starting playback
-(album, favorites, mixes) builds a one-shot `PlayQueue` and hands it to `player.play`.
+When a queue is about to run out, the app appends music that fits what was queued, and
+goes on doing so. Up Next shows where the listener's picks end and Autoplay's begin.
 
-Goal: an Autoplay mode, Apple Music style. When the listener's own queue is about to run
-out, the app appends tracks that fit what was playing, indefinitely, and Up Next shows
-where the listener's picks end and Autoplay's begin. Off by default is fine; the point is
-that an album can turn into an evening.
+Decided with Colby:
 
-Non-goals for v1: sonic similarity (the server has none, see below), autoplay while
-offline, any change to shuffle/repeat semantics, a "radio" entry point on the main screen.
+- **Tags pick, SonicKit orders.** Which artists are close comes from Plex's `Similar`,
+  `Style` and `Mood` tags. SonicKit's seam check chooses the handover out of the queue
+  and orders a batch. A server with sonic analysis on could put `/nearest` ahead of the
+  tags later; nothing here needs it.
+- **It follows the queue.** A queue that ends on an album played in order is continued
+  with whole albums, one at a time; anything else with single tracks, ten at a time.
+  The rule is read off the queue (below), so Siri, CarPlay and the widgets need nothing.
+- **It leans to the neglected.** Among close artists it prefers the tracks and albums
+  played least: Autoplay is how a big library gets heard. A heart counts for a little.
+- **It works offline**, from what is on disk.
+- **On by default, part of the full app** (`Access.Feature.autoplay`). A free copy's
+  queue ends as it always did.
+
+Not in this: a radio entry point on the main screen, an embedding, any change to what
+shuffle and repeat mean.
 
 ## What Plex actually offers (measured)
 
@@ -46,161 +57,91 @@ artists, so style and mood overlap have to carry the rest.
 Paging gotcha: `X-Plex-Container-Size` is ignored unless `X-Plex-Container-Start` is also
 sent (a `sort=random` query "limited" to 5 returned all 1,200).
 
-## Approach
+## Tags
 
-**Rank artists client-side from a tag index built with two batched metadata requests,
-then fill the queue in batches of 10 spread-shuffled tracks from the best-ranked artists.**
-No server-side radio exists, and the one server-side similarity filter
-(`artist.similar=`) is too sparse to stand alone. The index is a few hundred KB, two
-requests, and makes ranking a pure function that `swift test` can cover. It also gives
-future features (a "Similar artists" row on the artist page) for free.
+`LibraryKey.artistTags` and `.albumTags`: the section's artists and albums as
+`[ItemTags]` (rating key, genres, styles, moods, similar names), one saved file each
+like every other key. The fetch lists the section's artists or albums and asks
+`/library/metadata/{a,b,c}` in chunks of 100 keys. **These two keys go stale after a day,
+not 60s**: a megabyte per top-up is not worth what changes in the tags.
 
-Why not fetch per-artist `related` hubs: one request per seed artist, only the `Similar`
-edge, no style/mood, and it still has to be merged and ranked on the client.
+`TagIndex` (PlexKit, pure) is built from the artists, the albums and both tag lists:
+similar names resolved to library artists by folded title, and the style, mood and genre
+sets. With no tags saved (first run offline) the index is empty, every artist scores the
+same and Autoplay is a neglect-weighted shuffle of what can play.
 
-Why not `artist.similar=A,B&sort=random`: cheapest possible v0 (one request, no index),
-and worth keeping in mind as a fallback, but it has no notion of "how similar", cannot
-fall back to style/mood, and for half the artists in this library returns nothing.
+## Picking (`AutoplayPicker`, PlexKit, pure, generator-injected)
 
-### Seed
+**Albums or tracks** (`AutoplayPicker.unit`): albums when the listener's own entries end
+with at least three tracks of one album in disc and track order and the queue isn't
+shuffled; tracks otherwise. Autoplay's own entries are not looked at, so the answer
+holds as it appends.
 
-The seed is the listener's intent, not the whole queue. Track which entries were added by
-a person (`play`, `playNext`, `enqueue`) versus by Autoplay. The seed is the artists of
-the last five person-added entries, most recent weighted highest, plus any Autoplay entry
-the listener hearted during the session. Skips (`next()` before 30% of the track) demote
-that artist for the rest of the session.
+**Seeds**: the artists of the listener's own entries by how many tracks each has, the
+last five counted twice, the heaviest five kept.
 
-### Ranking
+**Artists** are scored against the seeds, each seed's contribution scaled by its weight:
+a `Similar` edge either way 1.0, style overlap (Jaccard) 0.6, mood overlap 0.2, a shared
+genre 0.05. A seed artist is allowed at half score, so an evening of one artist doesn't
+stay that artist. An artist Autoplay has already used in this queue is left out until
+the others have had a turn. Artists are then drawn without replacement, weighted by
+score plus a small floor so a library with thin tags still moves.
 
-`AutoplayPicker` (PlexKit, pure, generator-injected) scores every library artist against
-the seed:
+**Tracks** (two an artist, five artists a batch): any track not in the queue, not
+vetoed, playable now, not played in the last day and not skipped more than played,
+drawn with weight `1 / (1 + plays)`, half again for a heart. The batch is dealt round
+by artist, then put through the shuffles' seam repair with the queue's last track
+leading.
 
-- `Similar` edge either direction, name-matched against library artist titles: strong.
-- Style Jaccard overlap with the seed artists' styles: medium.
-- Mood Jaccard overlap: weak. Moods are numerous and generic ("Energetic").
-- Genre: tie-break only.
-- Listener vetoes (`roster.hidden`, artists, albums and tracks) exclude outright. Seed artists themselves
-  are allowed but penalised, so an evening of Jeff Rosenstock does not become only Jeff
-  Rosenstock. Artists picked in the last N batches are penalised the same way.
+**Albums**: every album by a drawn artist that isn't in the queue, vetoed or played in
+the last day, weighted by the artist's score, the album's style overlap with the seeds'
+albums and `1 / (1 + plays per track)`. Up to three are drawn and the first whose
+opener isn't a rough seam after the queue's last track is taken (the first drawn when
+all are rough or nothing is analysed). The whole album is appended in order.
 
-Artist scoring, not album or track scoring, because the tags live on artists and albums
-and the graph edge is artist-to-artist. Albums add a second pass: within a chosen artist,
-prefer albums whose style/mood overlap the seed's albums, so a Beatles seed pulls
-psychedelic-era albums from a catalogue artist rather than any album at random.
+`PlexTrack` gains `viewCount`, `skipCount` and `lastViewedAt` for this; a list saved
+before reads as never played until it refreshes.
 
-Track choice inside the chosen artists: weight by `ratingCount` (popularity), skip anything
-with `skipCount > viewCount`, apply a cooldown on `lastViewedAt` within the last day and
-on anything already in this queue. Then spread-shuffle the batch by artist then album
-(`PlexTrack.shuffleGrouping`), same as every other shuffle in the app.
+## Offline
 
-### Trigger
+With no connection the candidates are the pinned tracks that have a file
+(`availability(of:)` is `.local`), grouped by artist and album; an album needs three of
+its tracks on disk to count. The tags, artists and albums come from their saved copies.
+Nothing found is the queue ending as before.
 
-Batches of 10. Fetch the first batch when the cursor lands on the last two person-added
-entries, so the tracks are already appended, visible in Up Next, and prefetching by the
-time the queue would have ended; `finish()` is then never reached. Refill when
-`upcoming.count < 5`. Repeat All wins over Autoplay (a looping queue never runs out);
-Repeat One is unaffected. Turning Autoplay off drops the not-yet-played Autoplay entries
-and restores the finite queue. Offline (`library.isOffline`) or when the picker returns
-nothing, fall through to `finish()` exactly as today.
+## The player
 
-### UI
+- `autoplayEntries: Set<Entry.ID>` marks what Autoplay appended; `queueSerial` counts
+  `play` calls so a batch fetched for one queue never lands on the next.
+- `appendAutoplay(_:serial:)` appends, and plays on if the queue ran out while the batch
+  was being fetched (within 30s; later it appends quietly for the play button).
+- `dropAutoplay()` takes back what hasn't played. It runs when Autoplay is switched off,
+  when the full app locks, **before Add to Queue** (the listener's addition belongs
+  before Autoplay's, and the refill is seeded by it) **and before the shuffle toggle**
+  (a shuffle is of the listener's queue; Autoplay refills behind it as tracks).
+- The saved queue keeps which entries were Autoplay's (`QueueSnapshot.autoplayed`), so
+  the divider survives a relaunch.
 
-- Up Next in `NowPlayingView` gets an "Autoplay" divider between person-added and
-  Autoplay entries, and an infinity toggle in the Up Next header, where Apple Music puts
-  it. The setting is per device in `UserDefaults`, owned by `AudioPlayer` like
-  `streamQuality`.
-- Settings gets the same toggle under Playback, next to Streaming Quality, so it is
-  discoverable without an open queue.
-- Lock screen and CarPlay need nothing: the queue simply keeps having a next track.
+## The driver (`Autoplay`, app target)
 
-## Changes
+Owned by `AppRuntime`, following the player through `Observations`, never a view: a car
+plays with no window. It fills when Autoplay is on, the full app is open, the queue
+isn't restored-and-unplayed, repeat is off and at most two entries are left. Repeat All
+wins (a looping queue never runs out); Repeat One is unaffected. A queue that gave
+nothing isn't asked again for two minutes. It logs under category `Autoplay`.
 
-### 1. PlexKit: tags and batched metadata
-`Sources/PlexKit/PlexLibraryModels.swift`
-- `PlexTag` (`tag: String`) and `Genre`/`Style`/`Mood`/`Similar` arrays on `PlexArtist`
-  and `PlexAlbum`, decoded as empty when absent so the list endpoints still decode.
-- `ratingCount`, `skipCount`, `viewCount`, `lastViewedAt` on `PlexTrack`.
+## UI
 
-`Sources/PlexKit/PlexLibrary.swift` + `LibrarySource`
-- `func metadata(ratingKeys: [String]) async throws -> [PlexArtist]` and the album
-  equivalent, over `/library/metadata/{a,b,c}`, chunked at 100 keys per request so a big
-  library does not build a 50 KB URL. `OfflineLibrary` returns whatever the snapshot holds.
-
-Fixture: capture `/library/metadata/{a,b,c}` for three artists and three albums into
-`Tests/PlexKitTests/Fixtures/artists-detail.json` / `albums-detail.json`, tokens redacted.
-
-### 2. PlexKit: the picker
-`Sources/PlexKit/Autoplay.swift`, new.
-- `struct TagIndex` built from `[PlexArtist]` + `[PlexAlbum]`: name→artist map,
-  per-artist style/mood/genre sets, similar edges resolved to rating keys.
-- `struct AutoplaySeed` (weighted artist keys, hearted keys, demoted keys, exclusion set of
-  track keys).
-- `AutoplayPicker.rankArtists(seed:index:hiding:) -> [(key, score)]` and
-  `pickBatch(from tracks:[PlexTrack], ranked:, count: 10, using: &generator)`.
-Tests: ranking prefers a Similar edge over style overlap over mood; vetoed artists never
-appear; a single-artist seed yields other artists first; a deterministic generator gives a
-stable batch; a track already in the exclusion set is never picked.
-
-### 3. Index lifecycle
-`App/ctunes/AppModel.swift`: after a `PlexLibrary` opens, build the index off the main
-actor in a `Task` and hold it as `tagIndex: TagIndex?`. Rebuild when
-`libraryGeneration` changes. Cache the two batched responses under
-`Application Support/ctunes/Offline/<server>/tags.json` so a cold launch does not need
-the network to have an index; refresh in the background. This is what an offline v2
-would read.
-
-### 4. AudioPlayer
-`App/ctunes/AudioPlayer.swift`
-- `autoplay: Bool` in `UserDefaults`, same pattern as `streamQuality`.
-- `PlayQueue.Entry` gains an `origin: .person | .autoplay` (or `AudioPlayer` keeps a
-  `Set<Entry.ID>` of Autoplay ids; the set is less invasive to `PlayQueue`).
-- `maybeTopUp()` called from `loadCurrentItem` and after `remove`: if `autoplay`, not
-  `repeatMode == .all`, online, and `upcoming.count < 5`, ask `AppModel` for a batch
-  (through a closure injected at construction, so the player does not depend on
-  `AppModel`) and `enqueue` it tagged as Autoplay. Guard against overlapping fetches with
-  a single in-flight `Task`.
-- `advance`: unchanged; by the time it would fail the batch is already there. If the fetch
-  is slower than the last track, `finish()` runs and the batch, when it arrives, appends
-  and resumes only if the queue ended within the last few seconds; otherwise it appends
-  silently for the lock screen's play button to pick up.
-- Skips feed the seed's demotion set; hearts on Autoplay entries feed its hearted set.
-- Turning Autoplay off removes upcoming Autoplay entries.
-
-### 5. Views
-- `App/ctunes/Views/NowPlayingView.swift`: Autoplay divider row in Up Next, infinity
-  toggle in the header, and the "ended" state still shown when Autoplay is off.
-- `App/ctunes/Views/SettingsView.swift`: toggle next to Streaming Quality.
-
-### 6. Debug hook and docs
-- `CTUNES_DEV_AUTOPLAY=last` already starts on the final track three seconds from its end;
-  pair it with a new `CTUNES_DEV_AUTOPLAY_ON=1` that flips the setting, so the top-up can
-  be watched in the simulator in one launch.
-- CLAUDE.md: the hook row, the batched-metadata and paging findings under Plex API
-  constraints. PLAN.md: a milestone line.
-
-## Cost and risk
-
-- Index build: two requests, about 1 MB here; a 2,000-artist library would be ~40
-  requests and 20 MB, which is why it is cached on disk and built in the background.
-- Batch fill: one `tracks(forArtist:)` per chosen artist, typically three to five, then
-  the picker runs locally. Under 200 ms on a LAN.
-- Transcoding: each Autoplay item gets a fresh `session` like any other, and the no-stop
-  rule on track-to-track moves already holds.
-- Quality risk: a library where most artists share one style ("Indie Rock" here) will
-  rank nearly everything the same. The `Similar` edge and the recent-pick penalty are
-  what keep it from feeling like Shuffle All; tune weights against real listening.
-- If sonic analysis is ever enabled on the server, `nearest` becomes a track-level
-  signal that slots in ahead of the artist ranking without changing the queue mechanics.
+- Up Next: an "Autoplay" divider before the first appended entry, and an infinity
+  toggle in the header beside shuffle and repeat. Locked, the toggle raises the offer.
+- Settings → Playback: the same switch.
+- Lock screen and CarPlay need nothing: the queue keeps having a next track.
 
 ## Verification
 
-1. `make test`: picker and decoding tests pass with the fixtures.
-2. `make live-test`: add one test that batch-fetches three artists and asserts `Similar`
-   and `Style` decode non-empty.
-3. `make sim-run` with `CTUNES_DEV_TOKEN`, `CTUNES_DEV_ALBUM`, `CTUNES_DEV_AUTOPLAY=last`,
-   `CTUNES_DEV_AUTOPLAY_ON=1`, `CTUNES_DEV_NOWPLAYING=1`: the queue does not end; Up Next
-   shows the divider and ten tracks from other artists; none is vetoed by a seeded
-   listener (`CTUNES_DEV_LISTENERS=<artistKey>`); toggling Autoplay off in the header
-   empties the Autoplay section and the ended state returns at the last track.
-4. On the phone: play an album, lock it, let it run past the end; the lock screen keeps
-   advancing with correct metadata, and CarPlay's Up Next shows the appended tracks.
+1. `make test`: unit, seeds, ranking, the neglect weighting, vetoes and the tag decoding.
+2. Simulator with `CTUNES_DEV_AUTOPLAY=last` and `CTUNES_DEV_NOWPLAYING=1`: an album
+   rolls into another album, a shuffle into ten tracks; the divider shows; switching
+   Autoplay off empties its section and the queue ends at the last track.
+3. On the phone: an album played past its end with the phone locked, then the same in
+   Airplane Mode with downloads.
