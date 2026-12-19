@@ -142,6 +142,31 @@ public actor PlexLibrary {
         )
     }
 
+    // MARK: - Tags
+
+    /// The tags of every item in `ratingKeys`, from their full records:
+    /// the section's lists leave out `Style`, `Mood` and `Similar`, and
+    /// `includeFields` doesn't bring them back. The server takes many
+    /// keys in one path; a hundred at a time keeps the URL short.
+    public func tags(forKeys ratingKeys: [String]) async throws -> [ItemTags] {
+        var tags: [ItemTags] = []
+        var rest = ratingKeys[...]
+        while !rest.isEmpty {
+            let chunk = rest.prefix(100)
+            rest = rest.dropFirst(100)
+            tags += try await fetch(ItemTags.self, path: "/library/metadata/\(chunk.joined(separator: ","))")
+        }
+        return tags
+    }
+
+    public func artistTags(inSection section: String) async throws -> [ItemTags] {
+        try await tags(forKeys: artists(inSection: section).map(\.ratingKey))
+    }
+
+    public func albumTags(inSection section: String) async throws -> [ItemTags] {
+        try await tags(forKeys: albums(inSection: section).map(\.ratingKey))
+    }
+
     // MARK: - Ratings
 
     /// Every track rated a full 10 in the section.

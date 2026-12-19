@@ -34,6 +34,9 @@ public actor CachedLibrary: LibrarySource {
     /// Inside it a read is disk only, which stops the revision re-run
     /// from fetching what just landed.
     var revalidateAfter: TimeInterval = 60
+    /// The tag lists' floor: a megabyte that changes when an album is
+    /// added, asked for once a day.
+    static let tagsRevalidateAfter: TimeInterval = 86_400
     /// How long after a failed revalidation the key is left alone, so a
     /// screen re-rendering on a weak link doesn't ask again every pass.
     var retryAfter: TimeInterval = 15
@@ -183,6 +186,22 @@ public actor CachedLibrary: LibrarySource {
         return await store.pinnedTracks(server: id.server).filter { seen.insert($0.ratingKey).inserted }
     }
 
+    /// The section's artist and album tags, for Autoplay. Empty rather
+    /// than a throw with nothing saved and no server: it ranks without.
+    public func artistTags(inSection section: String) async throws -> [ItemTags] {
+        try await tags(.artistTags)
+    }
+
+    public func albumTags(inSection section: String) async throws -> [ItemTags] {
+        try await tags(.albumTags)
+    }
+
+    private func tags(_ key: LibraryKey) async throws -> [ItemTags] {
+        let saved = await store.load([ItemTags].self, for: key, server: id.server, section: id.section)
+        if saved == nil, connection == nil { return [] }
+        return try await read(key, saved: saved)
+    }
+
     public func favoriteTracks(inSection section: String) async throws -> [PlexTrack] {
         try await read(.favorites, saved: await store.load([PlexTrack].self, for: .favorites, server: id.server, section: id.section))
     }
@@ -311,12 +330,22 @@ public actor CachedLibrary: LibrarySource {
         for task in tasks { _ = try? await task.value }
     }
 
+    /// Asks for the keys whose saved copy is past its floor, without
+    /// waiting: what a caller warms ahead of needing it.
+    public func refreshIfStale(_ keys: [LibraryKey]) async {
+        guard connection != nil else { return }
+        for key in keys where await isStale(key) {
+            loadedKeys.insert(key)
+            revalidateBehind(key)
+        }
+    }
+
     /// Whether the saved copy is old enough to ask about, and the last
     /// attempt long enough ago.
     private func isStale(_ key: LibraryKey) async -> Bool {
         if let failed = failedAt[key], Date().timeIntervalSince(failed) < retryAfter { return false }
         guard let savedAt = await store.savedAt(key, server: id.server, section: id.section) else { return true }
-        return Date().timeIntervalSince(savedAt) >= revalidateAfter
+        return Date().timeIntervalSince(savedAt) >= (key.isTags ? max(revalidateAfter, Self.tagsRevalidateAfter) : revalidateAfter)
     }
 
     /// The saved copy now, the server behind it; or the fetch itself for a
@@ -390,6 +419,8 @@ public actor CachedLibrary: LibrarySource {
         case .favorites: start(key) { try await $0.favoriteTracks(inSection: section) }
         case .history: start(key) { try await $0.playHistory(inSection: section, since: .now - Rotation.window) }
         case .playlists: start(key) { try await $0.playlists(inSection: section) }
+        case .artistTags: start(key) { try await $0.artistTags(inSection: section) }
+        case .albumTags: start(key) { try await $0.albumTags(inSection: section) }
         case .albumTracks(let ratingKey): start(key) { try await $0.tracks(inAlbum: ratingKey) }
         case .artistAlbums(let ratingKey): start(key) { try await $0.albums(forArtist: ratingKey, inSection: section) }
         case .artistTracks(let ratingKey): start(key) { try await $0.tracks(forArtist: ratingKey, inSection: section) }

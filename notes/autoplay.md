@@ -1,6 +1,8 @@
 # Autoplay: keep playing on-theme music when the queue runs out
 
-Status: decided 2026-12-18, being built on `colbyr/sonic-analysis`. The Plex findings
+Status: built 2026-12-19 on `colbyr/sonic-analysis`, and run in the simulator against
+the real server: an album into an album, a single into ten tracks, and four tracks from
+disk with the server unreachable. Not yet heard on a phone or in the car. The Plex findings
 below were measured against the real server (PMS 1.43.3) on 2026-09-10; the probe
 responses are not checked in. This replaces the September plan, which predates the
 unified library, SonicKit and the Apple Music spike (whose `Autoplay` driver and Up Next
@@ -85,7 +87,10 @@ a `Similar` edge either way 1.0, style overlap (Jaccard) 0.6, mood overlap 0.2, 
 genre 0.05. A seed artist is allowed at half score, so an evening of one artist doesn't
 stay that artist. An artist Autoplay has already used in this queue is left out until
 the others have had a turn. Artists are then drawn without replacement, weighted by
-score plus a small floor so a library with thin tags still moves.
+the score squared plus a small floor, so a library with thin tags still moves. Squared
+because the plain score was too flat on the real library (113 albums): six in ten albums
+after a Jeff Rosenstock record came from artists nothing like him, against one in four
+squared, with PUP, The Beths and Antarctigo Vespucci taking most of the rest.
 
 **Tracks** (two an artist, five artists a batch): any track not in the queue, not
 vetoed, playable now, not played in the last day and not skipped more than played,
@@ -94,8 +99,8 @@ by artist, then put through the shuffles' seam repair with the queue's last trac
 leading.
 
 **Albums**: every album by a drawn artist that isn't in the queue, vetoed or played in
-the last day, weighted by the artist's score, the album's style overlap with the seeds'
-albums and `1 / (1 + plays per track)`. Up to three are drawn and the first whose
+the last day, weighted by the artist's score squared, the album's style overlap with the
+seeds' albums and `1 / sqrt(1 + plays per track)`. Up to three are drawn and the first whose
 opener isn't a rough seam after the queue's last track is taken (the first drawn when
 all are rough or nothing is analysed). The whole album is appended in order.
 

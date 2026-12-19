@@ -388,7 +388,7 @@ points at 77%, so a 1400pt Mac window is ~1818 iPad points.
 
 **The full app is a purchase** (`Purchases.swift`, `Access` in PlexKit,
 `UnlockView.swift`, `notes/payments.md`): browsing and streaming at the
-original quality are free for good, and so are hearts and Siri; mixes,
+original quality are free for good, and so are hearts and Siri; mixes, Autoplay,
 listeners, sound analysis, downloads, CarPlay, the widgets and the
 streaming quality setting (`Access.Feature`, in the order the offer lists them) are free
 for a 14-day trial and then one non-consumable. `AppRuntime.purchases` reads StoreKit
@@ -913,6 +913,22 @@ own sonic analysis is separate**: `PlexTrack.hasSonicAnalysis` (`musicAnalysisVe
 `/library/metadata/{rk}/nearest` under every veto. **SonicKit's type is
 `TrackTransition`** because every view file imports SwiftUI's
 `Transition` beside it.
+
+**Autoplay** (`Autoplay.swift`, `AutoplayPicker` and `TagIndex` in
+PlexKit, `notes/autoplay.md`) keeps a queue going: two entries from the
+end it appends a whole album after a queue that ends on an album in
+order, ten single tracks after anything else. Who is close comes from
+the artists' and albums' `Style`, `Mood` and `Similar` tags, which only
+the full records carry: `LibraryKey.artistTags` and `.albumTags`,
+fetched as `/library/metadata/{a,b,c}` a hundred keys at a time and
+**stale after a day, not 60s**. Draws are weighted by the score
+squared and lean to the least played. `Autoplay` is owned by
+`AppRuntime` and follows the player through `Observations`; the player
+marks what it appended (`autoplayEntries`, kept in the saved queue) and
+**takes it back before Add to Queue and before the shuffle toggle**
+(`dropAutoplay`), so the listener's own queue is what those act on.
+With no server it picks from the files on disk. On by default, part of
+the full app, off under Repeat All.
 
 Listeners (`ListenerRoster`, owned by `AppModel`, `notes/listeners.md`)
 sync through `NSUbiquitousKeyValueStore` under one `listeners.<account>`

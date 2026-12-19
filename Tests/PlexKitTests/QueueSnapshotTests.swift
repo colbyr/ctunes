@@ -37,6 +37,22 @@ struct QueueSnapshotTests {
         #expect(restored.current?.ratingKey == queue.current?.ratingKey)
     }
 
+    @Test("the entries Autoplay appended come back marked, by position")
+    func autoplayed() throws {
+        var queue = PlayQueue(Array(Self.tracks.prefix(3)), startingAt: 0)
+        let own = Set(queue.entries.map(\.id))
+        queue.append(Array(Self.tracks.suffix(2)))
+        let appended = Set(queue.entries.map(\.id)).subtracting(own)
+        let snapshot = QueueSnapshot(queue, repeatMode: .off, position: 0, savedAt: .now, autoplayed: appended)
+        #expect(snapshot.autoplayed == [3, 4])
+        let decoded = try JSONDecoder().decode(QueueSnapshot.self, from: JSONEncoder().encode(snapshot))
+        let restored = decoded.queue
+        #expect(decoded.autoplayedEntries == Set(restored.entries.suffix(2).map(\.id)))
+        // A snapshot from before Autoplay has none.
+        let plain = QueueSnapshot(queue, repeatMode: .off, position: 0, savedAt: .now)
+        #expect(plain.autoplayed == nil && plain.autoplayedEntries.isEmpty)
+    }
+
     @Test("a pre-shuffle order that doesn't cover the queue is dropped")
     func badOrder() {
         let saved = PlayQueue<PlexTrack>.Saved(items: Self.tracks, currentIndex: 0, unshuffledOrder: [0, 1, 1])

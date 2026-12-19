@@ -26,6 +26,8 @@ final class AppRuntime {
     let purchases = Purchases()
     /// Asks for an App Store rating once someone has listened enough.
     let reviews: ReviewRequests
+    /// Tops the queue up when it is about to run out (`Autoplay.swift`).
+    let autoplay: Autoplay
 
     private init() {
         // One cache with two roots, shared by the player (window prefetch)
@@ -44,6 +46,7 @@ final class AppRuntime {
         player = AudioPlayer(cache: cache)
         model = AppModel(offline: store, cache: cache)
         reviews = ReviewRequests(model: model, purchases: purchases)
+        autoplay = Autoplay(player: player, model: model, purchases: purchases)
 
         // The player's stream failures go through the same rediscovery as
         // a browse fetch. The library is handed over here, before the
@@ -69,6 +72,7 @@ final class AppRuntime {
         followSavedQueue()
         followPlaylists()
         followSonic()
+        autoplay.follow()
         followSceneActivation()
         Task { await model.bootstrap() }
         #if DEBUG

@@ -217,11 +217,20 @@ struct SettingsSheet: View {
                 .pickerStyle(.navigationLink)
                 .disabled(offline)
             }
+            let autoplay = AppRuntime.shared.autoplay
+            if model.locked {
+                lockedSetting("Autoplay", value: "Off") { model.permitted(.autoplay) }
+            } else {
+                Toggle("Autoplay", isOn: Binding(get: { autoplay.isEnabled }, set: { autoplay.isEnabled = $0 }))
+                    .tint(Color.amber)
+            }
         } header: {
             Text("Playback")
         } footer: {
             if model.locked {
-                Text("Streams play at their original quality. Choosing a lower bitrate is part of the full version.")
+                Text("Streams play at their original quality. Choosing a lower bitrate and Autoplay are part of the full version.")
+            } else {
+                Text("When the queue runs out, Autoplay keeps going with music like it: another album after an album, songs after anything else.")
             }
         }
     }

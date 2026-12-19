@@ -251,14 +251,20 @@ struct NowPlayingView: View {
         // Read unconditionally so the list observes queue mutations.
         let upcoming = player.upcoming
         let ended = player.hasEnded
+        // Where the listener's own picks end: the first entry Autoplay
+        // appended that is still to come.
+        let appended = player.autoplayEntries
+        let firstAppended = upcoming.first { appended.contains($0.id) }?.id
+        let filling = autoplay.isFilling
 
         return Section {
             if ended {
                 endOfQueue
-            } else if upcoming.isEmpty {
+            } else if upcoming.isEmpty, !filling {
                 Text("Last track").foregroundStyle(.secondary)
             }
             ForEach(upcoming) { entry in
+                if entry.id == firstAppended { autoplayDivider }
                 HStack(spacing: 0) {
                     Button { player.jump(to: entry) } label: {
                         HStack(spacing: 12) {
@@ -296,6 +302,16 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            if filling, !ended, firstAppended == nil {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Finding what's next").foregroundStyle(.secondary)
+                }
+                .font(.footnote)
+                .padding(.leading, 20)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+            }
         } header: {
             if !ended { upNextHeader }
         }
@@ -313,7 +329,30 @@ struct NowPlayingView: View {
         .buttonStyle(.plain)
     }
 
+    private var autoplay: Autoplay { AppRuntime.shared.autoplay }
+
+    /// The line between what the listener queued and what Autoplay added.
+    private var autoplayDivider: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "infinity")
+            Text("Autoplay")
+        }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder private var modeButtons: some View {
+            modeButton(
+                systemImage: "infinity",
+                active: autoplay.isOn,
+                label: autoplay.isOn ? "Autoplay on" : "Autoplay off"
+            ) { autoplay.toggle() }
             modeButton(
                 systemImage: player.repeatMode == .one ? "repeat.1" : "repeat",
                 active: player.repeatMode != .off,
@@ -803,6 +842,11 @@ struct NowPlayingStripItems: ToolbarContent {
             AirPlayStripButton(picker: picker)
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarItem(placement: .topBarTrailing) {
+            let autoplay = AppRuntime.shared.autoplay
+            Button(autoplay.isOn ? "Autoplay on" : "Autoplay off", systemImage: "infinity") { autoplay.toggle() }
+                .tint(autoplay.isOn ? Color.accentText : nil)
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button(player.repeatMode.label, systemImage: player.repeatMode == .one ? "repeat.1" : "repeat") { player.cycleRepeat() }
                 .tint(player.repeatMode != .off ? Color.accentText : nil)

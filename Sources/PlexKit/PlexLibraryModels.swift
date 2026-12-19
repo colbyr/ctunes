@@ -157,6 +157,53 @@ struct PlexTag: Codable, Sendable, Hashable {
     let tag: String
 }
 
+/// An artist's or an album's tags as its full record carries them
+/// (`/library/metadata/{a,b,c}`): the section's lists leave the styles,
+/// the moods and the similar artists out. What Autoplay ranks by
+/// (`notes/autoplay.md`). Saved in the shape the server sends.
+public struct ItemTags: Codable, Sendable, Hashable {
+    public let ratingKey: String
+    public let genres: [String]
+    public let styles: [String]
+    public let moods: [String]
+    /// Artist names from the metadata agent, in the library or not.
+    public let similar: [String]
+
+    public init(ratingKey: String, genres: [String] = [], styles: [String] = [], moods: [String] = [], similar: [String] = []) {
+        self.ratingKey = ratingKey
+        self.genres = genres
+        self.styles = styles
+        self.moods = moods
+        self.similar = similar
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ratingKey = try c.decode(String.self, forKey: .ratingKey)
+        func tags(_ key: CodingKeys) -> [String] {
+            ((try? c.decodeIfPresent([PlexTag].self, forKey: key)) ?? nil)?.map(\.tag) ?? []
+        }
+        genres = tags(.genres)
+        styles = tags(.styles)
+        moods = tags(.moods)
+        similar = tags(.similar)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(ratingKey, forKey: .ratingKey)
+        try c.encode(genres.map(PlexTag.init), forKey: .genres)
+        try c.encode(styles.map(PlexTag.init), forKey: .styles)
+        try c.encode(moods.map(PlexTag.init), forKey: .moods)
+        try c.encode(similar.map(PlexTag.init), forKey: .similar)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ratingKey
+        case genres = "Genre", styles = "Style", moods = "Mood", similar = "Similar"
+    }
+}
+
 public struct PlexTrack: Codable, Sendable, Identifiable, Hashable {
     public let ratingKey: String
     public let title: String
@@ -189,6 +236,13 @@ public struct PlexTrack: Codable, Sendable, Identifiable, Hashable {
     /// Set once the server's sonic analysis has run on the track (Plex
     /// Pass, and switched on per library). Absent otherwise.
     public let musicAnalysisVersion: LooseInt?
+    /// Plays and skips of the track, and Unix seconds of the last play:
+    /// what Autoplay reads to lean towards the neglected. The server
+    /// leaves each out at zero, and a list saved before they were read
+    /// carries none, which reads as never played.
+    public let viewCount: Int?
+    public let skipCount: Int?
+    public let lastViewedAt: Int?
     public let media: [PlexMedia]?
 
     public var id: String { ratingKey }
@@ -233,7 +287,7 @@ public struct PlexTrack: Codable, Sendable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case ratingKey, title, index, duration, grandparentRatingKey, grandparentTitle
         case parentRatingKey, parentTitle, parentIndex, originalTitle, thumb, userRating, lastRatedAt
-        case guid, musicAnalysisVersion
+        case guid, musicAnalysisVersion, viewCount, skipCount, lastViewedAt
         case media = "Media"
     }
 }

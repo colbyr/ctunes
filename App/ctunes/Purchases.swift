@@ -519,6 +519,7 @@ extension Access.Feature {
     var title: String {
         switch self {
         case .mixes: "Mixes"
+        case .autoplay: "Autoplay"
         case .listeners: "Listeners"
         case .soundAnalysis: "Sound Analysis"
         case .downloads: "Downloads"
@@ -531,6 +532,7 @@ extension Access.Feature {
     var detail: String {
         switch self {
         case .mixes: "Shuffle artists, albums and playlists together"
+        case .autoplay: "Keeps playing when the queue runs out"
         case .listeners: "Hide what someone doesn't want to hear"
         case .soundAnalysis: "Smoother shuffles, with tempo and key"
         case .downloads: "Albums, playlists and favorites, offline"
@@ -543,6 +545,7 @@ extension Access.Feature {
     var symbol: String {
         switch self {
         case .mixes: "square.stack"
+        case .autoplay: "infinity"
         case .listeners: "person.2"
         case .soundAnalysis: "metronome"
         case .downloads: "arrow.down.circle"
@@ -556,7 +559,7 @@ extension Access.Feature {
     var needsFullApp: String {
         switch self {
         case .mixes, .listeners, .downloads, .widgets: "\(title) are part of the full app"
-        case .soundAnalysis, .carPlay, .streamingQuality: "\(title) is part of the full app"
+        case .autoplay, .soundAnalysis, .carPlay, .streamingQuality: "\(title) is part of the full app"
         }
     }
 }

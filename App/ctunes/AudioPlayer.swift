@@ -37,6 +37,15 @@ final class AudioPlayer {
     /// current track stays put so the header still has something to show;
     /// `resume` plays it again and `restart` goes back to the top.
     private(set) var hasEnded = false
+    /// The entries Autoplay appended (`Autoplay.swift`), by entry id: Up
+    /// Next draws its divider before the first, and switching Autoplay
+    /// off takes back the ones not yet played.
+    private(set) var autoplayEntries: Set<Int> = []
+    /// Counts the queues started, so a batch Autoplay fetched for one
+    /// never lands on the next.
+    private(set) var queueSerial = 0
+    /// When the queue last ran out, for a batch that arrives just after.
+    @ObservationIgnored private var endedAt: Date?
     /// The last session's queue, restored paused at launch and not played
     /// since: what the column offers to resume rather than showing as
     /// Now Playing. Any load of an item ends it.
@@ -281,6 +290,8 @@ final class AudioPlayer {
         isRestored = false
         restoredSavedAt = nil
         queueKey = queueKeyProvider?()
+        autoplayEntries = []
+        queueSerial += 1
         queue = PlayQueue(tracks, startingAt: index)
         sessionIdentifier = UUID().uuidString
         activateSession()
@@ -370,6 +381,7 @@ final class AudioPlayer {
         isPlaying = false
         updateNowPlayingPlaybackState()
         hasEnded = true
+        endedAt = .now
         // Not `pause()`: the session is over, so the last report is a stop.
         reportTimeline(.stopped)
         // Played out: nothing left to pick up at the next launch.
@@ -393,7 +405,10 @@ final class AudioPlayer {
 
     // MARK: - Modes
 
+    /// A shuffle is of the listener's own queue: what Autoplay appended
+    /// goes first, and it fills again behind the new order.
     func toggleShuffle() {
+        dropAutoplay()
         if queue.isShuffled {
             queue.unshuffle()
         } else {
@@ -452,8 +467,39 @@ final class AudioPlayer {
         enqueue(tracks, library: library) { $0.playNext(tracks) }
     }
 
+    /// The listener's addition belongs before anything Autoplay
+    /// appended, so that goes, and the refill is seeded by the addition.
     func addToQueue(_ tracks: [PlexTrack], library: any LibrarySource) {
+        dropAutoplay()
         enqueue(tracks, library: library) { $0.append(tracks) }
+    }
+
+    /// Autoplay's batch, at the end of the queue it was fetched for. A
+    /// queue that ran out while the batch was being fetched plays on
+    /// into it; one that ended a while ago moves to it and waits.
+    func appendAutoplay(_ tracks: [PlexTrack], serial: Int) {
+        guard serial == queueSerial, !queue.isEmpty, !tracks.isEmpty else { return }
+        let known = Set(queue.entries.map(\.id))
+        queue.append(tracks)
+        autoplayEntries.formUnion(queue.entries.map(\.id).filter { !known.contains($0) })
+        log.notice("autoplay appended \(tracks.count), \(self.queue.upcoming.count) up next")
+        guard hasEnded else {
+            prefetch()
+            return
+        }
+        let recent = endedAt.map { Date.now.timeIntervalSince($0) < 30 } ?? false
+        if queue.advance() { loadCurrentItem(autoPlay: recent) }
+    }
+
+    /// Takes back what Autoplay appended and hasn't played.
+    func dropAutoplay() {
+        let doomed = Set(queue.upcoming.map(\.id)).intersection(autoplayEntries)
+        guard !doomed.isEmpty else { return }
+        for id in doomed {
+            if let index = queue.index(of: id) { queue.remove(at: index) }
+        }
+        autoplayEntries.subtract(doomed)
+        prefetch()
     }
 
     func jump(to entry: PlayQueue<PlexTrack>.Entry) {
@@ -511,6 +557,8 @@ final class AudioPlayer {
         queueKey = key
         restoredSavedAt = snapshot.savedAt
         isRestored = true
+        autoplayEntries = snapshot.autoplayedEntries
+        queueSerial += 1
         queue = restored
         repeatMode = snapshot.repeatModeValue
         currentTime = snapshot.position
@@ -526,6 +574,8 @@ final class AudioPlayer {
         isRestored = false
         restoredSavedAt = nil
         queueKey = nil
+        autoplayEntries = []
+        queueSerial += 1
         queue = PlayQueue()
         currentTime = 0
         duration = 0
@@ -567,7 +617,8 @@ final class AudioPlayer {
         guard let key = queueKey else { return }
         // A restored queue keeps its date until it plays.
         let snapshot = QueueSnapshot(queue, repeatMode: repeatMode, position: currentTime,
-                                     savedAt: isRestored ? (restoredSavedAt ?? .now) : .now)
+                                     savedAt: isRestored ? (restoredSavedAt ?? .now) : .now,
+                                     autoplayed: autoplayEntries)
         lastQueueSave = .now
         log.info("saving the queue at \(snapshot.currentIndex), \(snapshot.position, format: .fixed(precision: 1))s")
         if waiting {
@@ -626,6 +677,8 @@ final class AudioPlayer {
         player.replaceCurrentItem(with: nil)
         isPlaying = false
         hasEnded = false
+        autoplayEntries = []
+        queueSerial += 1
         queue = PlayQueue()
         library = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil

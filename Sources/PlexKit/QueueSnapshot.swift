@@ -16,23 +16,40 @@ public struct QueueSnapshot: Codable, Sendable, Equatable {
     /// Seconds into the current track.
     public var position: Double
     public var savedAt: Date
+    /// Positions into `tracks` of the entries Autoplay appended, so Up
+    /// Next still shows where the listener's picks end; nil with none,
+    /// and in a snapshot saved before Autoplay.
+    public var autoplayed: [Int]?
 
     public init(
         tracks: [PlexTrack], currentIndex: Int, unshuffledOrder: [Int]?,
-        repeatMode: RepeatMode, position: Double, savedAt: Date
+        repeatMode: RepeatMode, position: Double, savedAt: Date, autoplayed: [Int]? = nil
     ) {
         self.tracks = tracks
         self.currentIndex = currentIndex
         self.unshuffledOrder = unshuffledOrder
+        self.autoplayed = autoplayed
         self.repeatMode = repeatMode.rawValue
         self.position = position
         self.savedAt = savedAt
     }
 
-    public init(_ queue: PlayQueue<PlexTrack>, repeatMode: RepeatMode, position: Double, savedAt: Date) {
+    /// `autoplayed` holds the ids of the entries Autoplay appended.
+    public init(
+        _ queue: PlayQueue<PlexTrack>, repeatMode: RepeatMode, position: Double, savedAt: Date,
+        autoplayed: Set<PlayQueue<PlexTrack>.Entry.ID> = []
+    ) {
         let saved = queue.saved
+        let positions = queue.entries.indices.filter { autoplayed.contains(queue.entries[$0].id) }
         self.init(tracks: saved.items, currentIndex: saved.currentIndex, unshuffledOrder: saved.unshuffledOrder,
-                  repeatMode: repeatMode, position: position, savedAt: savedAt)
+                  repeatMode: repeatMode, position: position, savedAt: savedAt,
+                  autoplayed: positions.isEmpty ? nil : positions)
+    }
+
+    /// The ids, in `queue`, of the entries Autoplay appended.
+    public var autoplayedEntries: Set<PlayQueue<PlexTrack>.Entry.ID> {
+        let entries = queue.entries
+        return Set((autoplayed ?? []).filter(entries.indices.contains).map { entries[$0].id })
     }
 
     /// The queue it describes, shuffled as it was.
