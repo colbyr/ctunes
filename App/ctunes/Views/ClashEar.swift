@@ -16,12 +16,12 @@ struct SeamClash: Equatable {
         reasons.map { reason in
             switch reason {
             case .key:
-                let into = key.map { "this track's key, \($0)" } ?? "this track's key"
-                let from = previousKey.map { " “\(previous)” is in \($0)." } ?? ""
-                return "The end of “\(previous)” is outside \(into).\(from)"
+                let into = key.map { "this one's key (\($0))" } ?? "this one's key"
+                let from = previousKey.map { " It's in \($0)." } ?? ""
+                return "“\(previous)” ends on notes that aren't in \(into).\(from)"
             case .loudness(let change):
                 let amount = abs(change).formatted(.number.precision(.fractionLength(0)))
-                return "This track is about \(amount) dB \(change > 0 ? "louder" : "quieter") than “\(previous)”."
+                return "This one is about \(amount) dB \(change > 0 ? "louder" : "quieter") than “\(previous)”."
             }
         }
     }
@@ -52,11 +52,11 @@ struct ClashEar: View {
         .buttonStyle(.plain)
         .opacity(clash == nil ? 0 : 1)
         .disabled(clash == nil)
-        .accessibilityLabel("Clashes with the track before")
+        .accessibilityLabel("Clashes with the last track")
         .accessibilityHidden(clash == nil)
         .popover(isPresented: $explaining) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Clashes with the track before")
+                Text("Clashes with the last track")
                     .font(.subheadline.weight(.semibold))
                 ForEach(clash?.lines ?? [], id: \.self) { line in
                     Text(line)

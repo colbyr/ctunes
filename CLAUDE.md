@@ -960,7 +960,11 @@ marks what it appended (`autoplayEntries`, kept in the saved queue) and
 **takes it back before Add to Queue and before the shuffle toggle**
 (`dropAutoplay`), so the listener's own queue is what those act on.
 With no server it picks from the files on disk. On by default, part of
-the full app, off under Repeat All.
+the full app, off under Repeat All. **Up Next reorders by a held drag**
+(`AudioPlayer.moveUpcoming`), no ··· on its rows; what the listener
+places, and everything ahead of it, stops being Autoplay's. **A change
+of listeners made by hand offers to take what it hid out of the queue**
+(`QueueCleanup`, `AppModel.hiddenChanged`, `notes/listeners.md` rule 8).
 
 Listeners (`ListenerRoster`, owned by `AppModel`, `notes/listeners.md`)
 sync through `NSUbiquitousKeyValueStore` under one `listeners.<account>`

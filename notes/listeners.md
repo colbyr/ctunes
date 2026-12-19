@@ -59,7 +59,23 @@ storage details).
    one list); albums and tracks from their menus or the avatars on their
    page, which is where they can be found. The page's footer says so.
 
+8. **A change made by hand offers to clear the queue.** The lists drop
+   what a listener hides at once; Up Next was built before the change.
+   So when a chip, Listen Alone, Everyone or a menu's Listeners switch
+   hides something still to come, an alert offers to take it out
+   ("Take 9 hidden tracks out of the queue?", Remove or Keep):
+   `AppModel.hiddenChanged`, `QueueCleanup`. Only what that change
+   hid, never the track playing, and not for a change from iCloud, a
+   library switch or the full app locking. A UIKit alert over whatever
+   is on top, since the switches are on every page and in the Now
+   Playing sheet. Added 2026-12-19.
+
 ## Checking it
+
+A queue left by one launch and `CTUNES_DEV_LISTENERS=Zed=<artistKey>:<title>`
+on the next (a name not used before) raises the queue's offer: the
+seeded veto goes through `toggleVeto` like a hand's.
+
 
 `make sim`, then launch with `SIMCTL_CHILD_CTUNES_DEV_TOKEN` and
 `SIMCTL_CHILD_CTUNES_DEV_LISTENERS=album:<key>` (or `track:<key>`, or an

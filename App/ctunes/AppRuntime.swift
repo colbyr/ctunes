@@ -67,6 +67,9 @@ final class AppRuntime {
         model.locked = !purchases.isFull
         player.streamQualityLocked = !purchases.isFull
         model.collectionStarted = { [reviews] in reviews.collectionStarted() }
+        model.hiddenChanged = { [model, player] before in
+            QueueCleanup.offer(before: before, model: model, player: player)
+        }
         followAccess()
         followModel()
         followSavedQueue()

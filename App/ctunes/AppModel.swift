@@ -845,23 +845,33 @@ final class AppModel {
     }
 
     func toggleListening(_ id: Listener.ID) {
-        roster.toggleActive(id)
-        saveRoster()
+        adjustListeners { roster.toggleActive(id) }
     }
 
     func listenAlone(_ id: Listener.ID) {
-        roster.listenAlone(id)
-        saveRoster()
+        adjustListeners { roster.listenAlone(id) }
     }
 
     func listenAll() {
-        roster.listenAll()
-        saveRoster()
+        adjustListeners { roster.listenAll() }
     }
 
     func toggleVeto(_ veto: Veto, for id: Listener.ID) {
-        roster.toggleVeto(veto, for: id)
+        adjustListeners { roster.toggleVeto(veto, for: id) }
+    }
+
+    /// Someone changed who is listening or what they hide, by hand, and
+    /// what is hidden is different for it: handed what was hidden
+    /// before. Set by the runtime, which offers to clear the queue of
+    /// what is hidden now (`QueueCleanup`). Not a change that arrives
+    /// from iCloud, another library or the full app locking.
+    @ObservationIgnored var hiddenChanged: (@MainActor (VetoSet) -> Void)?
+
+    private func adjustListeners(_ change: () -> Void) {
+        let before = roster.hidden
+        change()
         saveRoster()
+        if roster.hidden != before { hiddenChanged?(before) }
     }
 
     func removeVeto(_ target: VetoTarget, for id: Listener.ID) {

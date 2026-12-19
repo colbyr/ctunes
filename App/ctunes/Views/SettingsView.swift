@@ -164,7 +164,7 @@ struct SettingsSheet: View {
             } header: {
                 Text("Tester")
             } footer: {
-                Text("TestFlight only. With anything but Real chosen, Start Free Trial and Unlock are pretend: nothing goes to the App Store. A trial that runs out is noticed as it ends. Smooth Shuffles steers every shuffle and Mix Albums round handovers that clash in key or jump in volume; off is the plain shuffle, to compare the two. Show Clashes in Up Next puts the playlist editor's ear on any queued track that clashes with the one before it.")
+                Text("TestFlight only. With anything but Real chosen, Start Free Trial and Unlock are pretend: nothing goes to the App Store. A trial that runs out is noticed as it ends. Smooth Shuffles steers every shuffle and Mix Albums round handovers that clash in key or jump in volume; off is the plain shuffle, to compare the two. Show Clashes in Up Next puts the playlist editor's ear on queued tracks that clash with the one before.")
             }
         }
     }
