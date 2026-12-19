@@ -106,6 +106,8 @@ final class AudioPlayer {
     private let armLead: Double = 20
     /// And how close to the end is too late to queue it.
     private let armFloor: Double = 1
+    /// Watches a queued handover happen, and the item it lands on start.
+    @ObservationIgnored private var handoverWatch: Task<Void, Never>?
     /// The library the queue was started from, swapped by `adopt` when the
     /// app goes offline or comes back, so timeline reports resume in place.
     private var library: (any LibrarySource)?
@@ -917,6 +919,73 @@ final class AudioPlayer {
             }
         }
         log.notice("queued the next file \(self.duration - self.currentTime, format: .fixed(precision: 1))s before the end")
+        watchArmedEnd(of: item, next: next)
+    }
+
+    /// What the player says of itself, for the log when a handover goes
+    /// wrong: the phone is where it has, and nothing else records it.
+    private var playerState: String {
+        let on = player.currentItem === playingItem ? "playing item"
+            : player.currentItem === armed?.item ? "queued item"
+            : player.currentItem == nil ? "no item" : "another item"
+        let clock = String(format: "%.2f", player.currentTime().seconds)
+        let length = String(format: "%.2f", playingItem?.duration.seconds ?? 0)
+        return "status=\(player.timeControlStatus.label) rate=\(player.rate) on=\(on) clock=\(clock) of \(length) "
+            + "waiting=\(player.reasonForWaitingToPlay?.rawValue ?? "-") queued=\(player.items().count)"
+    }
+
+    /// The handover is the player's to make, and on a phone it has been
+    /// heard not to: a blip, then silence, with no end announced and no
+    /// tick to notice by. So once the track should be over, a handover
+    /// still owed is made by hand. A seek back or a pause moves the end,
+    /// and the wait with it.
+    private func watchArmedEnd(of item: AVPlayerItem, next: AVPlayerItem) {
+        handoverWatch?.cancel()
+        handoverWatch = Task { [weak self] in
+            while let self, !Task.isCancelled, self.armed?.item === next, self.playingItem === item {
+                guard self.isPlaying else {
+                    try? await Task.sleep(for: .seconds(2))
+                    continue
+                }
+                let left = self.duration - self.player.currentTime().seconds
+                let over = self.player.currentItem !== item || !left.isFinite || left <= 0.25
+                    || (self.player.timeControlStatus == .paused && left <= self.armFloor)
+                guard over else {
+                    try? await Task.sleep(for: .seconds(max(left, 0.5) + 1))
+                    continue
+                }
+                // Time for the end's own notification, and its wait.
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled, let armed = self.armed, armed.item === next,
+                      self.playingItem === item, self.isPlaying
+                else { return }
+                self.log.error("the handover never came, making it by hand: \(self.playerState, privacy: .public)")
+                if self.player.currentItem === next {
+                    self.handOver(to: armed)
+                } else {
+                    self.itemEndHandled = false
+                    self.currentItemEnded()
+                }
+                return
+            }
+        }
+    }
+
+    /// And the other half: the item handed over to has to be running a
+    /// moment later. One that isn't is loaded again the long way round,
+    /// before the silent-pause check takes the player at its word.
+    private func watchHandedOverStart(of item: AVPlayerItem) {
+        let startedAt = player.currentTime().seconds
+        handoverWatch?.cancel()
+        handoverWatch = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled, let self, self.playingItem === item, self.isPlaying else { return }
+            let moved = self.player.currentTime().seconds - startedAt
+            guard self.player.currentItem !== item || self.player.timeControlStatus != .playing || !(moved > 0.2)
+            else { return }
+            self.log.error("the file handed over to isn't running, loading it again: \(self.playerState, privacy: .public)")
+            self.loadCurrentItem(autoPlay: true)
+        }
     }
 
     /// Takes the queued item back out, so the end of the current one
@@ -990,6 +1059,7 @@ final class AudioPlayer {
             log.error("the queued file was left paused at the handover, starting it")
             player.play()
         }
+        if armed.item.status != .failed { watchHandedOverStart(of: armed.item) }
     }
 
     /// An item reached its end. One the player has already left for the

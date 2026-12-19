@@ -77,6 +77,14 @@ report and the prefetch window to match, without touching the player.
   while the player is running and more than a second from the end, and
   a handover that finds the player paused starts it. Inside the last
   second the track ends by hand, as before.
+- **The handover is watched from both sides.** That fix took the stop
+  from most scrubs to about one in ten on the phone, by a path never
+  reproduced off it. So a handover still owed 1.5s after the track
+  should have ended is made by hand (`watchArmedEnd`), and an item
+  handed over to that isn't running 0.8s later is loaded again the long
+  way (`watchHandedOverStart`): a hiccup where there was a stop. Each
+  logs what the player said of itself, as an error, which the phone
+  keeps: `log collect --device` after one shows which it was.
 
 ## What is still not gapless
 
