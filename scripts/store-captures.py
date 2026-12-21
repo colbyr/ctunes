@@ -12,13 +12,13 @@ It installs the simulator build from build/DerivedData (`make sim`) first.
 Each simulator has to be booted and on the Demo Music library, with the
 listeners "Me" and "The Kids" set up; the rating keys below are that
 library's. The app signs in with the dev token from 1Password
-(scripts/plex-token.sh), as `make sim-run-live` does. A launch plays music,
-so mute the Mac. `album downloaded` pins the album on the simulator and
+(scripts/plex-token.sh), as `make sim-run-live` does. It plays at volume
+zero. `album downloaded` pins the album on the simulator and
 leaves it pinned, so the home screens taken after it carry its badge.
 
 Two things the terminal can't do under Xcode 27:
   - the Duo's fold, set in DeviceHub before running. Open on its side this
-    takes `open`, closed the three portrait screens; the other half is
+    takes `open`, closed the portrait screens; the other half is
     skipped with a note.
   - the car's screen. No simulator shows one: DeviceHub's CarPlay wants a
     physical iPhone, and the simulated display powers on black. `carplay`
@@ -48,10 +48,12 @@ BUNDLE = "com.colbyr.ctunes"
 # screen is the library's most colourful cover, since Now Playing takes its
 # ground from the art.
 NEITHER_AND_BOTH = "3598|Neither and Both|Brylie Christopher Oxley|3597"
-SOUL_SIGHS = "3622|Soul Sighs|Ketsa|3601"
 # The downloaded album on the CarPlay slide: a cool cover, so it doesn't sit
-# pink beside the pink Now Playing slide after it.
+# pink beside the car's screen.
 SLOW_MOTION_DAYDREAM = "3749|Slow Motion Daydream|Joseph Sacco|3748"
+# Not on disk before the shot: an album that is starts at once, and Autoplay
+# then picks from the other downloads instead of the library.
+A_GOOD_BOOK = "3568|A Good Book|Purrple Cat|3567"
 MIX = "album:3688,3604"  # King of the Crow Tree, Vintage Modernity
 
 ME = {"LISTENING": "Me"}
@@ -63,29 +65,29 @@ Shot = tuple[str, dict[str, str], int]
 HOME: Shot = ("home", PLAYING, 16)
 LISTENERS: Shot = ("home with listeners", {"RESUME": "1", "LISTENING": "Me,The Kids"}, 16)
 BUILDER: Shot = ("mix builder", {"MIX": MIX, **ME}, 14)
+# Up Next on the album's last tracks, Autoplay's own under them.
+AUTOPLAY: Shot = ("autoplay", {"ALBUM": A_GOOD_BOOK, "AUTOPLAY": "tail", "NOWPLAYING": "queue", **ME}, 24)
+# Drawn from what the simulator has analysed: play or pin every album there
+# first (or copy an analysed simulator's Sonic.sqlite into it).
+SOUND: Shot = ("sound analysis", {"SETTINGS": "sound", "RESUME": "1", **ME}, 16)
 # The album's page with its files down, behind the car's screen on the
-# fourth slide; on the iPad, beside the column playing it.
+# last slide; on the iPad, beside the column playing it.
 DOWNLOADED: Shot = ("album downloaded", {"ALBUM": SLOW_MOTION_DAYDREAM, "PIN": "1", **PLAYING}, 16)
 
 SETS: dict[str, tuple[str, list[Shot]]] = {
     "iphone-pro": ("iPhone 18 Pro", [
-        # The sheet over the album it plays; the launch also leaves the
-        # queue the later screens resume.
-        ("now playing", {"ALBUM": NEITHER_AND_BOTH, "AUTOPLAY": "1", "NOWPLAYING": "1", **ME}, 22),
-        HOME, LISTENERS, BUILDER, DOWNLOADED,
+        HOME, LISTENERS, BUILDER, SOUND, DOWNLOADED, AUTOPLAY,
     ]),
     "ipad": ("iPad Pro 13-inch (M5)", [
-        # Now Playing is the column on every page, so the fifth slide is
-        # an album beside it.
         HOME, LISTENERS, ("mix builder", {"RESUME": "1", "MIX": MIX, **ME}, 16),
-        ("now playing", {"ALBUM": SOUL_SIGHS, **PLAYING}, 16),
+        SOUND,
         # The column plays the album beside it, as the car's screen does.
         ("album downloaded", {"ALBUM": SLOW_MOTION_DAYDREAM, "AUTOPLAY": "1", **ME}, 20),
+        AUTOPLAY,
     ]),
     "iphone-duo": ("iPhone Duo", [
         ("open", PLAYING, 16),
-        ("now playing", {"ALBUM": NEITHER_AND_BOTH, "AUTOPLAY": "1", "NOWPLAYING": "1", **ME}, 22),
-        LISTENERS, BUILDER, DOWNLOADED,
+        LISTENERS, BUILDER, SOUND, DOWNLOADED, AUTOPLAY,
     ]),
 }
 # The Duo's two panels, as `simctl io enumerate` numbers them.
@@ -122,8 +124,10 @@ TOKEN = ""
 
 def launch(udid: str, hooks: dict[str, str]) -> None:
     simctl("terminate", udid, BUNDLE, check=False)
-    hooks = {"TOKEN": TOKEN, "ACCESS": "unlocked", **hooks}
-    simctl("launch", udid, BUNDLE,
+    hooks = {"TOKEN": TOKEN, "ACCESS": "unlocked", "MUTE": "1", **hooks}
+    # The arguments are defaults for this launch alone: a tester's clash ears
+    # are not on anyone else's Up Next.
+    simctl("launch", udid, BUNDLE, "-sonic.queueClashes", "NO",
            env={f"SIMCTL_CHILD_CTUNES_DEV_{k}": v for k, v in hooks.items()})
 
 
@@ -155,7 +159,8 @@ def screenshot(udid: str, path: Path, display: str | None = None) -> bool:
 
 
 # A spinner or the sign-in page is mostly one colour and compresses to a few
-# hundred KB; every loaded screen here is over 1.4 MB.
+# hundred KB; every loaded screen here is over 1.4 MB, but for the Sound
+# Analysis page, which has no art and compresses like a spinner: look at it.
 LOADED = 1_000_000
 
 
@@ -163,13 +168,13 @@ def take(udid: str, hooks: dict[str, str], wait: int, path: Path, display: str |
     """Launch with the hooks, wait, and save the screen, again from the launch
     while what it shows has not loaded: a simulator just booted, or a server
     busy with another one, can still be on the spinner."""
-    draft = Path(tempfile.gettempdir()) / f"store-capture {path.name}"
+    draft = Path(tempfile.gettempdir()) / f"store-capture {path.parent.name} {path.name}"
     for _ in range(3):
         launch(udid, hooks)
         time.sleep(wait)
         if not screenshot(udid, draft, display):
             sys.exit(f"no screenshot for {path.stem}")
-        if draft.stat().st_size > LOADED:
+        if draft.stat().st_size > (0 if path.stem == SOUND[0] else LOADED):
             # Only now over the last one: a screen that never loaded must
             # not replace a good capture.
             shutil.move(draft, path)

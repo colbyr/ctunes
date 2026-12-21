@@ -74,7 +74,8 @@ storage details).
 
 A queue left by one launch and `CTUNES_DEV_LISTENERS=Zed=<artistKey>:<title>`
 on the next (a name not used before) raises the queue's offer: the
-seeded veto goes through `toggleVeto` like a hand's.
+seeded veto goes through `toggleVeto` like a hand's. Then launch with
+`CTUNES_DEV_LISTENERS=-Zed`, or Zed is in the next App Store shots.
 
 
 `make sim`, then launch with `SIMCTL_CHILD_CTUNES_DEV_TOKEN` and

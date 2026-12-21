@@ -1139,6 +1139,12 @@ final class AppModel {
         }
         guard let value = ProcessInfo.processInfo.environment["CTUNES_DEV_LISTENERS"],
               !value.isEmpty else { return }
+        // `-Name` removes that listener, from iCloud's copy as well: one
+        // seeded for a check shows in every later screenshot.
+        if value.hasPrefix("-") {
+            for listener in roster.allListeners where listener.name == value.dropFirst() { removeListener(listener.id) }
+            return
+        }
         // `Name=<artistKey>:<title>,…` adds one named listener, listening,
         // with titled artist vetoes, for screenshots; once per name.
         if let equals = value.firstIndex(of: "=") {
