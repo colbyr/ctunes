@@ -80,7 +80,13 @@ public enum AudioDecoder {
         }
 
         while file.framePosition < file.length {
-            do { try file.read(into: input, frameCount: chunk) } catch { throw SonicError.unreadable }
+            input.frameLength = 0
+            do { try file.read(into: input, frameCount: chunk) } catch {
+                // An MP3 whose header counts a frame more than it holds
+                // throws for that one, with the rest already in `input`.
+                // Only a file that stops short of its end is unreadable.
+                guard Double(file.length - file.framePosition) < format.sampleRate else { throw SonicError.unreadable }
+            }
             let frames = Int(input.frameLength)
             guard frames > 0, let channels = input.floatChannelData, let mixed = mono.floatChannelData else { break }
 
