@@ -1,1 +1,1 @@
-A fast, native player for your Plex library, and it's free to play. Mixes, listeners, downloads, CarPlay and widgets are free for 14 days, then one purchase.
+A fast, native player for your Plex library, and it's free to play. Mixes, Autoplay, listeners, downloads, CarPlay and widgets are free for 14 days, then one purchase.
