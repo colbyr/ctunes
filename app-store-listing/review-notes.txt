@@ -10,8 +10,8 @@ FREE, WITH TWO IN-APP PURCHASES
 The app is free to download, with two non-consumable in-app purchases:
 - "14-day Trial" (com.colbyr.ctunes.trial14), $0: starts a free trial of the full app, as Guideline 3.1.1 describes.
 - "Full Version" (com.colbyr.ctunes.unlock): a one-time unlock.
-Free: browsing, search, streaming at original quality, playlists, favorites and Siri.
-Full version: mixes, Autoplay, listeners, sound analysis (with smooth shuffles), downloads, CarPlay, widgets and the streaming quality setting.
+Free: browsing, search, streaming at original quality, playlists, favorites, Siri, and (new in 1.3.0) CarPlay and widgets.
+Full version: mixes, Autoplay, listeners, sound analysis (with smooth shuffles), downloads and the streaming quality setting.
 People who bought the app while it had a price have everything with no purchase.
 
 DEMO ACCOUNT
@@ -40,7 +40,7 @@ SUGGESTED TEST PATH
 4. Start the trial from the sheet, or from Settings > Full Version.
 5. Downloads: touch and hold an album and tap Download. Downloaded albums play without a connection.
 6. Mixes: tap Mix at the top of the home screen, tap two or more albums, then Shuffle in the bar at the bottom.
-7. CarPlay (optional): Mixes, On Rotation, Artists and Playlists. With no trial or unlock it shows "Unlock on your iPhone".
+7. CarPlay (optional): Mixes, On Rotation, Artists and Playlists.
 
 OTHER NOTES
 - Infinite Disc Changer for Plex is an independent app and is not affiliated with or endorsed by Plex, Inc. "for Plex" describes what it works with.

@@ -7,6 +7,9 @@ FREE TO PLAY
 • Browse albums, artists and playlists as a grid or a list, sorted by On Rotation, Recently Added, A to Z or Back Catalog
 • One search for artists, albums, playlists and songs
 • Stream every track at its original quality
+• Gapless playback: the next few tracks are fetched ahead of time, so albums run straight through
+• CarPlay, with On Rotation, Artists, Playlists and what you've played lately
+• Home Screen and Lock Screen widgets that start your favorites, or an album or playlist you've pinned
 • Album and artist pages pick up the colors of the cover
 • Heart tracks, and make, rename and reorder playlists
 • Shuffle spreads out artists and albums, so one record doesn't hog the queue
@@ -16,9 +19,11 @@ FREE TO PLAY
 THE FULL VERSION
 Everything below is free for your first 14 days. After that it's one purchase. Without it you can still browse and play your library, and anything you've already downloaded still plays.
 
-MIXES
-• Pick a few artists, albums or playlists, then hit Shuffle, or Mix Albums to play whole records in a random order
-• Pin a mix and it's one tap away: in the app, on a widget or in the car
+LISTENERS
+• Add a listener for each person you listen with
+• Hide the artists, albums or tracks someone doesn't want to hear
+• Pick who's listening and the library adjusts, in the app and in the car
+• Listeners and pinned mixes sync through your own iCloud account
 
 AUTOPLAY AND SMOOTH SHUFFLES
 • When your queue runs out, Autoplay keeps going with songs from your library that are like the ones in it
@@ -26,20 +31,16 @@ AUTOPLAY AND SMOOTH SHUFFLES
 • Shuffle and Mix Albums use that to steer around rough transitions, like clashing keys or a big jump in volume
 • See a track's tempo and key in its menu, and charts for your library in Settings
 
-LISTENERS
-• Add a listener for each person you listen with
-• Hide the artists, albums or tracks someone doesn't want to hear
-• Pick who's listening and the library adjusts, in the app and in the car
-• Listeners and pinned mixes sync through your own iCloud account
+MIXES
+• Pick a few artists, albums or playlists, then hit Shuffle, or Mix Albums to play whole records in a random order
+• Pin a mix and it's one tap away: in the app, on a widget or in CarPlay
 
 DOWNLOADS
 • Download albums, playlists and favorites at original quality, or at 320, 192 or 128 kbps to save space
 • Turn on Keep Favorites Downloaded and your favorites are always on hand
 • No signal? Your library still opens, and anything downloaded plays
 
-CARPLAY, WIDGETS AND MORE
-• CarPlay with your mixes, On Rotation, Artists and Playlists
-• Home Screen and Lock Screen widgets for your pinned mixes
+STREAMING QUALITY
 • Stream at 320, 192 or 128 kbps to save data away from home
 
 RUNS ON
@@ -47,8 +48,8 @@ RUNS ON
 
 WHAT YOU NEED
 • A Plex Media Server with a music library
-• To listen away from home, your server needs Remote Access on, plus Plex Pass or a Remote Watch Pass. That one's Plex's rule, not mine
+• To listen away from home, your server needs Remote Access on, plus Plex Pass or a Remote Watch Pass. That one's a Plex rule, not mine
 
-Infinite Disc Changer for Plex is an independent app made by one person (me). It isn't made by or affiliated with Plex, Inc. Plex and Plex Media Server are trademarks of Plex.
+Infinite Disc Changer for Plex is an independent app made by one person (me). It isn't made by or affiliated with Plex, Inc. Plex, Plex Pass and Plex Media Server are trademarks of Plex and used under a license.
 
 Questions or ideas? Email disc-changer@colbyr.com.

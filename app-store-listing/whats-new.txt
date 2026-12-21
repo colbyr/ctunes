@@ -3,7 +3,8 @@ Colby's Infinite Disc Changer is now Infinite Disc Changer for Plex. Same app, e
 • Autoplay: when your queue runs out, the music keeps going with songs from your library that are like the ones in it. You can turn it off in Settings
 • Sound analysis: the app works out the tempo, key and loudness of tracks you play and download, right on your device. See what it found in Settings
 • Smooth shuffles: Shuffle and Mix Albums use the sound analysis to steer around clashing keys and big jumps in volume
-• No gap between tracks when the next one is already on your device
+• Gapless playback: no more gap between tracks when the next one is already on your device, and the app fetches the next few ahead of time
+• CarPlay and widgets are now free. Mixes of 2 or more things are still part of the full version, there too
 • Touch and hold a song in Up Next to drag it where you want it
 
 Autoplay, sound analysis and smooth shuffles are part of the full version, and the 14-day trial.
