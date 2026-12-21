@@ -43,6 +43,6 @@ WHAT YOU NEED
 • A Plex Media Server with a music library
 • To listen away from home, your server needs Remote Access on, plus Plex Pass or a Remote Watch Pass. That one's Plex's rule, not mine
 
-Colby's Infinite Disc Changer is an independent app made by one person (me). It isn't made by or affiliated with Plex, Inc. Plex and Plex Media Server are trademarks of Plex.
+Infinite Disc Changer for Plex is an independent app made by one person (me). It isn't made by or affiliated with Plex, Inc. Plex and Plex Media Server are trademarks of Plex.
 
 Questions or ideas? Email disc-changer@colbyr.com.

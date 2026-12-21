@@ -151,8 +151,10 @@ Required artifacts (none exist today):
 - App Store screenshots: 6.9" and 6.5" iPhone sets; CarPlay screenshots
   optional but sell the feature.
 - Description, subtitle, keywords ("plex", "music", "carplay", "album").
-  "Plex" in the app name is a trademark risk; keep it in keywords/description
-  only.
+  The name is "Infinite Disc Changer for Plex" from 1.3.0, for search ranking:
+  Plex's trademark guidelines allow "for Plex" after a name that is unique
+  (from a search summary; plex.tv refuses scripts, so read it in a browser).
+  Nothing in the name or subtitle needs repeating in the keywords.
 - App Privacy questionnaire: no data collected. Local network usage explained.
 - Review notes: a demo Plex account/server. Reviewers will not have Plex.
   Options: a throwaway plex.tv account pointed at a small public-domain

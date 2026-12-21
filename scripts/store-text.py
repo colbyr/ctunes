@@ -4,7 +4,7 @@
     scripts/store-text.py
 
 Sets the en-US description, keywords, promotional text and What's New on the
-editable version, and the subtitle on the app info that goes out with it.
+editable version, and the name and subtitle on the app info that goes out with it.
 Create the version first (`scripts/store-upload.py --new-version X.Y.Z`).
 Signs in the way store-upload.py does, with the Admin key.
 """
@@ -48,14 +48,14 @@ def main() -> None:
     infos = connect.get(f"/v1/apps/{app['id']}/appInfos")["data"]
     editable = [i for i in infos if i["attributes"].get("state") not in LIVE]
     if not editable:
-        sys.exit("no app info open for editing, so the subtitle is unchanged")
+        sys.exit("no app info open for editing, so the name and subtitle are unchanged")
     for loc in connect.get(f"/v1/appInfos/{editable[0]['id']}/appInfoLocalizations")["data"]:
         if loc["attributes"]["locale"] != "en-US":
             continue
         connect.call("PATCH", f"/v1/appInfoLocalizations/{loc['id']}", {"data": {
             "type": "appInfoLocalizations", "id": loc["id"],
-            "attributes": {"subtitle": read("subtitle.txt")}}})
-        print(f"subtitle set: {read('subtitle.txt')}")
+            "attributes": {"name": read("name.txt"), "subtitle": read("subtitle.txt")}}})
+        print(f"name and subtitle set: {read('name.txt')} | {read('subtitle.txt')}")
 
 
 if __name__ == "__main__":

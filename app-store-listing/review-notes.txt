@@ -1,4 +1,4 @@
-Colby’s Infinite Disc Changer is a music player for Plex Media Server. It plays music from a Plex server the user already runs. The app has no content, accounts or servers of its own, so it needs a Plex account and a server to test. We've set both up for you.
+Infinite Disc Changer for Plex is a music player for Plex Media Server. It plays music from a Plex server the user already runs. The app has no content, accounts or servers of its own, so it needs a Plex account and a server to test. We've set both up for you.
 
 NEW IN 1.2.0: FREE, WITH TWO IN-APP PURCHASES
 The app is changing from paid to free: its price becomes Free when this version is released. Two non-consumable in-app purchases are submitted with it:
@@ -37,6 +37,6 @@ SUGGESTED TEST PATH
 7. CarPlay (optional): Mixes, On Rotation, Artists and Playlists. With no trial or unlock it shows "Unlock on your iPhone".
 
 OTHER NOTES
-- Colby’s Infinite Disc Changer is an independent app and is not affiliated with or endorsed by Plex, Inc. "for Plex" describes what it works with.
+- Infinite Disc Changer for Plex is an independent app and is not affiliated with or endorsed by Plex, Inc. "for Plex" describes what it works with.
 - The app collects no data. It talks only to plex.tv, to sign in, to the user's own Plex server, and to the App Store through StoreKit.
 - Questions: disc-changer@colbyr.com

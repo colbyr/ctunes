@@ -447,7 +447,7 @@ struct SettingsSheet: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "Colby's Infinite Disc Changer \(version) (\(build))"
+        return "Infinite Disc Changer \(version) (\(build))"
     }
 
 }

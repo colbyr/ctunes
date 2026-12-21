@@ -14,7 +14,7 @@ struct AuthView: View {
                 .clipShape(.rect(cornerRadius: 22))
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
 
-            Text("Colby's Infinite Disc Changer")
+            Text("Infinite Disc Changer")
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
 
