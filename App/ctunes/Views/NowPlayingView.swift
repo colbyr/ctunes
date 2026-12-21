@@ -193,6 +193,9 @@ struct NowPlayingView: View {
             queueSection
         }
         .listStyle(.plain)
+        #if DEBUG
+        .modifier(QueueScrollHook(player: player))
+        #endif
     }
 
     /// The cover's header: the art, then the transport over the queue. An
@@ -1023,3 +1026,25 @@ extension RepeatMode {
         }
     }
 }
+
+#if DEBUG
+/// `CTUNES_DEV_NOWPLAYING=queue` scrolls to Up Next once Autoplay has
+/// added to it, with the transport still in view above.
+private struct QueueScrollHook: ViewModifier {
+    let player: AudioPlayer
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.task {
+                guard ProcessInfo.processInfo.environment["CTUNES_DEV_NOWPLAYING"] == "queue" else { return }
+                for _ in 0..<40 where player.autoplayEntries.isEmpty {
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                try? await Task.sleep(for: .seconds(1))
+                guard let first = player.upcoming.first else { return }
+                proxy.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.3))
+            }
+        }
+    }
+}
+#endif

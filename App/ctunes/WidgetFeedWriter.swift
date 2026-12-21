@@ -16,7 +16,7 @@ enum WidgetFeedWriter {
     /// rewrite it on every count that lands.
     private static var written: [WidgetFeed.Card]?
     /// Whether the full app is locked, which the feed carries so the
-    /// widgets draw a lock instead of buttons that would do nothing.
+    /// widgets draw a lock on a mix whose button would do nothing.
     private static var locked = false
     private static var writtenLocked: Bool?
 

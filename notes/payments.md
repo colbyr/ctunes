@@ -120,6 +120,7 @@ costing buyers").
   whose card in the app wore a lock. `PlayMixIntent` is turned away
   locked for the same reason, which only the Shortcuts app can reach,
   since a locked widget draws no button.
+  Freed again 2026-12-21, with a lock on each mix: below.
 - **Favorites are free all the way through, their card included.**
   The heart was locked for an hour and freed again: it is the server's
   own rating, every Plex client sets it, and a heart that refuses reads
@@ -158,6 +159,26 @@ costing buyers").
   into the downloads. Both now stay in the play cache until the unlock
   takes them over (`TrackCache`, tested). The play cache itself still
   runs: it is how streaming plays, and it is evicted.
+
+## Changed 2026-12-21: CarPlay and the widgets are free
+
+What is sold is what only this app does (listeners, Autoplay, smooth
+shuffles, mixes), plus downloads and the streaming quality. CarPlay is
+in Plexamp for nothing, so it was a reason to leave rather than to pay.
+
+- **A mix is still a mix there.** Freeing the widgets once before let a
+  widget play a card the app had locked. So the rule of the Music screen
+  travels: one pick plays, two or more lock (`AppModel.locks(mix:)`,
+  `WidgetFeed.locks(_:)`).
+- **On a widget** a locked mix is greyed with a lock and opens the offer;
+  the small widget left on its default takes the first card that plays.
+- **In the car** a locked mix has no row: nothing there can unlock it.
+  Its message root is gone. The rows are read when the car connects and
+  only ever raised after, so a trial that ends mid-drive keeps them.
+- The offer lists six things and the terms name the same six. **The
+  unlock's description in App Store Connect** names CarPlay and widgets
+  until it is edited (`app-store-listing/in-app-purchases.txt`), and its
+  review screenshot is of the old list. The site too.
 
 ## Design
 
@@ -230,13 +251,13 @@ StoreKit and keeps them in `UserDefaults`:
   (`TrackCache.setPinsAllowed`) so a reconcile fetches nothing either,
   and the screens draw no download state (`Downloads.state` is `.none`
   while locked; the Storage page reads `Downloads.onDisk`).
-  CarPlay: a message root.
-  Widgets: the feed carries `locked` and they draw a lock that links to
-  `ctunes://unlock`, since a button that plays nothing is worse than
+  CarPlay: a locked mix's row is left out.
+  Widgets: the feed carries `locked` and a mix's card draws a lock that
+  links to `ctunes://unlock`, since a button that plays nothing is worse than
   saying so; `IntentPlayback.play(mixID:)` throws
   `IntentFailure.locked` for a pin of anything but one pick. Siri and
   the rest of the Shortcuts app ask nothing.
-- **Expiry never cuts a drive.** The car's root is read when the car
+- **Expiry never cuts a drive.** What is unlocked is read when the car
   connects and only ever raised after that. The "trial ended" sheet goes
   up the next time the app is in front.
 - **The sheet goes up from the topmost host** (`hostsUnlockOffer()`): the

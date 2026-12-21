@@ -20,8 +20,9 @@ struct ShortcutsEntry: TimelineEntry {
     let date: Date
     let cards: [WidgetFeed.Card]
     let sample: Bool
-    /// The full app is locked: a lock that opens the offer, no rows.
-    var locked = false
+    /// The cards that are mixes while the full app is locked: each row
+    /// is a lock that opens the offer.
+    var locked: Set<UUID> = []
 }
 
 struct ShortcutsProvider: TimelineProvider {
@@ -38,16 +39,11 @@ struct ShortcutsProvider: TimelineProvider {
     }
 
     private static func entry() -> ShortcutsEntry {
-        // The lock before the cards: a locked app with every pin removed
-        // has a feed with none, and the samples would hide the lock.
-        let feed = WidgetFeed.read()
-        if feed?.locked == true {
-            return ShortcutsEntry(date: .now, cards: [], sample: false, locked: true)
-        }
-        guard let feed, !feed.cards.isEmpty else {
+        guard let feed = WidgetFeed.read(), !feed.cards.isEmpty else {
             return ShortcutsEntry(date: .now, cards: samples, sample: true)
         }
-        return ShortcutsEntry(date: .now, cards: feed.cards, sample: false)
+        return ShortcutsEntry(date: .now, cards: feed.cards, sample: false,
+                              locked: Set(feed.cards.filter(feed.locks).map(\.id)))
     }
 
     private static let samples: [WidgetFeed.Card] = [
@@ -67,22 +63,49 @@ struct ShortcutsView: View {
     }
 
     var body: some View {
-        if entry.locked {
-            LockedWidget(compact: false)
-        } else {
-            VStack(spacing: 0) {
-                ForEach(shown) { card in
+        VStack(spacing: 0) {
+            ForEach(shown) { card in
+                if entry.locked.contains(card.id) {
+                    Link(destination: WidgetFeed.unlockURL) { LockedCardRow(card: card) }
+                } else {
                     CardRow(card: card)
-                    if card.id != shown.last?.id {
-                        Rectangle().fill(Color.divider).frame(height: 1)
-                    }
+                }
+                if card.id != shown.last?.id {
+                    Rectangle().fill(Color.divider).frame(height: 1)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .foregroundStyle(Color.ink)
-            .containerBackground(for: .widget) { WidgetGround(tint: nil) }
-            .redacted(reason: entry.sample ? .placeholder : [])
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .foregroundStyle(Color.ink)
+        .containerBackground(for: .widget) { WidgetGround(tint: nil) }
+        .redacted(reason: entry.sample ? .placeholder : [])
+    }
+}
+
+/// A mix while the full app is locked: greyed and faint with a lock where
+/// the style glyph was, as its card is on the Music screen.
+private struct LockedCardRow: View {
+    let card: WidgetFeed.Card
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                CardArt(card: card, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.title).font(.headline).lineLimit(1)
+                    Text("Unlock in Disc Changer").font(.caption).lineLimit(1)
+                }
+            }
+            .grayscale(1)
+            .opacity(0.5)
+            Spacer(minLength: 4)
+            Image(systemName: "lock.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.trailing, 28)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.rect)
     }
 }
 

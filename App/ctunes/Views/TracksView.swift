@@ -72,6 +72,15 @@ struct TracksView: View {
         false
         #endif
     }
+    /// `tail` starts on the last track but two: close enough to the end
+    /// for Autoplay to fill, with two of the album's own still ahead.
+    private static var autoPlayTail: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["CTUNES_DEV_AUTOPLAY"] == "tail"
+        #else
+        false
+        #endif
+    }
     /// `skip` starts on the first track and skips to the next 8s in.
     private static var autoSkip: Bool {
         #if DEBUG
@@ -82,7 +91,7 @@ struct TracksView: View {
     }
     private static var autoShowNowPlaying: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.environment["CTUNES_DEV_NOWPLAYING"] == "1"
+        ProcessInfo.processInfo.environment["CTUNES_DEV_NOWPLAYING"] != nil
         #else
         false
         #endif
@@ -218,7 +227,7 @@ struct TracksView: View {
             guard !tracks.isEmpty, !hooked else { return }
             hooked = true
             if Self.autoPlay {
-                let start = Self.autoPlayLast ? tracks.count - 1 : 0
+                let start = Self.autoPlayLast ? tracks.count - 1 : Self.autoPlayTail ? max(0, tracks.count - 3) : 0
                 player.play(tracks, startingAt: start, library: library)
                 if Self.autoPlayNearEnd, let seconds = tracks[start].durationSeconds {
                     // Let the item become ready before seeking near its end.

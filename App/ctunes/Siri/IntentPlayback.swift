@@ -132,10 +132,10 @@ struct IntentPlayback {
 
     /// A shortcut from the Music screen, as its card plays it: fetched
     /// fresh, every veto applied since a mix is a mixed bag, ordered by
-    /// its style. The widgets' tap. Returns the mix. Mixes and the
-    /// widgets are part of the full app: a locked widget draws no button,
-    /// so this is the Shortcuts app's action being turned away, for a
-    /// pin of anything but one pick, as its card is on the Music screen.
+    /// its style. The widgets' tap. Returns the mix. Mixes are part of the
+    /// full app: a widget draws no button for a locked one, so this is
+    /// the Shortcuts app's action being turned away, for a pin of
+    /// anything but one pick, as its card is on the Music screen.
     func play(mixID: UUID) async throws -> SavedMix {
         guard let mix = model.shortcut(mixID) else { throw IntentFailure.noSuchShortcut }
         guard !model.locks(mix: mix.picks) else { throw IntentFailure.locked }

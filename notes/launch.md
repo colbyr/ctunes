@@ -153,7 +153,9 @@ Required artifacts (none exist today):
 - Description, subtitle, keywords ("plex", "music", "carplay", "album").
   The name is "Infinite Disc Changer for Plex" from 1.3.0, for search ranking:
   Plex's trademark guidelines allow "for Plex" after a name that is unique
-  (from a search summary; plex.tv refuses scripts, so read it in a browser).
+  (read 2026-12-21). They ask for "trademarks of Plex and used under a
+  license" in those words, which the description says, and rule out a play
+  symbol in black, dark grey or orange as an icon: ours is close to that.
   Nothing in the name or subtitle needs repeating in the keywords.
 - App Privacy questionnaire: no data collected. Local network usage explained.
 - Review notes: a demo Plex account/server. Reviewers will not have Plex.

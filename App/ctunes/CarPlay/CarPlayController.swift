@@ -17,9 +17,10 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     private let model: AppModel
     private let player: AudioPlayer
     private let purchases: Purchases
-    /// CarPlay is part of the full app. Read when the car connects and
-    /// only ever raised after that: a trial that runs out mid-drive
-    /// keeps the screen it has until the next time the car connects.
+    /// CarPlay is free; a mix of several picks is part of the full app,
+    /// here as on the phone. Read when the car connects and only ever
+    /// raised after that: a trial that runs out mid-drive keeps its rows
+    /// until the next time the car connects.
     private var unlocked: Bool
 
     /// The root tabs, filled once the library answers and refilled when it
@@ -187,16 +188,6 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
                     retry: false
                 )
             }
-            guard unlocked else {
-                let started = purchases.access != .notStarted
-                return .message(
-                    title: "Unlock on your iPhone",
-                    subtitle: started
-                        ? "Your free trial has ended. Open Disc Changer on your phone to unlock CarPlay."
-                        : "CarPlay is part of the full app. Open Disc Changer on your phone to try it free.",
-                    retry: false
-                )
-            }
             return .library
         }
     }
@@ -296,11 +287,14 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     /// The phone's row of mix cards as a list: the pins in their order,
     /// then what was played lately, the last played first. A row plays
     /// in one tap. One whose every pick is hidden for the people
-    /// listening is left out, as its card is on the phone.
+    /// listening is left out, as its card is on the phone, and so is one
+    /// that is locked: nothing in the car can unlock it.
     private func renderMixes() {
         guard loadedGeneration != nil else { return }
         let hidden = model.roster.hidden
         let shown = RecentMixItem.all(model, pinned: model.shortcuts).filter { mix in
+            unlocked || mix.picks.count == 1
+        }.filter { mix in
             mix.picks.isEmpty || !mix.picks.allSatisfy { isHidden($0, by: hidden) }
         }
         let pins = shown.filter { $0.pinned != nil }
@@ -312,8 +306,10 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
         if !recents.isEmpty {
             sections.append(CPListSection(items: recents.map { mixItem($0, hidden: hidden) }, header: "Recent", sectionIndexTitle: nil))
         }
-        mixesList.emptyViewTitleVariants = ["No mixes yet"]
-        mixesList.emptyViewSubtitleVariants = ["Pin a mix on your iPhone and it shows up here."]
+        mixesList.emptyViewTitleVariants = [unlocked ? "No mixes yet" : "Nothing here yet"]
+        mixesList.emptyViewSubtitleVariants = [unlocked
+            ? "Pin a mix on your iPhone and it shows up here."
+            : "Albums and playlists you play show up here."]
         mixesList.updateSections(sections)
     }
 

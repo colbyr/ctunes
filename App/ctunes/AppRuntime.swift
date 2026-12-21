@@ -212,8 +212,8 @@ final class AppRuntime {
 
     /// The full app opening or closing: the vetoes stop or apply again,
     /// the cache holds or releases the pin queue, streams go back to the
-    /// original or to the quality chosen, and the widgets draw the lock
-    /// or their cards.
+    /// original or to the quality chosen, and the widgets lock or free
+    /// their mixes of several picks.
     private func followAccess() {
         let model = model, player = player, purchases = purchases
         Task { @MainActor in

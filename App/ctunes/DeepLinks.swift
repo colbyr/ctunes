@@ -7,7 +7,7 @@ import PlexKit
 /// pick, the builder otherwise), `favorites` the Favorites page, and
 /// `album/<ratingKey>`, `artist/<ratingKey>` and `playlist/<ratingKey>`
 /// their pages when the catalog knows them, and `unlock` the full app's
-/// offer, which a locked widget links to. Parked here rather than
+/// offer, which a locked mix on a widget links to. Parked here rather than
 /// routed at once because a URL can arrive before the library stack
 /// exists (a cold launch from a widget lands on the connecting screen);
 /// `LibraryView` takes the route when it appears.

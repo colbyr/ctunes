@@ -50,51 +50,35 @@ struct CardArt: View {
     }
 }
 
-/// A widget while the full app is locked (`notes/payments.md`): the
-/// widgets are part of it, and a button that plays nothing is worse than
-/// saying so. The whole widget opens the offer in the app.
+/// The small widget set up on a mix while the full app is locked
+/// (`notes/payments.md`): the widgets are free and the mix is not, and a
+/// button that plays nothing is worse than saying so. The whole widget
+/// opens the offer in the app.
 struct LockedWidget: View {
-    /// The small family, where the words stack under the lock.
-    let compact: Bool
+    let title: String?
 
     var body: some View {
-        Group {
-            if compact {
-                VStack(alignment: .leading, spacing: 0) {
-                    lock
-                    Spacer(minLength: 8)
-                    words(.leading)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            } else {
-                VStack(spacing: 10) {
-                    lock
-                    words(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(alignment: .leading, spacing: 0) {
+            Image(systemName: "lock.fill")
+                .font(.title3)
+                .foregroundStyle(Color.accentText)
+                .frame(width: 44, height: 44)
+                .background(Color.accentText.opacity(0.14), in: .circle)
+            Spacer(minLength: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title ?? "Mixes are locked")
+                    .font(.headline)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                Text("Unlock in Disc Changer")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(Color.ink)
         .containerBackground(for: .widget) { WidgetGround(tint: nil) }
         .widgetURL(WidgetFeed.unlockURL)
-    }
-
-    private var lock: some View {
-        Image(systemName: "lock.fill")
-            .font(.title3)
-            .foregroundStyle(Color.accentText)
-            .frame(width: 44, height: 44)
-            .background(Color.accentText.opacity(0.14), in: .circle)
-    }
-
-    private func words(_ alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 2) {
-            Text("Widgets are locked").font(.headline)
-            Text("Unlock in Disc Changer")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .multilineTextAlignment(alignment == .center ? .center : .leading)
     }
 }
 

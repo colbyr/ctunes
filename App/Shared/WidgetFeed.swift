@@ -59,12 +59,17 @@ struct WidgetFeed: Codable, Sendable, Equatable {
 
     var cards: [Card]
     var written: Date
-    /// The widgets are part of the full app, and it is locked: they draw
-    /// a lock that opens the offer in place of the cards. Absent in a
-    /// feed from before there was anything to lock.
+    /// The full app is locked. The widgets are free, but a mix is not:
+    /// `locks(_:)` says which cards draw a lock. Absent in a feed from
+    /// before there was anything to lock.
     var locked: Bool?
 
-    /// What a locked widget's tap opens.
+    /// Whether a card draws a lock that opens the offer in place of its
+    /// play button, by the rule of the Music screen (`AppModel.locks(mix:)`):
+    /// one pick always plays, and the writer gives anything else `.mix`.
+    nonisolated func locks(_ card: Card) -> Bool { locked == true && card.art == .mix }
+
+    /// What a locked card's tap opens.
     static let unlockURL = URL(string: "ctunes://unlock")!
 
     static let group = "group.com.colbyr.ctunes"

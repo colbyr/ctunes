@@ -10,7 +10,7 @@ import Foundation
 /// app is open to them (bought, or still inside the trial), once per
 /// version. People who don't take to the app stop opening it and never
 /// reach the bar. A trial that has run out is never asked, since that
-/// person has just lost CarPlay and downloads, and neither is one that
+/// person has just lost mixes and downloads, and neither is one that
 /// hasn't started.
 public enum ReviewTiming {
     /// Different days something whole was played.

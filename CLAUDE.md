@@ -395,9 +395,8 @@ points at 77%, so a 1400pt Mac window is ~1818 iPad points.
 
 **The full app is a purchase** (`Purchases.swift`, `Access` in PlexKit,
 `UnlockView.swift`, `notes/payments.md`): browsing and streaming at the
-original quality are free for good, and so are hearts and Siri; mixes, Autoplay,
-listeners, sound analysis, downloads, CarPlay, the widgets and the
-streaming quality setting (`Access.Feature`, in the order the offer lists them) are free
+original quality are free for good, and so are hearts, Siri, CarPlay and the widgets; mixes,
+Autoplay, listeners, sound analysis, downloads and the streaming quality setting (`Access.Feature`, in the order the offer lists them) are free
 for a 14-day trial and then one non-consumable. `AppRuntime.purchases` reads StoreKit
 (`AppTransaction` for a copy bought while the app had a price,
 `Transaction.latest(for:)` for the two products) into `Access.Facts`, kept
@@ -459,9 +458,13 @@ Shortcuts app are free**: `IntentPlayback.ready()` asks nothing of
 `purchases`; only `play(mixID:)`, the widgets' tap and a Shortcuts
 action, throws `IntentFailure.locked`, for a pin of anything but one
 pick, as its card is locked on the Music screen.
-**The widgets are part of the full app**: the feed carries `locked`
-(`WidgetFeedWriter.setLocked`), which they draw as a lock linking to
-`ctunes://unlock`. The other gates:
+**CarPlay and the widgets are free, a mix in them is not**, by the same
+rule of one pick (freed 2026-12-21): the feed carries `locked`
+(`WidgetFeedWriter.setLocked`) and `WidgetFeed.locks(_:)` says which
+cards draw a lock linking to `ctunes://unlock`; the car leaves a locked
+mix's row out, since nothing there can unlock it, read when the car
+connects and only ever raised after, so a trial that ends mid-drive
+keeps its rows. The other gates:
 `Downloads.permit` turns away every new pin and
 retry (`permitted()`, also asked by the model's playlist, favorites and
 artist pins) and `Downloads.locked` holds the cache's pin queue
@@ -476,9 +479,7 @@ bare arrow and every menu's item is Download, all of which raise the
 offer; the Downloaded filter reads off whatever was stored and its chip
 raises the offer too. What plays is unchanged (`hasDownloads`,
 `canPlay`), and the Storage page alone reads `Downloads.onDisk`, so the
-files can still be seen and removed. `CarPlayController` shows a
-message root, read when the car connects and only ever raised after, so a
-trial that ends mid-drive keeps its screen. **The home screen says where
+files can still be seen and removed. **The home screen says where
 the trial stands** (`TrialBanner`, a pill under the title on the browse
 root): a ring that empties clockwise around a lock (`TrialRing`, amber,
 `Color.closing` for the last three days), "N days left · Free trial"
@@ -1287,8 +1288,8 @@ there is no way to tap. Pass via `SIMCTL_CHILD_<VAR>` to `simctl launch`.
 | `CTUNES_DEV_TOKEN` | skips sign-in with a token from the environment |
 | `CTUNES_DEV_ALBUM` | `ratingKey\|title\|artist\|artistKey`, pushes that album onto the stack |
 | `CTUNES_DEV_ARTIST` | `ratingKey\|title`, pushes that artist's page onto the stack |
-| `CTUNES_DEV_AUTOPLAY` | `1` starts playback once tracks load; `last` starts on the final track 3s from its end, so the queue finishes at once; `end` starts on the first track 3s from its end, so the next-track transition happens at once; `handover` starts it 25s from its end, far enough out that the next file is queued and the gapless handover shows in the log; `skip` starts on the first track and skips 8s in, while the server is still serving it |
-| `CTUNES_DEV_NOWPLAYING` | `1` opens the Now Playing sheet |
+| `CTUNES_DEV_AUTOPLAY` | `1` starts playback once tracks load; `last` starts on the final track 3s from its end, so the queue finishes at once; `end` starts on the first track 3s from its end, so the next-track transition happens at once; `handover` starts it 25s from its end, far enough out that the next file is queued and the gapless handover shows in the log; `tail` starts on the last track but two, so Autoplay fills with two of the album's own still ahead; `skip` starts on the first track and skips 8s in, while the server is still serving it |
+| `CTUNES_DEV_NOWPLAYING` | `1` opens the Now Playing sheet; `queue` also scrolls to Up Next once Autoplay has added to it |
 | `CTUNES_DEV_SCRUB` | a fraction of the rail, with the sheet open: five seconds after the scrubber appears a finger takes the thumb there and holds it for good, through any track change; `0.97:8` lifts after 8s, which is the seek |
 | `CTUNES_DEV_MUTE` | `1` plays at volume zero, so a simulator run doesn't come out of the Mac |
 | `CTUNES_DEV_FAVORITES` | `1` pushes the Favorites page |
