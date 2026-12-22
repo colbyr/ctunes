@@ -728,8 +728,8 @@ the favorites, never a node in the pin tree.
 (`MixesRow`, read from the left): on a full-width band, a small dashed Mix button at its left edge (the only way into the builder from
 the root; the builder is "Mix" on screen, Quick Mix in the code), the
 pinned mixes in their order, then the recents, newest nearest the
-button. The mixer's accent is `Color.mix` (the picks' ring and check
-too), and the favorites are drawn as the square
+button. The mixer's accent is `Color.mix`, the app's violet (the picks' ring and check
+too; blue until 2026-12-22), and the favorites are drawn as the square
 `FavoritesArt` everywhere. A `SavedMix` (a pin) is a set of picks
 (`[MixPick]`: the favorites, a playlist, an artist or an album, each
 with its title and thumb saved beside the key, identity being the kind

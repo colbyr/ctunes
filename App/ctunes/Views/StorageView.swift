@@ -78,7 +78,7 @@ struct StorageList: View {
                     if inventory.favoritesPinned {
                         StorageLegend(color: .heart, label: "Favorites", bytes: favorites)
                     }
-                    StorageLegend(color: .mix, label: "Cached", bytes: cacheUsage ?? 0)
+                    StorageLegend(color: .cached, label: "Cached", bytes: cacheUsage ?? 0)
                 }
             }
             .padding(.vertical, 6)
@@ -519,7 +519,7 @@ private struct StorageBar: View {
         return [
             (.accentText, Double(downloads) / total),
             (.heart, Double(favorites) / total),
-            (.mix, Double(cached) / total),
+            (.cached, Double(cached) / total),
         ]
     }
 

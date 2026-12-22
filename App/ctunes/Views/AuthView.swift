@@ -33,6 +33,7 @@ struct AuthView: View {
                     Task { await model.signIn(using: webAuthenticationSession) }
                 }
                 .buttonStyle(.glassProminent)
+                .tint(Color.accentFill)
                 .foregroundStyle(Color.accentInk)
                 .controlSize(.large)
                 .padding(.top, 8)

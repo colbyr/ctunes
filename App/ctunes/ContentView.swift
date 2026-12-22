@@ -54,6 +54,7 @@ struct ConnectFailedView: View {
         } actions: {
             Button("Try again") { Task { await model.connect() } }
                 .buttonStyle(.glassProminent)
+                .tint(Color.accentFill)
                 .foregroundStyle(Color.accentInk)
             Button("Sign out") { Task { await model.signOut() } }
         }

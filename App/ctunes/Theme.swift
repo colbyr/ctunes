@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The "Parchment" palette: white ground with a breath of cream at the
-/// foot, white glass, violet only where it acts, rose for hearts and a blue
-/// and a teal for the two mixes. Every token carries its own light and dark
+/// foot, white glass, violet only where it acts and on the mixes, rose for
+/// hearts and a teal for the playlists. Every token carries its own light and dark
 /// value, so views read `Color.ink` and never branch on the color scheme.
 extension Color {
     /// Primary text, icons and filled controls.
@@ -27,8 +27,9 @@ extension Color {
     static let heart = dynamic(light: 0xD9486E, dark: 0xF07A96)
     /// The glyph on top of a heart fill.
     static let heartInk = Color.white
-    /// Quick Mix, and the playlists: one color each, neither the accent.
-    static let mix = dynamic(light: 0x4E6FA8, dark: 0x93ADDD)
+    /// Quick Mix is the accent's violet (a blue of its own until
+    /// 2026-12-22); the playlists have a color of their own.
+    static let mix = accentText
     static let playlist = dynamic(light: 0x2E8A7F, dark: 0x7FC9BE)
     /// The accent as a fill: progress, the buttons that act. The violet
     /// of the icon's label. Amber until 2026-12-21: amber on near-black is
@@ -36,6 +37,9 @@ extension Color {
     static let accentFill = Color(hex: 0x8460C6)
     /// The accent as text or an icon: darker on the cream ground, lighter
     /// on the night one, where the fill's own violet is too dim to read.
+    /// The asset catalogs' `AccentColor` is this pair, for what the system
+    /// tints itself (alerts, plain buttons, the text cursor), so a filled
+    /// button sets `accentFill` by hand.
     static let accentText = dynamic(light: 0x6B47AE, dark: 0xBFA4F0)
     /// The glyph on top of an accent fill.
     static let accentInk = Color(hex: 0xFBF6EA)
@@ -85,6 +89,9 @@ extension Color {
     })
     /// The trial's last days, on its ring: past the accent, short of an error.
     static let closing = dynamic(light: 0xC2410C, dark: 0xF28B50)
+    /// The play cache on the Storage page's bar, beside the downloads'
+    /// accent.
+    static let cached = dynamic(light: 0x4E6FA8, dark: 0x93ADDD)
     /// The Sound Analysis page's findings, a color each beside the
     /// accent of how far along it is: tempo, key, starts and endings.
     /// Dark by day and bright by night as `accentText` is, so `pillInk`
