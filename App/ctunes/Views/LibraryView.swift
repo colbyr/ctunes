@@ -91,6 +91,12 @@ struct LibraryView: View {
         var folded = false
         /// Any fold at all, either way, active or not.
         var hasFold = false
+
+        /// For the log: "850×669 fold 475 bent".
+        var summary: String {
+            let fold = foldX.map { " fold \(Int($0))\(folded ? " bent" : "")" } ?? (hasFold ? " fold across" : "")
+            return "\(Int(size.width))×\(Int(size.height))\(fold)"
+        }
     }
 
     /// The scene's phase, for holding the snapshot's layout passes back.
@@ -118,6 +124,7 @@ struct LibraryView: View {
         foldX = geometry.foldX
         folded = geometry.folded
         let column = NowPlayingPresentation.wantsColumn(size)
+        layoutLog.notice("applied \(geometry.summary, privacy: .public) column \(nowPlaying.isColumn) → \(column)")
         guard column != nowPlaying.isColumn else { return }
         nowPlaying.isColumn = column
         // Crossing either way closes the presentation: into the column
@@ -361,6 +368,7 @@ struct LibraryView: View {
             // again. Taken as they came, an open sheet was closed: only
             // the last one counts, applied when the scene is back.
             if scenePhase == .background, width > 0 {
+                layoutLog.notice("held \(geometry.summary, privacy: .public)")
                 pendingGeometry = geometry
             } else if arriving || width == 0 {
                 // Coming on screen is never a change to animate: a launch
@@ -372,6 +380,7 @@ struct LibraryView: View {
             }
         }
         .task(id: scenePhase) {
+            layoutLog.notice("scene \(String(describing: scenePhase), privacy: .public)")
             switch scenePhase {
             case .background:
                 arriving = true

@@ -148,7 +148,10 @@ struct NowPlayingView: View {
             // column.
             scrollingList
                 .artworkBackground(artworkURL, mapped: true, scrollsAway: true)
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { columnSize = $0 }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                    layoutLog.notice("column \(Int(size.width))×\(Int(size.height))")
+                    columnSize = size
+                }
         case .fullScreen:
             // The header lives outside the List on purpose. A List row whose
             // height follows the width (the art is a square of the cover)

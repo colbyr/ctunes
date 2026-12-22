@@ -1,4 +1,11 @@
+import OSLog
 import SwiftUI
+
+/// The window's size, fold and column as they change, at `notice` so the
+/// phone keeps them: a resize that hung the main thread for ten seconds
+/// (a scene-update watchdog kill, 2026-12-17) left a stack with none of
+/// the app's frames in it. Read them out of a sysdiagnose.
+let layoutLog = Logger(subsystem: "com.colbyr.ctunes", category: "Layout")
 
 /// The iPhone Duo half folded like a laptop: the fold runs across the
 /// inner display, and a page's header fills the top half so the browser

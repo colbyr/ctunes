@@ -381,7 +381,10 @@ struct MusicView: View {
         }
         .parchment()
         .scrollPosition($scrollPosition)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { new in
+            layoutLog.notice("root width \(Int(new))")
+            width = new
+        }
         // Explicit so every screen fades the same way. `.hard` kept the
         // collapsed title crisper over artwork, but on iOS 27 it paints its
         // backdrop at rest too, leaving a line under the large title.

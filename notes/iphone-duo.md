@@ -227,6 +227,26 @@ Now Playing column at the crease.
   `Layout` (`VerticalBarProbe`), which is how a fold is noticed from the
   terminal.
 
+## The hang on a resize (2026-12-17, open)
+
+iOS killed 1.2.1 on the phone (COL-127, `0x8BADF00D`, "scene-update
+watchdog transgression"): the main thread spent ten seconds, a full core,
+laying out inside an animated window resize
+(`-[UIWindow _sceneBoundsDidChange]` → `layoutBelowIfNeeded` → SwiftUI).
+One sample, no app frame in it, so **which view is unknown**. Unfolding,
+closing and rotating 1.2.1 by hand in the Duo simulator, from the Home
+Screen and on screen, never hung; the same path took a fraction of a
+second there. The art with no edge until the column is measured
+(`columnArtEdge`) was the first suspect and nothing bore it out.
+
+So the resizes are logged at `notice`, which the phone keeps, under
+category `Layout` (`layoutLog`): the scene's phase, each size and fold
+held or applied, the column's size and the root's width. After the next
+one, take a sysdiagnose the same day and read the lines before the kill:
+one repeating is the loop, none at all puts it below these measurements.
+The crash log itself comes off the phone with `devicectl device copy from
+--domain-type systemCrashLogs`, TestFlight having dropped it.
+
 ## Verify
 
 Checked in the Xcode 27.1 Duo simulator: closed, the browse root, the
