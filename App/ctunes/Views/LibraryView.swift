@@ -109,6 +109,30 @@ struct LibraryView: View {
     /// not a resize or rotation to animate.
     @State private var arriving = true
 
+    // These two are methods for the type checker's sake: as closures in
+    // `body` their log lines failed a Release build.
+    private func logPhase() {
+        layoutLog.notice("scene \(String(describing: scenePhase), privacy: .public)")
+    }
+
+    private func measured(_ geometry: Geometry) {
+        // In the background the system lays the window out in the
+        // other orientation for the app switcher's snapshot and back
+        // again. Taken as they came, an open sheet was closed: only
+        // the last one counts, applied when the scene is back.
+        if scenePhase == .background, width > 0 {
+            layoutLog.notice("held \(geometry.summary, privacy: .public)")
+            pendingGeometry = geometry
+        } else if arriving || width == 0 {
+            // Coming on screen is never a change to animate: a launch
+            // in a wide window, or a return in another orientation,
+            // opens with the column in place rather than sliding it in.
+            applyQuietly(geometry)
+        } else {
+            apply(geometry)
+        }
+    }
+
     private func applyQuietly(_ geometry: Geometry) {
         var quiet = Transaction()
         quiet.disablesAnimations = true
@@ -362,25 +386,9 @@ struct LibraryView: View {
                 }
             }
             return Geometry(size: proxy.size, foldX: foldX, folded: folded, hasFold: hasFold)
-        } action: { geometry in
-            // In the background the system lays the window out in the
-            // other orientation for the app switcher's snapshot and back
-            // again. Taken as they came, an open sheet was closed: only
-            // the last one counts, applied when the scene is back.
-            if scenePhase == .background, width > 0 {
-                layoutLog.notice("held \(geometry.summary, privacy: .public)")
-                pendingGeometry = geometry
-            } else if arriving || width == 0 {
-                // Coming on screen is never a change to animate: a launch
-                // in a wide window, or a return in another orientation,
-                // opens with the column in place rather than sliding it in.
-                applyQuietly(geometry)
-            } else {
-                apply(geometry)
-            }
-        }
+        } action: { measured($0) }
         .task(id: scenePhase) {
-            layoutLog.notice("scene \(String(describing: scenePhase), privacy: .public)")
+            logPhase()
             switch scenePhase {
             case .background:
                 arriving = true
