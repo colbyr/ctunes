@@ -260,7 +260,7 @@ struct NowPlayingView: View {
         let firstAppended = upcoming.first { appended.contains($0.id) }?.id
         let filling = autoplay.isFilling
         // The track each entry follows, for a tester's ears.
-        let ears = model.sonic.showsQueueClashes && AppRuntime.shared.purchases.showsTester
+        let ears = model.sonic.debugsAnalysis && AppRuntime.shared.purchases.showsTester
         let entries = Array(upcoming)
         let before = Dictionary(uniqueKeysWithValues: zip(entries, [player.currentTrack] + entries.map(\.item))
             .map { ($0.id, $1) })

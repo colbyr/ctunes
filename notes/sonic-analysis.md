@@ -205,8 +205,8 @@ library once and an iPad that only ever streams knows every track.
 
 What shows:
 
-- **The track menu** ends with "118 BPM · E minor", a disabled item, once the track has
-  been read. A tempo with confidence under 0.1 is left out: 12 of the 161 fell under it
+- **The track menu**, only with the Tester section's Debug Sound Analysis on (since
+  2026-12-21), says "118 BPM · E minor", a disabled item, once the track has been read. A tempo with confidence under 0.1 is left out: 12 of the 161 fell under it
   and half of those were wrong, four of the seven unrelated ones among them.
 - **The playlist editor**: in edit mode the ···'s slot is a `ClashEar`, an amber ear on
   a track that clashes with the one before it (`Seam.reasons`: the key, a jump in
@@ -216,8 +216,8 @@ What shows:
   red exclamation mark for how it handed over to the row under it; Colby had them
   out for the one mark worth a look. Entering edit mode asks for every row with a file
   at once. Rows with no file have no ear, so a playlist never played or downloaded
-  shows none. That is the main limit of v1. The Tester section's Show Clashes in Up
-  Next puts the same ear on Now Playing's queue, to hear what a shuffle left in.
+  shows none. That is the main limit of v1. The Tester section's Debug Sound
+  Analysis (Show Clashes in Up Next until 2026-12-21) puts the same ear on Now Playing's queue, to hear what a shuffle left in.
 - **Settings → Sound Analysis** (`SoundAnalysisView.swift`), the row under Storage.
   It answers two things in order (a third, the flow badges' legend, went with the
   badges on 2026-12-19, as did the footers under each finding and the tempo's

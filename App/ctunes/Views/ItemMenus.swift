@@ -325,13 +325,13 @@ struct ArtistMenu: View {
         }
         // Vetoes are not applied here: they apply when the playlist plays.
         AddToPlaylistMenu(model: model) { await model.tracks(ofArtist: ratingKey) }
+        ListenersMenu(model: model, scope: VetoScope(artistKey: ratingKey, title: title))
         actions.downloadItems(
             pinned: model.downloads.isPinned(artist: ratingKey),
             state: model.downloads.state(artist: ratingKey),
             download: { Task { await actions.downloadArtist(key: ratingKey, title: title) } },
             remove: { model.downloads.unpinArtist(ratingKey) }
         )
-        ListenersMenu(model: model, scope: VetoScope(artistKey: ratingKey, title: title))
     }
 }
 
@@ -409,6 +409,7 @@ struct AlbumMenu: View {
             }
         }
         AddToPlaylistMenu(model: model) { await model.tracks(of: album, known: tracks) }
+        ListenersMenu(model: model, scope: VetoScope(album: album))
         // An album under an artist pin reads as pinned; removing it
         // narrows the artist to their other albums.
         actions.downloadItems(
@@ -417,7 +418,6 @@ struct AlbumMenu: View {
             download: { Task { await actions.download(album, known: tracks) } },
             remove: { model.downloads.unpin(album) }
         )
-        ListenersMenu(model: model, scope: VetoScope(album: album))
     }
 }
 
@@ -710,6 +710,11 @@ struct TrackMenu: View {
             }
         case .queued(let entry):
             Section {
+                Button(role: .destructive) { player.remove(entry) } label: {
+                    Label("Remove from Queue", systemImage: MenuSymbol.removeFromList)
+                }
+            }
+            Section {
                 Button { actions.move(entry, next: true) } label: {
                     Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
                 }
@@ -759,6 +764,31 @@ struct TrackMenu: View {
         } else {
             AddToPlaylistMenu(model: model) { [track] }
         }
+        ListenersMenu(model: model, scope: VetoScope(track: track))
+        // For a tester debugging the analysis: read off the file by the
+        // phone, so only once it has had one.
+        if model.sonic.debugsAnalysis, AppRuntime.shared.purchases.showsTester,
+           let summary = model.sonic.features(for: track, server: model.library?.serverIdentifier)?.summary {
+            Section {
+                Button {} label: {
+                    Label(summary, systemImage: MenuSymbol.tempo)
+                }
+                .disabled(true)
+            }
+        }
+        // A smart playlist's items are the server's; a regular one's go by
+        // their item id. The page reloads on the generation the write
+        // bumps, so the row leaves when the server agrees.
+        if case .playlistItem(let item, let playlist, _) = placement,
+           !offline, !playlist.smart, item.playlistItemID != nil {
+            Section {
+                Button(role: .destructive) {
+                    Task { await model.remove(item, from: playlist) }
+                } label: {
+                    Label("Remove from Playlist", systemImage: MenuSymbol.removeFromList)
+                }
+            }
+        }
         // A track under an album or artist pin reads as downloaded;
         // removing it narrows that pin to the rest.
         actions.downloadItems(
@@ -767,39 +797,6 @@ struct TrackMenu: View {
             download: { actions.download(track) },
             remove: { model.downloads.unpin(track) }
         )
-        ListenersMenu(model: model, scope: VetoScope(track: track))
-        // Read off the file by the phone, so only once it has had one.
-        if let summary = model.sonic.features(for: track, server: model.library?.serverIdentifier)?.summary {
-            Section {
-                Button {} label: {
-                    Label(summary, systemImage: MenuSymbol.tempo)
-                }
-                .disabled(true)
-            }
-        }
-        switch placement {
-        case .queued(let entry):
-            Section {
-                Button(role: .destructive) { player.remove(entry) } label: {
-                    Label("Remove from Queue", systemImage: MenuSymbol.removeFromList)
-                }
-            }
-        case .playlistItem(let item, let playlist, _):
-            // A smart playlist's items are the server's; a regular one's
-            // go by their item id. The page reloads on the generation the
-            // write bumps, so the row leaves when the server agrees.
-            if !offline, !playlist.smart, item.playlistItemID != nil {
-                Section {
-                    Button(role: .destructive) {
-                        Task { await model.remove(item, from: playlist) }
-                    } label: {
-                        Label("Remove from Playlist", systemImage: MenuSymbol.removeFromList)
-                    }
-                }
-            }
-        case .list, .playing:
-            EmptyView()
-        }
     }
 }
 

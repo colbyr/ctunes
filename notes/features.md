@@ -63,7 +63,7 @@ controls rather than line by line.
 - Favorite
 - Download, Stop, Retry, Cancel, Remove
 - Listeners submenu ("Who hears X")
-- In the queue: Move to End, Remove from Queue
+- In the queue: Remove from Queue, Move to End
 
 ## Search
 

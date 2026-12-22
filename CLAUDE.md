@@ -809,8 +809,10 @@ leads with a Favorites tile so the page is reachable without a pin.
 `PlaylistMenu`, `FavoritesMenu` and `TrackMenu` are the one place an
 item's actions live. **Every menu keeps one order, in Title Case**:
 playback (Play, Shuffle, Play Next, Add to Queue), then Go to (narrowest
-first) and Create Mix, Favorite, Add to Playlist, Rename, Download,
-Listeners, and anything destructive last. Glyphs come from
+first) and Create Mix, Favorite, Add to Playlist, Rename, Listeners,
+and the download items last, so Remove Download ends the menu. Remove
+from Queue leads its menu, Remove from Playlist sits just above the
+download items, and only Delete Playlist comes after them. Glyphs come from
 `MixPickKind.symbol` (an album is `opticaldisc`) and `MenuSymbol`:
 Create Mix is `slider.horizontal.3`, taking an item out of a list
 (queue, playlist, recents) is `minus.circle`, and the trash is only
@@ -942,11 +944,9 @@ it read before that date. **All of it is part of the full app**
 (`Access.Feature.soundAnalysis`, `SonicLibrary.locked`, which
 `model.locked` sets): locked, nothing is read and nothing goes to or
 from iCloud, and no track reads as analysed (`features(for:)` is nil),
-so every shuffle is the plain one and the menu line and the badges are
-gone; Settings' row wears a lock where the chevron was and raises the
+so every shuffle is the plain one and the badges are gone; Settings' row wears a lock where the chevron was and raises the
 offer, as Play Similar does. What was read is kept, here and in iCloud,
-and counts again unlocked. What shows: the track menu's last line before
-anything destructive ("118 BPM · E minor", a disabled item), the
+and counts again unlocked. What shows: the
 playlist editor's `ClashEar` in the ···'s place, and Settings' Sound
 Analysis page (`SoundAnalysisView.swift`, the row under Storage):
 `SonicLibrary.overview(server:albums:)` for the open library as the
@@ -967,8 +967,9 @@ end scored against the next track's key, a fade falling back to its own
 key's tonic chord; a clash under -0.5) or a jump in loudness, and a tap
 says which in a popover. A handover that is fine shows nothing: the
 green, amber and red badges on every row went. The Tester section's
-Show Clashes in Up Next (`SonicLibrary.showsQueueClashes`) puts the same
-ear on Now Playing's queue. Opening the editor
+Debug Sound Analysis (`SonicLibrary.debugsAnalysis`, off by default) puts
+the same ear on Now Playing's queue and a track's tempo and key in its
+menu ("118 BPM · E minor", a disabled item), which nobody else sees. Opening the editor
 asks for every row's file at once. The thresholds describe key distance
 and are not tuned to anyone's ear: albums' own running orders score no
 better than random pairs. **Shuffles and Mix Albums are steered by

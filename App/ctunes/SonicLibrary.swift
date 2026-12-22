@@ -39,11 +39,12 @@ final class SonicLibrary {
         didSet { UserDefaults.standard.set(smoothsShuffles, forKey: Self.smoothKey) }
     }
     private static let smoothKey = "sonic.smoothShuffles"
-    /// Whether Up Next wears the playlist editor's ear on a rough
-    /// handover: the Tester section's switch, for hearing what a shuffle
-    /// left in.
-    var showsQueueClashes = UserDefaults.standard.bool(forKey: queueClashesKey) {
-        didSet { UserDefaults.standard.set(showsQueueClashes, forKey: Self.queueClashesKey) }
+    /// The Tester section's Debug Sound Analysis: Up Next wears the
+    /// playlist editor's ear on a rough handover, for hearing what a
+    /// shuffle left in, and a track's menu says its tempo and key. The key
+    /// is from when it was the ear alone, so a tester's choice stands.
+    var debugsAnalysis = UserDefaults.standard.bool(forKey: queueClashesKey) {
+        didSet { UserDefaults.standard.set(debugsAnalysis, forKey: Self.queueClashesKey) }
     }
     private static let queueClashesKey = "sonic.queueClashes"
     /// The full app is locked (`AppModel.locked`), and sound analysis is
