@@ -150,10 +150,9 @@ class Slide:
 
 
 PILLS = ("Gapless", "CarPlay", "Offline", "Mixes")
-# The accent never lands on "Plex": the color is this app's, not theirs. It is
-# the violet, not the amber it was: amber on near-black is their own pairing,
-# which their trademark guidelines ask others to stay clear of.
-MUSIC_PLAYER = "A <em>music player</em> for your Plex library"
+# "Plex" takes the accent: the app does nothing without it. Fine in violet;
+# amber on near-black was close to their own branding.
+MUSIC_PLAYER = "A music player for your <em>Plex</em> library"
 
 
 def slides(home: Slide, cars: tuple[str, ...] = ("now playing",)) -> list[Slide]:
