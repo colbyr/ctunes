@@ -125,14 +125,16 @@ class Callout:
 # The listener chips, without the Downloaded chip ahead of them.
 CHIPS = Callout("chips", "home with listeners", (51, 165, 210, 48), pad=0.045)
 # Up Next from the album's last song to Autoplay's third, short of the
-# durations. The songs are drawn afresh each capture: look for a long title.
-QUEUE = Callout("queue", "autoplay", (6, 487, 294, 288), pad=0, radius=20, fades=True)
+# durations. Look at every new capture: the songs are drawn afresh (a long
+# title runs off the card) and the sheet settles a few points up or down, so
+# the top of the cut is the hairline over the album's last song, plus one.
+QUEUE = Callout("queue", "autoplay", (6, 483, 294, 288), pad=0, radius=20, fades=True)
 
 
 @dataclass(frozen=True)
 class Slide:
     name: str  # the output file, without its extension
-    headline: str  # HTML; <em> is the amber
+    headline: str  # HTML; <em> is the accent
     capture: str  # the file under raw/<set>/, without its extension
     wants: str  # what the mock asks the capture to show
     sub: str | None = None
@@ -148,8 +150,9 @@ class Slide:
 
 
 PILLS = ("Gapless", "CarPlay", "Offline", "Mixes")
-# The amber never lands on "Plex": amber on near-black is close to their own
-# colors, which their trademark guidelines ask others to stay clear of.
+# The accent never lands on "Plex": the color is this app's, not theirs. It is
+# the violet, not the amber it was: amber on near-black is their own pairing,
+# which their trademark guidelines ask others to stay clear of.
 MUSIC_PLAYER = "A <em>music player</em> for your Plex library"
 
 
@@ -375,7 +378,7 @@ html, body {{ margin: 0; background: {GROUND}; }}
   align-items: {flex}; text-align: {layout.align}; gap: 12px; }}
 h1 {{ margin: 0; font-size: {layout.h1}px; line-height: 1.08; font-weight: 800;
   letter-spacing: -0.02em; color: #FAF7F0; }}
-h1 em {{ font-style: normal; color: #EDB84A; }}
+h1 em {{ font-style: normal; color: #B79CF0; }}
 .sub {{ margin: 0; font-size: {layout.sub}px; line-height: 1.35; font-weight: 500; color: #BDB5A6; text-wrap: balance; }}
 .pills {{ display: flex; flex-wrap: wrap; gap: 8px; justify-content: {flex}; margin-top: 4px; }}
 .pills span {{ border-radius: 999px; border: 1px solid #4A4338; font-weight: 500; color: #E6DFD2; }}
