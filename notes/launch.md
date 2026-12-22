@@ -156,7 +156,9 @@ Required artifacts (none exist today):
   (read 2026-12-21). They ask for "trademarks of Plex and used under a
   license" in those words, which the description says, and rule out a play
   symbol in black, dark grey or orange as an icon. Ours was a near-black one on
-  amber; since 2026-12-21 it is cream on plum, over the same black record.
+  amber; since 2026-12-21 the label is violet and the accent with it. The triangle
+  is still cut through to the black record, Colby's choice, so the page's
+  wording still covers it while the colors no longer read as Plex's.
   Nothing in the name or subtitle needs repeating in the keywords.
 - App Privacy questionnaire: no data collected. Local network usage explained.
 - Review notes: a demo Plex account/server. Reviewers will not have Plex.

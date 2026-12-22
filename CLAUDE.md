@@ -387,9 +387,8 @@ header scrolls with the queue the wash scrolls off with it
 is the page's `artworkAccent` in the environment, pushed to a readable
 value for each appearance, and the hero cards take it in the app accent's
 place (a sleeve with no hue keeps the accent). **The accent is the
-listener palette's plum** (`Color.accentFill`, `accentText`, the icon's
-label), amber until 2026-12-21: amber on near-black, and a play symbol in
-black or orange, are Plex's (`notes/launch.md`). `AppIconArt` is a render of
+violet of the icon's label** (`Color.accentFill`, `accentText`), amber
+until 2026-12-21: amber on near-black is Plex's (`notes/launch.md`). `AppIconArt` is a render of
 `ctunes.icon` by Icon Composer's `ictool`, made again when the icon changes. **Keep width-dependent rows out of `List`** on any screen that
 reaches the Mac (grids, square artwork): a self-sizing row whose height
 follows the width recurses in `UICollectionView` during a live resize.

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The "Parchment" palette: white ground with a breath of cream at the
-/// foot, white glass, plum only where it acts, rose for hearts and a blue
+/// foot, white glass, violet only where it acts, rose for hearts and a blue
 /// and a teal for the two mixes. Every token carries its own light and dark
 /// value, so views read `Color.ink` and never branch on the color scheme.
 extension Color {
@@ -30,22 +30,25 @@ extension Color {
     /// Quick Mix, and the playlists: one color each, neither the accent.
     static let mix = dynamic(light: 0x4E6FA8, dark: 0x93ADDD)
     static let playlist = dynamic(light: 0x2E8A7F, dark: 0x7FC9BE)
-    /// The accent as a fill: progress, the buttons that act. The listener
-    /// palette's plum, and the icon's label. Amber until 2026-12-21: amber on near-black is
+    /// The accent as a fill: progress, the buttons that act. The violet
+    /// of the icon's label. Amber until 2026-12-21: amber on near-black is
     /// Plex's own pairing (`notes/launch.md`).
-    static let accentFill = Color(hex: 0xA97C9C)
-    /// The accent as text or an icon on the cream ground, darkened for
-    /// contrast; the fill's own plum on dark, where it already passes.
-    static let accentText = dynamic(light: 0x7D4B6E, dark: 0xA97C9C)
-    /// The glyph on top of an accent fill, a caution or an avatar.
-    static let accentInk = Color(hex: 0x2B211B)
+    static let accentFill = Color(hex: 0x8460C6)
+    /// The accent as text or an icon: darker on the cream ground, lighter
+    /// on the night one, where the fill's own violet is too dim to read.
+    static let accentText = dynamic(light: 0x6B47AE, dark: 0xBFA4F0)
+    /// The glyph on top of an accent fill.
+    static let accentInk = Color(hex: 0xFBF6EA)
+    /// The glyph on a lighter fill that is the same in both appearances:
+    /// the caution, a listener's avatar.
+    static let fillInk = Color(hex: 0x2B211B)
     /// A warning that isn't an error: the ear on a clash of key.
     static let caution = Color(hex: 0xF2B33D)
     /// The soft accent circle behind the mix icons, and the icon inside it.
     static let chip = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0xA9 / 255, green: 0x7C / 255, blue: 0x9C / 255, alpha: 0.2)
-            : UIColor(hex: 0xF1E3ED)
+            ? UIColor(red: 0xBF / 255, green: 0xA4 / 255, blue: 0xF0 / 255, alpha: 0.16)
+            : UIColor(hex: 0xE9DFF8)
     })
     static let chipInk = accentText
     /// Selected filter pills and the text on them.
@@ -87,13 +90,13 @@ extension Color {
     /// Dark by day and bright by night as `accentText` is, so `pillInk`
     /// reads on any of them.
     static let analysisTempo = dynamic(light: 0x3A68AD, dark: 0x8FB4EE)
-    static let analysisKey = dynamic(light: 0x7B4FA6, dark: 0xC6A4EA)
+    static let analysisKey = dynamic(light: 0x9A5F0F, dark: 0xF2B33D)
     static let analysisShape = dynamic(light: 0x23786A, dark: 0x7CD0BC)
     /// The accent as a glyph on a filled pill, which is ink by day and
     /// cream by night: the reverse of `accentText`.
-    static let pillAccent = dynamic(light: 0xA97C9C, dark: 0x7D4B6E)
+    static let pillAccent = dynamic(light: 0xBFA4F0, dark: 0x6B47AE)
     /// The Now Playing pause/play disc: ink by day, the accent by night.
-    static let bigButton = dynamic(light: 0x2B211B, dark: 0xA97C9C)
+    static let bigButton = dynamic(light: 0x2B211B, dark: 0xBFA4F0)
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in

@@ -222,7 +222,7 @@ What shows:
   It answers two things in order (a third, the flow badges' legend, went with the
   badges on 2026-12-19, as did the footers under each finding and the tempo's
   subtitle; the card is headed "Tracks Analyzed", not the library's name; and each
-  finding has a color of its own, blue, violet and teal, where one accent throughout
+  finding has a color of its own, blue, violet (amber since the accent went violet) and teal, where one accent throughout
   read as drab):
   - *How far along is it.* The Storage page's card with the library for a whole:
     "319 of 1,262", the bar (full amber read, soft amber waiting), and one line under

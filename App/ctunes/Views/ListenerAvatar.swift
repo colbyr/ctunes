@@ -3,7 +3,6 @@ import SwiftUI
 
 /// The colors a listener can pick from: the Parchment secondary palette,
 /// one lightness and chroma across varied hues so any pairing sits together.
-/// The plum is the app's accent too (`Color.accentFill`).
 /// `Listener.colorIndex` indexes this list, so the order is part of
 /// the stored data: append, don't reorder.
 enum ListenerPalette {
@@ -35,7 +34,7 @@ struct ListenerAvatar: View {
             // Ink, never white: the fills are the same in both appearances.
             Text(listener.initial)
                 .font(.system(size: size * 0.46, weight: .bold))
-                .foregroundStyle(Color.accentInk)
+                .foregroundStyle(Color.fillInk)
             if struck {
                 Path { path in
                     path.move(to: CGPoint(x: size * 0.18, y: size * 0.82))

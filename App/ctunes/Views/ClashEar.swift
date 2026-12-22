@@ -48,7 +48,7 @@ struct ClashEar: View {
         Button { explaining = true } label: {
             Image(systemName: "ear")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(Color.accentInk)
+                .foregroundStyle(Color.fillInk)
                 .frame(width: 24, height: 24)
                 .background(clash?.loudnessOnly == true ? Color(.systemGray) : Color.caution, in: .circle)
                 .frame(width: 32, height: 44)

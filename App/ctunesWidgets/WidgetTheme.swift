@@ -11,7 +11,7 @@ extension Color {
     static let heartInk = Color.white
     static let mix = dynamic(light: 0x4E6FA8, dark: 0x93ADDD)
     static let playlist = dynamic(light: 0x2E8A7F, dark: 0x7FC9BE)
-    static let accentText = dynamic(light: 0x7D4B6E, dark: 0xA97C9C)
+    static let accentText = dynamic(light: 0x6B47AE, dark: 0xBFA4F0)
     static let divider = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0xF5 / 255, green: 0xEA / 255, blue: 0xD6 / 255, alpha: 0.10)
