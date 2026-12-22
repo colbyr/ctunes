@@ -88,7 +88,7 @@ extension WidgetFeed.Card {
         switch accent {
         case .heart: .heart
         case .playlist: .playlist
-        case .amber: .accentText
+        case .accent: .accentText
         case .mix: .mix
         }
     }

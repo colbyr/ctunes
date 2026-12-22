@@ -184,7 +184,7 @@ private struct MiniPlayerPill: View {
             if !compact {
                 // Last session's queue, not yet played, reads as any
                 // paused one: play picks it up where it was and next
-                // starts the track after. An amber Resume in their place
+                // starts the track after. A bright Resume in their place
                 // shouted over the page.
                 Button { player.togglePlayPause() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")

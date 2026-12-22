@@ -613,7 +613,7 @@ struct MixActionCard: View {
     let enabled: Bool
     let loading: Bool
     /// The icon and its disc: the page's own color, or nil for the art's
-    /// accent on a page that has one and the amber otherwise.
+    /// accent on a page that has one and the app's otherwise.
     let tint: Color?
     let action: () -> Void
     @Environment(\.artworkAccent) private var artworkAccent

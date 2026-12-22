@@ -155,7 +155,8 @@ Required artifacts (none exist today):
   Plex's trademark guidelines allow "for Plex" after a name that is unique
   (read 2026-12-21). They ask for "trademarks of Plex and used under a
   license" in those words, which the description says, and rule out a play
-  symbol in black, dark grey or orange as an icon: ours is close to that.
+  symbol in black, dark grey or orange as an icon. Ours was a near-black one on
+  amber; since 2026-12-21 it is cream on plum, over the same black record.
   Nothing in the name or subtitle needs repeating in the keywords.
 - App Privacy questionnaire: no data collected. Local network usage explained.
 - Review notes: a demo Plex account/server. Reviewers will not have Plex.

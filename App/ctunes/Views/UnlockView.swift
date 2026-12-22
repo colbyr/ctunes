@@ -54,7 +54,7 @@ struct UnlockView: View {
                 } else if let close {
                     Button("Done", action: close)
                         .buttonStyle(.glassProminent)
-                        .tint(Color.amber)
+                        .tint(Color.accentFill)
                         .foregroundStyle(Color.accentInk)
                         .controlSize(.large)
                 }
@@ -199,7 +199,7 @@ struct UnlockView: View {
     private func prominent(_ title: String, id: String) -> some View {
         Button { buy(id) } label: { label(title, id: id) }
             .buttonStyle(.glassProminent)
-            .tint(Color.amber)
+            .tint(Color.accentFill)
             .foregroundStyle(Color.accentInk)
             .controlSize(.large)
             .disabled(!purchases.canBuy(id))

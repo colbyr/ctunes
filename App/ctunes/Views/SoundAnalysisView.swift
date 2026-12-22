@@ -13,8 +13,8 @@ import SwiftUI
 /// did it find: tempo, key, and how tracks start and end, each as one
 /// takeaway over one small picture, with no explaining under it.
 ///
-/// A color a section (the amber for how far along, then
-/// `Color.analysisTempo`, `analysisKey` and `analysisShape`): one amber
+/// A color a section (the accent for how far along, then
+/// `Color.analysisTempo`, `analysisKey` and `analysisShape`): one color
 /// throughout read as drab. Within a section the color is full where
 /// the tracks are, or for a hard edge, and fainter for what is fewer,
 /// gentler or still to come.
@@ -143,7 +143,7 @@ struct SoundAnalysisList: View {
 
     /// Half the library's tracks sit between the two quartiles, which is
     /// the one figure worth reading; the histogram shows it as the full
-    /// amber bars with the tails soft either side.
+    /// solid bars with the tails soft either side.
     private func tempoSection(_ overview: SonicOverview, middle: ClosedRange<Int>) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 12) {

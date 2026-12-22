@@ -82,7 +82,7 @@ extension PlayStyle {
 
 extension SavedMix {
     /// The style glyph's color: the heart for the favorites alone, the
-    /// playlists' teal for a playlist alone, amber for one artist or
+    /// playlists' teal for a playlist alone, the accent for one artist or
     /// album, and the builder's blue for a real mix.
     var accent: Color {
         guard picks.count == 1 else { return .mix }

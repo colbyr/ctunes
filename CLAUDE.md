@@ -385,8 +385,12 @@ computed and kept like the tint, in `ArtworkMaps-v1.json`, and where the
 header scrolls with the queue the wash scrolls off with it
 (`scrollsAway`). The same tint
 is the page's `artworkAccent` in the environment, pushed to a readable
-value for each appearance, and the hero cards take it in the amber's
-place (a sleeve with no hue keeps the amber). **Keep width-dependent rows out of `List`** on any screen that
+value for each appearance, and the hero cards take it in the app accent's
+place (a sleeve with no hue keeps the accent). **The accent is the
+listener palette's plum** (`Color.accentFill`, `accentText`, the icon's
+label), amber until 2026-12-21: amber on near-black, and a play symbol in
+black or orange, are Plex's (`notes/launch.md`). `AppIconArt` is a render of
+`ctunes.icon` by Icon Composer's `ictool`, made again when the icon changes. **Keep width-dependent rows out of `List`** on any screen that
 reaches the Mac (grids, square artwork): a self-sizing row whose height
 follows the width recurses in `UICollectionView` during a live resize.
 The browse and mix grids are `ScrollView` + `LazyVStack` for that reason.
@@ -481,14 +485,14 @@ raises the offer too. What plays is unchanged (`hasDownloads`,
 `canPlay`), and the Storage page alone reads `Downloads.onDisk`, so the
 files can still be seen and removed. **The home screen says where
 the trial stands** (`TrialBanner`, a pill under the title on the browse
-root): a ring that empties clockwise around a lock (`TrialRing`, amber,
+root): a ring that empties clockwise around a lock (`TrialRing`, the accent,
 `Color.closing` for the last three days), "N days left · Free trial"
-and an amber Unlock while it runs; "14 days free · Full version" and
+and a filled Unlock while it runs; "14 days free · Full version" and
 Start before one; an ink pill, "Trial ended" and "Unlock $9.99" after;
 nothing once unlocked or before the App Store has answered. A tap
 opens the offer, never a purchase. **Its × closes it and leaves the
 ring in the bar** ahead of Settings (`TrialChipItem`), which puts it
-back; after the trial that chip is an amber lock that opens the offer.
+back; after the trial that chip is a lock on the accent that opens the offer.
 Closed is kept per stretch of the trial (`Purchases.bannerHidden`), so
 one closed while the trial ran comes back when it ends. Locked, the Mix
 button goes grey with a lock where its stack was and the Downloaded
@@ -647,7 +651,7 @@ tracks or more (no singles), nothing played in the past week, under the vetoes, 
 server is unreachable, played whole and recorded as a recent mix.
 AirPlay there is the strip's, not the column's. Without the column the
 mini player keeps its play and next while `isRestored` (play resumes
-where it was; an amber Resume in their place was too loud), and opens
+where it was; a bright Resume in their place was too loud), and opens
 the same idle view (`PresentedNowPlaying`),
 which turns into the player in place once it plays; Siri's Resume works after a cold launch.
 
@@ -958,7 +962,7 @@ each for tempo (a histogram, the middle half full), key (the
 circle of fifths, a `Canvas` at a fixed size, each wedge lit in
 proportion to its tracks, **every gap between wedges one width**) and
 how tracks start and end, then Reset. No footers under the findings and
-no legend. **A color a section**: the amber for how far along, then
+no legend. **A color a section**: the accent for how far along, then
 `Color.analysisTempo`, `analysisKey` and `analysisShape`, fainter for
 what is fewer or gentler. **The ear marks a track that clashes with the
 one before it** (`ClashEar`, `SonicLibrary.clash`, `Seam.reasons`): the

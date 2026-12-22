@@ -186,7 +186,7 @@ struct FavoritesTile: View {
 }
 
 /// The New Playlist item's art: an empty sleeve, a dashed outline with
-/// an amber plus, so it reads as a place to make one rather than one.
+/// a plus in the accent, so it reads as a place to make one rather than one.
 struct NewPlaylistArt: View {
     let size: CGFloat?
     let corner: CGFloat

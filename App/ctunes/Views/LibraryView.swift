@@ -181,8 +181,8 @@ struct LibraryView: View {
         // comes; keyed on the width, every frame of a live resize started
         // a spring that laid out the column and the whole stack again.
         .animation(.snappy, value: folded)
-        // Chrome is ink, not amber: the back chevron, the toolbar buttons.
-        // Amber is reserved for what acts, and those set it by hand.
+        // Chrome is ink, not the accent: the back chevron, the toolbar buttons.
+        // The accent is reserved for what acts, and those set it by hand.
         .tint(Color.ink)
         .animation(.snappy, value: nowPlaying.isColumn)
         .environment(nowPlaying)

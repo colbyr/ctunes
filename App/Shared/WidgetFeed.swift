@@ -21,7 +21,9 @@ struct WidgetFeed: Codable, Sendable, Equatable {
 
         /// The style glyph's color, as the card on the Music screen.
         enum Accent: String, Codable, Sendable {
-            case heart, playlist, amber, mix
+            case heart, playlist, mix
+            /// Named for what it was; a feed on disk still says so.
+            case accent = "amber"
         }
 
         let id: UUID

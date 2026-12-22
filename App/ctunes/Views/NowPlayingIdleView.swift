@@ -103,7 +103,7 @@ struct NowPlayingIdleView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .foregroundStyle(Color.accentInk)
-                        .background(Color.amber, in: .capsule)
+                        .background(Color.accentFill, in: .capsule)
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)

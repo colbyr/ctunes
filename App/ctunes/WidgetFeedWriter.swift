@@ -125,7 +125,7 @@ enum WidgetFeedWriter {
         switch mix.picks[0].kind {
         case .favorites: return .heart
         case .playlist: return .playlist
-        case .artist, .album: return .amber
+        case .artist, .album: return .accent
         }
     }
 }

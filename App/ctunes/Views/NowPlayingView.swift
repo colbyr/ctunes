@@ -644,7 +644,7 @@ struct NowPlayingView: View {
                         .font(.system(size: 64))
                         .contentTransition(.symbolEffect(.replace))
                 }
-                // Ink disc by day, amber by night; the glyph is the cutout.
+                // Ink disc by day, the accent by night; the glyph is the cutout.
                 .foregroundStyle(Color.bigButton)
             }
             Button { player.next() } label: {
@@ -801,7 +801,7 @@ private struct ScrubSlider: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UISlider {
         let slider = Rail()
-        slider.minimumTrackTintColor = UIColor(Color.amber)
+        slider.minimumTrackTintColor = UIColor(Color.accentFill)
         let coordinator = context.coordinator
         slider.adjusted = { [unowned slider] in coordinator.parent.onRelease(Double(slider.value)) }
         slider.addTarget(coordinator, action: #selector(Coordinator.touchDown), for: .touchDown)

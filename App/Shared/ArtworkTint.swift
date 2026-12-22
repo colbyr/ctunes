@@ -39,11 +39,11 @@ struct ArtworkTint: Equatable, Hashable, Codable, Sendable {
         })
     }
 
-    /// The tint as an accent for the page's controls, in the amber's
+    /// The tint as an accent for the page's controls, in the app accent's
     /// place: the hue kept, pushed dark enough to read on white glass by
-    /// day and bright enough for the night ground, the way the two amber
+    /// day and bright enough for the night ground, the way the two accent
     /// values are. Nil for a sleeve with no hue to speak of (black, white,
-    /// grey), where a grey accent would read as disabled and the amber
+    /// grey), where a grey accent would read as disabled and the app's own
     /// looks right.
     var accent: Color? {
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0

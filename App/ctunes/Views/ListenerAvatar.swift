@@ -2,8 +2,9 @@ import PlexKit
 import SwiftUI
 
 /// The colors a listener can pick from: the Parchment secondary palette,
-/// one lightness and chroma across varied hues so any pairing sits beside
-/// amber. `Listener.colorIndex` indexes this list, so the order is part of
+/// one lightness and chroma across varied hues so any pairing sits together.
+/// The plum is the app's accent too (`Color.accentFill`).
+/// `Listener.colorIndex` indexes this list, so the order is part of
 /// the stored data: append, don't reorder.
 enum ListenerPalette {
     static let colors: [Color] = [

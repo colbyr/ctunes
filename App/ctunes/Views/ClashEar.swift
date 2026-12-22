@@ -50,7 +50,7 @@ struct ClashEar: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Color.accentInk)
                 .frame(width: 24, height: 24)
-                .background(clash?.loudnessOnly == true ? Color(.systemGray) : Color.amber, in: .circle)
+                .background(clash?.loudnessOnly == true ? Color(.systemGray) : Color.caution, in: .circle)
                 .frame(width: 32, height: 44)
                 .contentShape(.rect)
         }

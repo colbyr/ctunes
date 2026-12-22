@@ -46,7 +46,7 @@ struct TrialBanner: View {
                             .lineLimit(1)
                             .padding(.horizontal, 14)
                             .frame(height: 34)
-                            .background(Color.amber, in: .capsule)
+                            .background(Color.accentFill, in: .capsule)
                     }
                     .contentShape(.rect)
                 }
@@ -108,7 +108,7 @@ struct TrialBanner: View {
         }
     }
 
-    /// What the amber button says. Every one of them opens the offer.
+    /// What the filled button says. Every one of them opens the offer.
     private func action(_ access: Access, price: String?) -> String {
         switch access {
         case .expired: price.map { "Unlock \($0)" } ?? "Unlock"
@@ -119,9 +119,9 @@ struct TrialBanner: View {
 }
 
 /// How much of the trial is left, as a ring that empties clockwise
-/// around a lock: amber, the warning color for the last three days, and
+/// around a lock: the accent, the warning color for the last three days, and
 /// full before a trial has started. Once it has ended the lock is shut,
-/// amber on a disc, drawn for the ink pill it sits on.
+/// the accent on a disc, drawn for the ink pill it sits on.
 struct TrialRing: View {
     /// Settled: a trial past its end is `expired`.
     let access: Access
@@ -157,7 +157,7 @@ struct TrialRing: View {
             } else {
                 Circle()
                     .trim(from: 0, to: left)
-                    .stroke(closing ? Color.closing : Color.amber, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .stroke(closing ? Color.closing : Color.accentFill, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(size / 12)
                 Image(systemName: "lock.open")
@@ -174,8 +174,8 @@ struct TrialRing: View {
 }
 
 /// What a closed banner leaves behind, in the bar beside Settings: the
-/// ring alone, which puts the banner back. After the trial it is an
-/// amber lock, and that one opens the offer, the banner having nothing
+/// ring alone, which puts the banner back. After the trial it is a
+/// lock in the accent, and that one opens the offer, the banner having nothing
 /// more to say than the sheet does.
 struct TrialChipItem: ToolbarContent {
     let purchases: Purchases
@@ -194,7 +194,7 @@ struct TrialChipItem: ToolbarContent {
                         Image(systemName: "lock.fill").foregroundStyle(Color.accentInk)
                     }
                     .buttonStyle(.glassProminent)
-                    .tint(Color.amber)
+                    .tint(Color.accentFill)
                     .accessibilityLabel("Trial ended. Unlock")
                 } else {
                     let days = purchases.access.daysLeft()

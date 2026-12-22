@@ -226,7 +226,7 @@ struct SettingsSheet: View {
                 lockedSetting("Autoplay", value: "Off") { model.permitted(.autoplay) }
             } else {
                 Toggle("Autoplay", isOn: Binding(get: { autoplay.isEnabled }, set: { autoplay.isEnabled = $0 }))
-                    .tint(Color.amber)
+                    .tint(Color.accentFill)
             }
         } header: {
             Text("Playback")
@@ -262,7 +262,7 @@ struct SettingsSheet: View {
                 }
                 .pickerStyle(.navigationLink)
                 Toggle("Download on Cellular", isOn: $downloads.allowsCellular)
-                    .tint(Color.amber)
+                    .tint(Color.accentFill)
             }
         } header: {
             Text("Downloads")
