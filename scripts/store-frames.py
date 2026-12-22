@@ -180,8 +180,9 @@ def slides(home: Slide, cars: tuple[str, ...] = ("now playing",)) -> list[Slide]
         Slide(
             "05 mixes", "Load up a few albums and <em>hit shuffle</em>",
             "mix builder",
-            "Mixes: albums selected, with the Mix Albums and Shuffle bar showing",
+            "Mixes: albums selected, in the sheet with Mix Albums and Shuffle at its foot",
             sub="Pin the good ones to the home screen",
+            whole=True,
         ),
         Slide(
             "06 carplay and offline", "<em>CarPlay</em> and offline downloads",

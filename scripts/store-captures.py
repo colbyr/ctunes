@@ -54,7 +54,7 @@ SLOW_MOTION_DAYDREAM = "3749|Slow Motion Daydream|Joseph Sacco|3748"
 # Not on disk before the shot: an album that is starts at once, and Autoplay
 # then picks from the other downloads instead of the library.
 A_GOOD_BOOK = "3568|A Good Book|Purrple Cat|3567"
-MIX = "album:3688,3604"  # King of the Crow Tree, Vintage Modernity
+MIX = "album:3749,3622,3598"  # Slow Motion Daydream, Soul Sighs, Neither and Both
 
 ME = {"LISTENING": "Me"}
 PLAYING = {"RESUME": "1", **ME}
@@ -67,7 +67,8 @@ Shot = tuple[str, dict[str, str], int]
 PLAYER: Shot = ("now playing", {"ALBUM": NEITHER_AND_BOTH, "AUTOPLAY": "1", "NOWPLAYING": "1", **ME}, 22)
 HOME: Shot = ("home", PLAYING, 16)
 LISTENERS: Shot = ("home with listeners", {"RESUME": "1", "LISTENING": "Me,The Kids"}, 16)
-BUILDER: Shot = ("mix builder", {"MIX": MIX, **ME}, 14)
+# With the picks' sheet up: the pool alone reads as the home screen.
+BUILDER: Shot = ("mix builder", {"MIX": MIX, "MIX_REVIEW": "1", **ME}, 16)
 # Up Next on the album's last tracks, Autoplay's own under them.
 AUTOPLAY: Shot = ("autoplay", {"ALBUM": A_GOOD_BOOK, "AUTOPLAY": "tail", "NOWPLAYING": "queue", **ME}, 24)
 # Drawn from what the simulator has analysed: play or pin every album there
@@ -82,7 +83,7 @@ SETS: dict[str, tuple[str, list[Shot]]] = {
         PLAYER, LISTENERS, BUILDER, SOUND, DOWNLOADED, AUTOPLAY,
     ]),
     "ipad": ("iPad Pro 13-inch (M5)", [
-        HOME, LISTENERS, ("mix builder", {"RESUME": "1", "MIX": MIX, **ME}, 16),
+        HOME, LISTENERS, ("mix builder", {"RESUME": "1", "MIX": MIX, "MIX_REVIEW": "1", **ME}, 18),
         SOUND,
         # The column plays the album beside it, as the car's screen does.
         ("album downloaded", {"ALBUM": SLOW_MOTION_DAYDREAM, "AUTOPLAY": "1", **ME}, 20),
