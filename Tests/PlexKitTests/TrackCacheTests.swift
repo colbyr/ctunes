@@ -276,8 +276,11 @@ struct TrackCacheTests {
         #expect(TrackCache.quality(ofFile: url) == .kbps128)
         let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int
         #expect(size == 700)
-        // Polled until available, fetched the media, deleted the item.
-        try await Task.sleep(for: .milliseconds(50))
+        // Polled until available, fetched the media, deleted the item: the
+        // delete is a detached task, late on a busy machine.
+        for _ in 0..<200 where queue.requests.last?.hasPrefix("DELETE") != true {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         let requests = queue.requests
         #expect(requests.first == "POST /downloadQueue")
         #expect(requests.contains("POST /downloadQueue/2/add"))
