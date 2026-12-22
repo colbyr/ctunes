@@ -13,9 +13,10 @@ pixel size:
 A slide whose capture is missing renders with an empty device naming the
 screen it wants, so the set can still be read through. The CarPlay slide
 also draws the car's screen (raw/carplay/, shared by every set) in a frame
-of its own in front of the device, and the listeners slide a card with the
-listener chips enlarged, cut from the iPhone's capture for every set: it is
-the same row in the same points, at the most pixels a point.
+of its own in front of the device. The listeners and Autoplay slides carry a
+card with their part of the screen enlarged (the chips, the queue), cut from
+the iPhone's capture for every set: the rows are the same in points, at the
+most pixels a point.
 
 Needs Google Chrome and a network connection the first time (the headline
 is Inter, from Google Fonts). The capture is resized to its exact pixel size
@@ -69,9 +70,10 @@ class Layout:
     # centred without one.
     car: tuple[int, int] = (0, 0)
     car_left: int | None = None
-    # The card of enlarged chips: its width, and where the row it stands
-    # over is in the device's points (the middle, the top).
+    # The cards of an enlarged part of the screen: the card's width, and
+    # where on the device it goes, in the device's points (its middle, its top).
     chips: tuple[int, float, float] = (0, 0, 0)
+    queue: tuple[int, float, float] = (0, 0, 0)
 
 
 IPHONE = Layout(
@@ -79,13 +81,13 @@ IPHONE = Layout(
     h1=34, sub=17, pill=(14, 8, 14), align="left", bezel=9,
     screen=(402, 874), radii=(62.6,) * 4,
     cutouts=((153.67, 14, 94.67, 36.67),),  # the Dynamic Island
-    car=(370, 28), chips=(346, 201, 172),
+    car=(370, 28), chips=(346, 201, 166), queue=(366, 201, 240),
 )
 IPAD = Layout(
     canvas=(1032, 1376), scale=2, pad=(96, 88), header=250, gap=48,
     h1=68, sub=30, pill=(24, 12, 24), align="center", bezel=16,
     screen=(1032, 1376), radii=(30.7,) * 4,
-    chips=(560, 651, 89.6),
+    chips=(560, 651, 83.6), queue=(480, 257, 575),
     car=(432, 72),  # two of them, each screen at the 800 pixels it was taken at
 )
 # The Duo closed: the outer display, hinge on the left, so those two corners
@@ -96,7 +98,7 @@ DUO = Layout(
     screen=(466, 678), radii=(6.8, 58, 58, 6.8),
     cutouts=((399.67, 29.33, 37, 37),),  # the front camera, heading the strip
     # As wide as leaves the cover whole above it, and clear of the strip.
-    car=(300, 24), car_left=32, chips=(330, 190, 86),
+    car=(300, 24), car_left=32, chips=(330, 190, 80), queue=(340, 180, 152),
 )
 # The Duo open on its side: the inner display, which shows no cutout.
 DUO_OPEN = Layout(
@@ -104,6 +106,27 @@ DUO_OPEN = Layout(
     h1=40, sub=17, pill=(15, 8, 16), align="center", bezel=11,
     screen=(951, 669), radii=(52.9,) * 4,
 )
+
+
+@dataclass(frozen=True)
+class Callout:
+    """A part of an iPhone capture to enlarge on a card."""
+
+    place: str  # the Layout field that says where it goes
+    capture: str  # the file under raw/iphone-pro/, without its extension
+    cut: tuple[int, int, int, int]  # x, y, width, height, in points
+    pad: float  # the card's margin, as a share of its width
+    radius: float | None = None  # in the cut's points; None is a capsule
+    # Fade the device out behind the card's lower half, where the rows it
+    # enlarges would otherwise show again under it.
+    fades: bool = False
+
+
+# The listener chips, without the Downloaded chip ahead of them.
+CHIPS = Callout("chips", "home with listeners", (51, 165, 210, 48), pad=0.045)
+# Up Next from the album's last song to Autoplay's third, short of the
+# durations. The songs are drawn afresh each capture: look for a long title.
+QUEUE = Callout("queue", "autoplay", (6, 487, 294, 288), pad=0, radius=20, fades=True)
 
 
 @dataclass(frozen=True)
@@ -120,17 +143,14 @@ class Slide:
     whole: bool = False
     # The car's screens to stand in front of the device, from raw/carplay/.
     cars: tuple[str, ...] = ()
-    # Stand the listener chips, enlarged, over their place on the device.
-    chips: bool = False
+    # Stand a part of the screen, enlarged, over its place on the device.
+    callout: Callout | None = None
 
 
 PILLS = ("Gapless", "CarPlay", "Offline", "Mixes")
 # The amber never lands on "Plex": amber on near-black is close to their own
 # colors, which their trademark guidelines ask others to stay clear of.
 MUSIC_PLAYER = "A <em>music player</em> for your Plex library"
-# The listener chips on raw/iphone-pro/home with listeners.png, in points:
-# x, y, width, height, without the Downloaded chip ahead of them.
-CHIPS = (51, 165, 210, 48)
 
 
 def slides(home: Slide, cars: tuple[str, ...] = ("now playing",)) -> list[Slide]:
@@ -141,12 +161,13 @@ def slides(home: Slide, cars: tuple[str, ...] = ("now playing",)) -> list[Slide]
             "home with listeners",
             "Home screen with two listeners on and some albums hidden",
             sub="Hide what someone doesn’t want to hear, just while they’re listening",
-            chips=True,
+            callout=CHIPS,
         ),
         Slide(
             "03 autoplay", "When the album ends, <em>the music doesn’t</em>",
             "autoplay", "Up Next, with Autoplay's songs under the album's last tracks",
             sub="Autoplay keeps going with similar songs from your own library",
+            callout=QUEUE,
         ),
         Slide(
             "04 smooth shuffles", "Shuffles that <em>flow</em> from song to song",
@@ -170,7 +191,8 @@ def slides(home: Slide, cars: tuple[str, ...] = ("now playing",)) -> list[Slide]
 
 SETS: dict[str, tuple[Layout, list[Slide]]] = {
     "iphone-pro": (IPHONE, slides(Slide(
-        "01 music player", MUSIC_PLAYER, "home", "Home screen", pills=PILLS))),
+        "01 music player", MUSIC_PLAYER, "now playing",
+        "Now Playing on the album with the most colourful cover", pills=PILLS))),
     "ipad": (IPAD, slides(Slide(
         "01 music player", MUSIC_PLAYER, "home", "Home screen", pills=PILLS))),
     "iphone-duo": (DUO, slides(Slide(
@@ -284,24 +306,24 @@ def cars_html(layout: Layout, cars: list[Path], work: Path) -> str:
     return "".join(parts)
 
 
-def chips_html(layout: Layout, source: Path, work: Path) -> str:
-    """The listener chips cut from the iPhone's capture and enlarged on a card
-    of the page's own white, over the row they come from."""
-    outer, middle, row_top = layout.chips
+def callout_html(layout: Layout, callout: Callout, source: Path, work: Path) -> str:
+    """A part of the iPhone's capture enlarged on a card of the page's own
+    white, over the part of the device it comes from."""
+    outer, middle, card_top = getattr(layout, callout.place)
     width, _ = layout.canvas
     top, side = layout.pad
     k = layout.scale
     fit = (width - 2 * (side + layout.bezel)) / layout.screen[0]
-    pad = round(outer * 0.045)
-    x, y, w, h = (v * 3 for v in CHIPS)  # the iPhone's pixels
-    cut = work / "chips.png"
+    pad = round(outer * callout.pad)
+    x, y, w, h = (v * 3 for v in callout.cut)  # the iPhone's pixels
+    cut = work / f"{callout.place}.png"
     subprocess.run(
         ["sips", "--cropOffset", str(y), str(x), "-c", str(h), str(w), str(source), "--out", str(cut)],
         check=True, capture_output=True,
     )
     pixel_w = round((outer - 2 * pad) * k)
     pixel_h = round(pixel_w * h / w)
-    resized = work / f"chips-{pixel_w}.png"
+    resized = work / f"{callout.place}-{pixel_w}.png"
     subprocess.run(
         ["sips", "-z", str(pixel_h), str(pixel_w), str(cut), "--out", str(resized)],
         check=True, capture_output=True,
@@ -309,16 +331,23 @@ def chips_html(layout: Layout, source: Path, work: Path) -> str:
     image_w, image_h = pixel_w / k, pixel_h / k
     left = side + layout.bezel + middle * fit - outer / 2
     left = snap(min(max(left, side / 2), width - side / 2 - outer), k)
-    head = snap(top + layout.header + layout.gap + layout.bezel + (row_top - 6) * fit, k)
-    return (
-        f'<div class="chips" style="left:{css_px(left)};top:{css_px(head)};padding:{pad}px;'
-        f'border-radius:{css_px((image_h + 2 * pad) / 2)}">'
+    head = snap(top + layout.header + layout.gap + layout.bezel + card_top * fit, k)
+    radius = (image_h + 2 * pad) / 2
+    if callout.radius is not None:
+        radius = callout.radius * image_w / callout.cut[2]
+    fade = ""
+    if callout.fades:
+        fade = (f'<div class="fade" style="top:{css_px(snap(head + image_h / 2, k))};'
+                f'--foot:{css_px(image_h / 2)}"></div>\n')
+    return fade + (
+        f'<div class="callout" style="left:{css_px(left)};top:{css_px(head)};padding:{pad}px;'
+        f'border-radius:{css_px(radius)};overflow:hidden">'
         f'<img src="{resized.as_uri()}" style="display:block;width:{css_px(image_w)};height:{css_px(image_h)}"></div>\n'
     )
 
 
 def page(layout: Layout, slide: Slide, capture: Path | None, cars: list[Path],
-         chips: Path | None, work: Path) -> str:
+         callout: Path | None, work: Path) -> str:
     width, height = layout.canvas
     top, side = layout.pad
     flex = "flex-start" if layout.align == "left" else "center"
@@ -354,8 +383,10 @@ h1 em {{ font-style: normal; color: #EDB84A; }}
 .bezel {{ background: #2E2A25;
   box-shadow: 0 0 0 1px #4A4338, 0 -12px 60px rgba(0, 0, 0, 0.5); }}
 .bezel.car {{ box-shadow: 0 0 0 1px #4A4338, 0 8px 60px rgba(0, 0, 0, 0.6); }}
-.chips {{ position: absolute; background: #FEFEFC;
+.callout {{ position: absolute; background: #FEFEFC;
   box-shadow: 0 0 0 1px rgba(46, 42, 37, 0.12), 0 18px 60px rgba(0, 0, 0, 0.45); }}
+.fade {{ position: absolute; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(to bottom, transparent, {GROUND} var(--foot)); }}
 .screen.empty {{ background: #211D18; display: flex; flex-direction: column; align-items: center;
   gap: 10px; padding: {height * 0.2:.0f}px 32px 0; text-align: center; }}
 .screen.empty p {{ margin: 0; line-height: 1.4; }}
@@ -365,7 +396,7 @@ h1 em {{ font-style: normal; color: #EDB84A; }}
 <div class="head"><h1>{slide.headline}</h1>{under}</div>
 {device_html(layout, slide, capture, work)}
 {cars_html(layout, cars, work)}
-{chips_html(layout, chips, work) if chips else ""}
+{callout_html(layout, slide.callout, callout, work) if slide.callout and callout else ""}
 </div></body></html>
 """
 
@@ -412,12 +443,14 @@ def main() -> None:
                 cars = [args.raw / "carplay" / f"{car}.png" for car in slide.cars]
                 missing += [car for car in cars if not car.exists()]
                 cars = [car for car in cars if car.exists()]
-                chips = args.raw / "iphone-pro" / "home with listeners.png" if slide.chips else None
-                if chips and not chips.exists():
-                    missing.append(chips)
-                    chips = None
+                callout = None
+                if slide.callout:
+                    callout = args.raw / "iphone-pro" / f"{slide.callout.capture}.png"
+                    if not callout.exists():
+                        missing.append(callout)
+                        callout = None
                 source = work / f"{name}-{slide.name}.html"
-                source.write_text(page(layout, slide, capture, cars, chips, work))
+                source.write_text(page(layout, slide, capture, cars, callout, work))
                 out = args.out / name / f"{slide.name}.png"
                 render(layout, source, out, work)
                 print(out.relative_to(ROOT) if out.is_relative_to(ROOT) else out)

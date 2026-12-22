@@ -62,6 +62,9 @@ PLAYING = {"RESUME": "1", **ME}
 # name, hooks, seconds to wait before the shot
 Shot = tuple[str, dict[str, str], int]
 
+# The sheet on the album the other screens resume: the iPhone's first slide,
+# where the wider sets have it beside the library.
+PLAYER: Shot = ("now playing", {"ALBUM": NEITHER_AND_BOTH, "AUTOPLAY": "1", "NOWPLAYING": "1", **ME}, 22)
 HOME: Shot = ("home", PLAYING, 16)
 LISTENERS: Shot = ("home with listeners", {"RESUME": "1", "LISTENING": "Me,The Kids"}, 16)
 BUILDER: Shot = ("mix builder", {"MIX": MIX, **ME}, 14)
@@ -76,7 +79,7 @@ DOWNLOADED: Shot = ("album downloaded", {"ALBUM": SLOW_MOTION_DAYDREAM, "PIN": "
 
 SETS: dict[str, tuple[str, list[Shot]]] = {
     "iphone-pro": ("iPhone 18 Pro", [
-        HOME, LISTENERS, BUILDER, SOUND, DOWNLOADED, AUTOPLAY,
+        PLAYER, LISTENERS, BUILDER, SOUND, DOWNLOADED, AUTOPLAY,
     ]),
     "ipad": ("iPad Pro 13-inch (M5)", [
         HOME, LISTENERS, ("mix builder", {"RESUME": "1", "MIX": MIX, **ME}, 16),
