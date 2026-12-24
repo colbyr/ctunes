@@ -63,6 +63,14 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
         set { UserDefaults.standard.set(newValue, forKey: "amSpike.systemPrimary") }
     }
 
+    /// Whether the app's active player is bounced at each handoff between
+    /// engines (`bounce`), which is what makes the car pick its player
+    /// again. Read when a session is created.
+    static var bouncesAtHandoffs: Bool {
+        get { UserDefaults.standard.object(forKey: "amSpike.bounce") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "amSpike.bounce") }
+    }
+
     nonisolated let id = "player"
 
     /// The state, the position and when it was true, changed together so
@@ -88,8 +96,12 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
     var commandsEnabled = false
 
     private(set) var session: MediaSession<NowPlayingPublisher>?
+    /// A second player of ours over the same state, there only to be
+    /// made the app's active one and given up again (`bounce`).
+    private(set) var mirror: MediaSession<NowPlayingMirror>?
     @ObservationIgnored weak var player: AudioPlayer?
     @ObservationIgnored private var watcher: Task<Void, Never>?
+    @ObservationIgnored private var bouncing: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "ctunes", category: "AppleMusic"
     )
@@ -192,6 +204,17 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
                 self.log.notice("session flags: applicationPrimary=\(flags[0]) canBecomeApplicationPrimary=\(flags[1]) systemPrimary=\(flags[2]) appState=\(UIApplication.shared.applicationState.rawValue)")
             }
         }
+        if Self.bouncesAtHandoffs {
+            mirror = MediaSession(NowPlayingMirror(self))
+            log.notice("session mirror created")
+        }
+        #if DEBUG
+        // Nothing can be tapped in a simulator: `CTUNES_DEV_BOUNCE=8`
+        // bounces that many seconds after the session is created.
+        if let seconds = ProcessInfo.processInfo.environment["CTUNES_DEV_BOUNCE"].flatMap(Double.init) {
+            bounce("CTUNES_DEV_BOUNCE", after: .seconds(seconds))
+        }
+        #endif
     }
 
     /// Nothing left to show: the session goes, which is how the framework
@@ -201,6 +224,9 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
         log.notice("session dropped")
         watcher?.cancel()
         watcher = nil
+        bouncing?.cancel()
+        bouncing = nil
+        mirror = nil
         session = nil
         track = nil
         artworkURL = nil
@@ -283,10 +309,88 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
         }
     }
 
+    // MARK: - The car's player
+
+    /// Makes the mirror the app's active player and then this session
+    /// again, so the app's active player changes twice and ends where it
+    /// was.
+    ///
+    /// The car's Now Playing asks MediaRemote for the app's bundle id with
+    /// no player named, gets the system's active player when its client is
+    /// ours or the one RemotePlayerService runs for us, and keeps the
+    /// answer. A change of the active client between those two never
+    /// invalidates it (read in CarPlayUI and MediaRemote, and seen nine
+    /// times in the 12-05 drive). An active player changing inside either
+    /// client does, and this is the one way an app can cause that. So:
+    /// bounced once MusicKit's client is the active one, the car resolves
+    /// to MusicKit's player and reads the song as playing; bounced once
+    /// ours is active again and playing, it resolves back to this session.
+    ///
+    /// It has to come after the system's election has moved, since the
+    /// car resolves at the moment it is told. In `mediaremoted` each half
+    /// is a `setting activePlayerClient from` line, and the car hearing it
+    /// is `Calling PlayerPathInvalidationHandler`.
+    ///
+    /// **The second ask waits for the session to read as no longer
+    /// primary.** Asked back to back, it still read primary, the
+    /// framework sent nothing, and the mirror was left as the active
+    /// player (measured in a simulator: the flag follows 5–7ms later).
+    /// It ends on this session and not the mirror because a change of
+    /// active player re-runs nothing: this one's playing state is the one
+    /// the system worked out while it was active.
+    func bounce(_ reason: String, after delay: Duration = .zero) {
+        guard let session, let mirror else { return }
+        bouncing?.cancel()
+        bouncing = Task {
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+            }
+            var steps: [String] = []
+            do {
+                try await mirror.requestToBecomeApplicationPrimary()
+                steps.append("mirror")
+            } catch {
+                steps.append("mirror threw \(error)")
+            }
+            let asked = ContinuousClock.now
+            while session.isApplicationPrimary, !Task.isCancelled, ContinuousClock.now - asked < .milliseconds(500) {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            // A later bounce took over, and ends on this session itself.
+            guard !Task.isCancelled else { return }
+            steps.append(session.isApplicationPrimary ? "still primary after \(ContinuousClock.now - asked)" : "waited \(ContinuousClock.now - asked)")
+            do {
+                try await session.requestToBecomeApplicationPrimary()
+                steps.append("player")
+            } catch {
+                steps.append("player threw \(error)")
+            }
+            log.notice("session bounce (\(reason, privacy: .public)) steps=[\(steps.joined(separator: ", "), privacy: .public)] MusicKit active=\(self.player?.appleMusic.isActive ?? false) → \(self.primacy, privacy: .public) mirrorPrimary=\(mirror.isApplicationPrimary)")
+        }
+    }
+
     /// Not when paused with nothing of ours playing: another app's music
     /// may hold the lock screen, and opening this one shouldn't take it.
     private func sceneActivated() {
         guard session != nil, isWanted || player?.appleMusic.isActive == true else { return }
         claim("scene activated")
     }
+}
+
+/// SPIKE: the publisher's state under a second player id. Whatever reads
+/// it while it is the app's active player sees the same track, clock and
+/// commands, so a bounce shows nothing.
+@MainActor
+final class NowPlayingMirror: MediaSessionRepresentable {
+    nonisolated let id = "mirror"
+    private unowned let source: NowPlayingPublisher
+
+    init(_ source: NowPlayingPublisher) {
+        self.source = source
+    }
+
+    var content: (any MediaContentRepresentable)? { source.content }
+    var playbackSnapshot: MediaPlaybackSnapshot? { source.playbackSnapshot }
+    var commands: [MediaCommand] { source.commands }
 }

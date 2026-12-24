@@ -471,11 +471,140 @@ naming `ctunes` with `playback state`, `ActiveNowPlayingClient`,
    and audiomxd doesn't log `can't stop others`, holding primacy carries the
    exemption.
 
-Not tried: `RemoteMediaSession`, the same framework's session for playback the
-app doesn't render (it needs an extension, and Apple documents it for other
-devices); `CPNowPlayingTemplate.shared.allowsMiniPlayer = false`, which the
-forum thread names and didn't test; `AVPlayer.setDisconnectedFromSystemAudio`
-in place of emptying the player during a song.
+Not tried: `AVPlayer.setDisconnectedFromSystemAudio` in place of emptying the
+player during a song. `RemoteMediaSession` and
+`CPNowPlayingTemplate.shared.allowsMiniPlayer = false` were read on 2026-12-23
+and neither can help (next section).
+
+## Why the car's template sticks, and the bounce (2026-12-23)
+
+Worked out on the Mac with no phone: the iOS 27.1 simulator's `mediaremoted`,
+`CarPlayUI`, `CarPlaySupport`, `MediaPlaybackCore`, `MediaRemote`, `MediaPlayer`
+and `NowPlaying` read with `otool`, then checked against the 12-05 drive log.
+The five write-ups, the drafts for Apple and the probe are in
+`research_notes/CarPlay handoff/`. **Read** below means read in a simulator
+binary, **drive** means a line in the 12-05 archive, **probe** means run in a
+simulator on 12-23. Nothing here has been seen on a car's screen.
+
+**How the template picks a player.** `CarPlayTemplateUIHost` asks MediaRemote
+for the app's bundle id with no player named
+(`MPCPlayerPath: bundleID=com.colbyr.ctunes`, drive). The daemon answers with
+the system's active player when its client is ours or the one
+RemotePlayerService runs for us, since both match the bundle (read), and the
+host keeps the answer until its invalidation handler is called
+(`Calling PlayerPathInvalidationHandler`). That is called when:
+
+- a client for the bundle registers or goes away,
+- **the active player changes inside a client for the bundle**,
+- the host's own connection to the daemon starts or resumes.
+
+It is not called when the system's active client moves between our two
+clients. The drive has seven calls, each 1 to 10ms after one of those causes,
+and nine direct switches between our player and MusicKit's with no call. The
+`CarPlay` shell, which draws the dashboard, asks for `local active` and
+followed every switch. No feature flag or SDK check was found around any of
+this.
+
+**What that corrects above.** The template is not bound once: it re-resolved
+seven times in the drive. The 19:07 host was 23 minutes old, not new; what was
+new was its first connection to the daemon, two seconds after audiomxd had
+resumed the paused Apple Music song. The forum's "no `contentItemChange`
+reaches the host" is true only of a host bound to our player: posts follow the
+resolved path. The active client comes back to ours 6ms after our session
+stops being mixable, not 0.4s after `AVPlayer` starts. The `internalFailure`
+from `requestToBecomeSystemPrimary()` was the daemon's `Rejecting set ASE to
+local: client is not the now-playing client`, asked once and 99ms early.
+
+**Closed.**
+
+- **Declaring a state.** `MediaSession` and `MPNowPlayingSession` never send
+  one (read). `MPNowPlayingInfoCenter.playbackState` does, and a phone drops
+  it without `com.apple.mediaremote.set-playback-state`: a public pull request
+  quotes the phone's "Ignoring setPlaybackState because application does not
+  contain entitlement", and RemotePlayerService carries that entitlement in
+  the drive. **The simulator's daemon has no such check**, so a desk test of
+  declared state passes where a phone fails.
+- **The election.** It follows the one process audiomxd calls now playing
+  (all 13 changes in the drive). A mixable session is not allowed to be it.
+  Nothing a client sends moves it.
+- **`RemoteMediaSession`.** A separate origin, shown as another device. The
+  template asks the local origin.
+- **MusicKit's side.** One player per app, made on the first connection;
+  stop, a new queue and `prepareToPlay` touch no player (read).
+- **The template's own switches.** Popping and pushing it again,
+  `nowPlayingMode`, `allowsMiniPlayer`, `updateNowPlayingButtons` and a new
+  scene connection don't resolve again (read).
+
+**The bounce** (`NowPlayingPublisher.bounce`, switch "Bounce the active player
+at handoffs", on by default, needs "Publish through MediaSession"). The one
+cause an app can produce is the middle one. So there is a second
+`MediaSession` over the same state (`NowPlayingMirror`, id `mirror`), and at
+each handoff the mirror is asked to be the app's primary session and then the
+real one again. The app's active player changes twice and ends where it was;
+the host is told to look twice and resolves to whichever client is the
+system's active one by then.
+
+- Into a song: 300ms after MusicKit reports playing (the active client
+  followed by 30ms in the drive). The host should land on MusicKit's player,
+  which reads playing.
+- Out of a song: once our session is exclusive again
+  (`reclaimExclusiveSession`), or 500ms after `AVPlayer` is running when the
+  mixable hold is off. The host should land back on ours.
+- **It has to follow the election, not lead it.** Asked while MusicKit's
+  client is still the active one, the host resolves to MusicKit's player
+  again and nothing tells it to look afterwards.
+- **It ends on the real session** because a change of active player re-runs
+  no inference (read): a player keeps the state worked out for it while it
+  was active. Left on the mirror, the car would read paused until the audio
+  next changed.
+
+Probe (`research_notes/CarPlay handoff/bounce-probe/`, two `MediaSession`s
+over looped silence, iOS 27.0 simulator):
+
+| asked | daemon |
+|---|---|
+| the session that isn't primary | `setting activePlayerClient from <A> to <B>` 1 to 5ms later, 9 of 9 |
+| while the app was the active client | `Calling PlayerPathInvalidationHandler` 4ms after each change, 5 of 5 |
+| mirror then player, back to back | **one change, left on the mirror**: the player still read primary and the framework sent nothing |
+| mirror, wait for `isApplicationPrimary` to drop, player | both changes, 7ms apart; the wait was 5 to 7ms |
+| mirror, 50ms, player | both changes |
+| a third session made for it, then player | both changes; registering it is itself a change the daemon infers for |
+
+The simulator never infers playing (`Unknown` to `Paused` and no further), has
+no car and can't run MusicKit, so the probe proves only that the two asks
+reach the daemon and invalidate a follower. **`CTUNES_DEV_BOUNCE=8`** bounces
+that many seconds after the session is made; `CTUNES_DEV_MUTE` is on this
+branch now too.
+
+**To check on the phone** (USB, DeviceHub's CarPlay screen, then
+`log collect`), in this order:
+
+1. Plex track, open Now Playing in the car, Play Next an Apple Music song,
+   let it hand over. Pass: `mediaremoted` logs two `setting activePlayerClient`
+   lines for our client and `Calling PlayerPathInvalidationHandler … 〖 LOCL ❯
+   com.colbyr.ctunes ❯ 〗` for the host, and the template shows the song
+   playing with the scrubber moving. Our line is `session bounce (MusicKit
+   running)`.
+2. Let it hand back. Pass: the same two lines after `session exclusive again`,
+   the template on the Plex track, playing, and its pause pausing the track.
+3. The 19:07 case: connect the car during a paused song, play, skip to a Plex
+   track. Pass: the template leaves the song.
+4. If 2 lands on ours reading paused, a data-source line fell between the two
+   asks: registering a throwaway session after it is the repair (the probe's
+   last row).
+5. "Bounce now" on the spike page with the car on the wrong player, to
+   separate timing from mechanism.
+
+**The fallback** (`CarPlayController.drawsNowPlaying`, switch "Draw Now
+Playing ourselves", off by default): playing from a list in the car opens a
+`CPListTemplate` with a `CPListTemplateDetailsHeader` (iOS 26.4) in the
+system template's place: cover, title, "Artist · Album", a
+`CPPlaybackConfiguration` that turns the first button into play/pause with the
+position, previous and next beside it, and Up Next as the rows. Drawn from
+`AudioPlayer`, so right for either engine. The bar's Now Playing button still
+opens the system's template. Built against the headers and never seen: whether
+the header counts on between writes is unknown, so the clock is written every
+5s of play.
 
 ## Setup it needed
 
@@ -517,6 +646,8 @@ Lock screen previous works. Not yet tested: our now-playing writes off (the car'
 it), Siri or a call during an Apple Music song, AirPods and headset buttons.
 
 ## Still to test in the car
+
+**First: the bounce**, the five checks under "To check on the phone" above.
 
 All during an Apple Music song unless said otherwise. Collect a log after
 (`--start` around the drive works hours later). DeviceHub's CarPlay screen

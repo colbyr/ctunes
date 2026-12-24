@@ -244,6 +244,9 @@ final class AudioPlayer {
             .flatMap(StreamQuality.init(rawValue:)) ?? .original
         cacheLimit = Self.storedCacheLimit
         player.actionAtItemEnd = .pause
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CTUNES_DEV_MUTE"] != nil { player.volume = 0 }
+        #endif
         observeTime()
         observeTimeControl()
         observeItemEnd()
@@ -1163,6 +1166,12 @@ final class AudioPlayer {
                 if status == .playing, self.claimsSessionOnStart {
                     self.claimsSessionOnStart = false
                     self.nowPlaying?.claim("AVPlayer running after MusicKit")
+                    // Under the mixable hold ours isn't the active client
+                    // until the session is exclusive again, and the bounce
+                    // waits for that (`reclaimExclusiveSession`).
+                    if !AppleMusicEngine.holdsMixableSession {
+                        self.nowPlaying?.bounce("AVPlayer running after MusicKit", after: .milliseconds(500))
+                    }
                 }
                 self.watchForStall(status)
                 self.watchForSilentPause(status)
@@ -1494,6 +1503,9 @@ final class AudioPlayer {
                 guard !Task.isCancelled, !appleMusic.isActive else { return }
                 if player.timeControlStatus == .playing {
                     appleMusic.log.notice("session exclusive again on attempt \(attempt), asked \(waited, privacy: .public) after the handoff, AVPlayer still playing")
+                    // Ours is the active client again and reads playing:
+                    // the car, still on MusicKit's player, is told to look.
+                    nowPlaying?.bounce("exclusive again")
                     return
                 }
                 appleMusic.log.notice("reclaim attempt \(attempt) cost the audio (status \(self.player.timeControlStatus.rawValue)), back to mixable")
@@ -1517,7 +1529,12 @@ final class AudioPlayer {
                 updateNowPlayingPlaybackState()
                 // MusicKit's own player has just become the one making
                 // sound, which is when the system moved to it.
-                if running { nowPlaying?.claim("MusicKit running") }
+                if running {
+                    nowPlaying?.claim("MusicKit running")
+                    // The active client followed MusicKit's report by 30ms
+                    // on the 12-05 drive; the car is told to look after it.
+                    nowPlaying?.bounce("MusicKit running", after: .milliseconds(300))
+                }
             case .ended:
                 appleMusic.log.notice("ended, advancing the queue")
                 currentItemEnded()

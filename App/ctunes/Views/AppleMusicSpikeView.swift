@@ -22,6 +22,8 @@ struct AppleMusicSpikeView: View {
     @State private var guardsStrayPlay = AppleMusicEngine.guardsStrayPlay
     @State private var mediaSession = NowPlayingPublisher.isOnNextLaunch
     @State private var systemPrimary = NowPlayingPublisher.asksForSystemPrimary
+    @State private var bounces = NowPlayingPublisher.bouncesAtHandoffs
+    @State private var drawsCarPage = CarPlayController.drawsNowPlaying
 
     var body: some View {
         List {
@@ -75,10 +77,17 @@ struct AppleMusicSpikeView: View {
                         .onChange(of: systemPrimary) { _, on in
                             NowPlayingPublisher.asksForSystemPrimary = on
                         }
+                    Toggle("Bounce the active player at handoffs", isOn: $bounces)
+                        .onChange(of: bounces) { _, on in
+                            NowPlayingPublisher.bouncesAtHandoffs = on
+                        }
                     if let session = nowPlaying.session {
                         LabeledContent("App primary", value: session.isApplicationPrimary ? "yes" : "no")
                         LabeledContent("System primary", value: session.isSystemPrimary ? "yes" : "no")
                         Button("Ask now") { nowPlaying.claim("spike page") }
+                        if nowPlaying.mirror != nil {
+                            Button("Bounce now") { nowPlaying.bounce("spike page") }
+                        }
                     } else {
                         LabeledContent("Session", value: "none until a queue plays")
                     }
@@ -86,7 +95,17 @@ struct AppleMusicSpikeView: View {
             } header: {
                 Text("Now Playing session (iOS 27)")
             } footer: {
-                Text("One session for both engines, with a declared play state, in place of the lock screen info and remote commands. Read at launch: quit and reopen after changing it. \"We write lock screen info\" does nothing under it. Logs: category AppleMusic, lines starting \"session\".")
+                Text("One session for both engines, with a declared play state, in place of the lock screen info and remote commands. Read at launch: quit and reopen after changing it. \"We write lock screen info\" does nothing under it. The bounce makes a second player of ours the active one and then the first again, which is what tells the car to pick its player again; it is read when a queue starts. Logs: category AppleMusic, lines starting \"session\".")
+            }
+            Section {
+                Toggle("Draw Now Playing ourselves", isOn: $drawsCarPage)
+                    .onChange(of: drawsCarPage) { _, on in
+                        CarPlayController.drawsNowPlaying = on
+                    }
+            } header: {
+                Text("In the car")
+            } footer: {
+                Text("The fallback. Playing from a list in the car opens a page of ours (cover, names, play/pause, Up Next) where the system's Now Playing would open. It is drawn from our own player, so it is right for either engine. The bar's Now Playing button still opens the system's. Takes effect the next time something is played from the car.")
             }
             Section {
                 TextField("Search Apple Music", text: $query)

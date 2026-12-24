@@ -1,4 +1,5 @@
 import CarPlay
+import CoreMedia
 import Observation
 import PlexKit
 import SwiftUI
@@ -45,6 +46,12 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     private var loadedGeneration: Int?
     private var loading: Task<Void, Never>?
     private var observers: [Task<Void, Never>] = []
+
+    /// SPIKE: the Now Playing page we draw (`drawsNowPlaying`), its
+    /// header, and the cover the header shows with the thumb it is for.
+    private var playingPage: CPListTemplate?
+    private var playingHeader: CPListTemplateDetailsHeader?
+    private var playingArt: (thumb: String?, image: UIImage)?
 
     /// What the root should be for the model's state. A message is a list
     /// with nothing in it but the empty-view text (and a "Try again" row
@@ -488,7 +495,146 @@ final class CarPlayController: NSObject, CPNowPlayingTemplateObserver {
     }
 
     private func showNowPlaying() {
-        show(CPNowPlayingTemplate.shared)
+        if Self.drawsNowPlaying {
+            showPlayingPage()
+        } else {
+            show(CPNowPlayingTemplate.shared)
+        }
+    }
+
+    // MARK: - SPIKE: a Now Playing page we draw
+
+    /// SPIKE (COL-117): whether Now Playing in the car is a list of ours
+    /// and not the system's template. The system's template settles on
+    /// one of the app's two players and reads the other engine's tracks
+    /// as paused, or restarts the last Apple Music song. This page is
+    /// drawn from `AudioPlayer`, so it is right for either engine: the
+    /// cover, the names and play/pause in a details header (iOS 26.4),
+    /// Up Next as the rows. A fallback, not the fix: the bar's own Now
+    /// Playing button still opens the system's template, and nothing here
+    /// has been seen on a car's screen.
+    static var drawsNowPlaying: Bool {
+        get { UserDefaults.standard.bool(forKey: "amSpike.carPage") }
+        set { UserDefaults.standard.set(newValue, forKey: "amSpike.carPage") }
+    }
+
+    private func showPlayingPage() {
+        if playingPage == nil {
+            let page = CPListTemplate(title: "Now Playing", listHeader: nil, sections: [], assistantCellConfiguration: nil)
+            page.emptyViewTitleVariants = ["Nothing up next"]
+            playingPage = page
+            followPlayingPage()
+        }
+        refreshPlayingPage()
+        if let playingPage { show(playingPage) }
+    }
+
+    /// The header and the rows, from the player as it is now.
+    private func refreshPlayingPage() {
+        guard let page = playingPage else { return }
+        guard let track = player.currentTrack else {
+            page.listHeader = nil
+            page.updateSections([])
+            return
+        }
+        let header = playingHeader ?? makePlayingHeader()
+        playingHeader = header
+        header.title = track.title
+        header.subtitle = [track.grandparentTitle, track.parentTitle].compactMap { $0 }.joined(separator: " · ")
+        refreshPlayingClock()
+        if playingArt?.thumb != track.thumb {
+            let placeholder = glyphTile("music.note", color: .mix)
+            playingArt = (track.thumb, placeholder)
+            header.thumbnail = CPThumbnailImage(image: placeholder)
+            loadPlayingArt(track.thumb)
+        }
+        if page.listHeader !== header { page.listHeader = header }
+
+        let entries = Array(player.upcoming.prefix(Int(CPListTemplate.maximumItemCount)))
+        let items = entries.map { entry in
+            let item = CPListItem(text: entry.item.title, detailText: entry.item.grandparentTitle)
+            item.handler = { [weak self] _, completion in
+                self?.player.jump(to: entry)
+                completion()
+            }
+            loadArtwork(entry.item.thumb, into: item)
+            return item
+        }
+        page.updateSections(items.isEmpty ? [] : [CPListSection(items: items, header: "Up Next", sectionIndexTitle: nil)])
+    }
+
+    /// Play/pause, the position and the length. Written on every change
+    /// and every few seconds of play: whether the header counts on by
+    /// itself between writes has not been seen.
+    private func refreshPlayingClock() {
+        playingHeader?.playbackConfiguration = CPPlaybackConfiguration(
+            preferredPresentation: .none,
+            playbackAction: player.isPlaying ? .pause : .play,
+            elapsedTime: CMTime(seconds: player.currentTime, preferredTimescale: 600),
+            duration: CMTime(seconds: max(player.duration, 0), preferredTimescale: 600)
+        )
+    }
+
+    /// The first button is the one the playback configuration redraws as
+    /// play/pause; a press still comes to its handler.
+    private func makePlayingHeader() -> CPListTemplateDetailsHeader {
+        func button(_ symbol: String, _ action: @escaping @MainActor (AudioPlayer) -> Void) -> CPButton {
+            CPButton(image: UIImage(systemName: symbol) ?? UIImage()) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    action(self.player)
+                }
+            }
+        }
+        let buttons = [
+            button("playpause.fill") { $0.togglePlayPause() },
+            button("backward.end.fill") { $0.previous() },
+            button("forward.end.fill") { $0.next() },
+        ]
+        let header = CPListTemplateDetailsHeader(
+            thumbnail: CPThumbnailImage(image: glyphTile("music.note", color: .mix)),
+            title: nil,
+            subtitle: nil,
+            actionButtons: Array(buttons.prefix(CPListTemplateDetailsHeader.maximumActionButtonCount))
+        )
+        header.wantsAdaptiveBackgroundStyle = true
+        return header
+    }
+
+    private func loadPlayingArt(_ thumb: String?) {
+        guard let library = model.library, let url = library.artworkURL(thumb, size: 900) else { return }
+        Task { @MainActor [weak self] in
+            guard let image = await ImageLoader.shared.image(for: url) else { return }
+            // The queue moved on while the cover was loading.
+            guard let self, self.playingArt?.thumb == thumb else { return }
+            self.playingArt = (thumb, image)
+            self.playingHeader?.thumbnail = CPThumbnailImage(image: image)
+        }
+    }
+
+    /// Redraws the page when the track, the transport or the queue
+    /// changes, and keeps its clock while it is on screen.
+    private func followPlayingPage() {
+        let player = player
+        observers.append(Task { @MainActor [weak self] in
+            let changes = Observations {
+                (track: player.currentTrack?.id, playing: player.isPlaying, running: player.playerIsRunning, upcoming: player.upcoming.count)
+            }
+            for await _ in changes {
+                guard let self else { return }
+                self.refreshPlayingPage()
+            }
+        })
+        observers.append(Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self else { return }
+                guard self.player.isPlaying, let page = self.playingPage,
+                      self.interface.templates.contains(where: { $0 === page })
+                else { continue }
+                self.refreshPlayingClock()
+            }
+        })
     }
 
     /// Now Playing and the favorites are one template each: pushing one
