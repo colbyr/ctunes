@@ -1,0 +1,531 @@
+Desk run 2026-12-23 23:38, iPhone on iOS 27.3.1 (24C101), USB, Device Hub's CarPlay screen. Bounce: one turn, early (a spare registered after the ask returned).
+OURS = com.colbyr.ctunes ❯ player, MIRROR = ❯ mirror, SPARE = ❯ spare, MUSICKIT = com.apple.MediaPlayer.RemotePlayerService/com.colbyr.ctunes ❯ com.colbyr.ctunes.
+Lines: our handoffs and bounces; mediaremoted's isPlaying, inferred state and active player path; what CarPlayTemplateUIHost was told and read;
+SCREEN = what the host drew, from its own lines (`Showing play button`, `Showing pause button`, `Loading artwork … for snapshot: <title>`), on change only;
+audiomxd = the audio daemon's now-playing app and each process starting and stopping playing. Titles are replaced: PLEX A–C are Plex tracks, AM A–B Apple Music songs.
+
+23:38:02.500 mediaremoted Set: OURS setting inferred playback state from <Unknown> to <Paused>
+23:38:02.502 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:38:02.503 mediaremoted Set: MIRROR setting inferred playback state from <Unknown> to <Paused>
+23:38:02.515 CarPlayTemplateUIHost Response: playbackState returned <Paused> for OURS
+23:38:02.745 SCREEN title PLEX A
+23:38:02.759 audiomxd ours [NonMixable] starting playing
+23:38:02.761 audiomxd now-playing app: RemotePlayerService to ours
+23:38:03.078 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:38:03.078 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:38:03.247 mediaremoted activePlayerPath changed from <(null)> to <OURS>
+23:38:17.480 SCREEN PLAY glyph (reads paused)
+23:38:17.526 SCREEN PAUSE glyph (reads playing)
+23:38:29.968 ctunes handoff → MusicKit (from AVPlayer)
+23:38:29.970 audiomxd ours [NonMixable] stopping playing
+23:38:29.972 ctunes load AM A autoPlay=true startAt=0.0
+23:38:30.022 audiomxd now-playing app: ours to RemotePlayerService
+23:38:30.023 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:38:30.023 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:38:30.024 mediaremoted activePlayerPath changed from <OURS> to <(null)>
+23:38:30.043 SCREEN title AM A
+23:38:30.045 SCREEN PLAY glyph (reads paused)
+23:38:30.099 mediaremoted Set: MUSICKIT setting inferred playback state from <Unknown> to <Paused>
+23:38:30.099 mediaremoted activePlayerPath changed from <(null)> to <MUSICKIT>
+23:38:30.148 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:38:30.156 CarPlayTemplateUIHost Response: playbackState returned <Paused> for MUSICKIT
+23:38:30.518 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:38:30.524 SCREEN PAUSE glyph (reads playing)
+23:38:30.560 audiomxd RemotePlayerService [NonMixable] starting playing
+23:38:30.605 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:38:30.607 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 290.8s, 0.635217667 seconds since load
+23:38:30.698 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:38:30.701 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:38:30.705 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:38:30.853 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 1.875e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:38:31.016 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:38:31.019 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:38:31.021 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:38:31.171 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.006130541 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:39:18.348 ctunes end: taken at 290.67s / 290.79s, before MusicKit rolls into the padding
+23:39:18.354 ctunes handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+23:39:18.357 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:39:18.384 audiomxd ours [Mixable] starting playing
+23:39:18.400 SCREEN PLAY glyph (reads paused)
+23:39:18.419 audiomxd our player IsPlayingOutput = YES
+23:39:18.457 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:39:18.709 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:39:18.796 audiomxd now-playing app: RemotePlayerService to ours
+23:39:18.806 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:39:18.806 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:39:18.806 mediaremoted activePlayerPath changed from <MUSICKIT> to <OURS>
+23:39:18.940 audiomxd our player IsPlayingOutput = NO
+23:39:19.060 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:19.064 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:39:19.065 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:39:19.065 mediaremoted Set: MIRROR setting inferred playback state from <Paused> to <Playing>
+23:39:19.065 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MIRROR
+23:39:19.065 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:19.068 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MIRROR
+23:39:19.071 mediaremoted activePlayerPath changed from <OURS> to <MIRROR>
+23:39:19.073 SCREEN title PLEX B
+23:39:19.075 SCREEN PAUSE glyph (reads playing)
+23:39:19.218 ctunes session bounce (exclusive asked) steps=[to the mirror, landed after 1.875e-06 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=false systemPrimary=false mirror leads systemPrimary=true
+23:39:19.599 ctunes session exclusive again on attempt 1, asked 0.371715583 seconds after the handoff, AVPlayer still playing
+23:39:19.605 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:19.610 mediaremoted activePlayerPath changed from <MIRROR> to <OURS>
+23:39:19.611 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:39:19.611 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:39:19.611 mediaremoted Set: MIRROR setting inferred playback state from <Playing> to <Paused>
+23:39:19.611 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MIRROR
+23:39:19.611 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:19.619 CarPlayTemplateUIHost Response: playbackState returned <Playing> for OURS
+23:39:19.762 ctunes session bounce (exclusive again) steps=[to the player, landed after 0.006800416 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=true systemPrimary=true
+23:39:26.771 ctunes handoff → MusicKit (from AVPlayer)
+23:39:26.771 ctunes load AM A autoPlay=true startAt=0.0
+23:39:26.772 audiomxd ours [NonMixable] stopping playing
+23:39:26.805 audiomxd now-playing app: ours to RemotePlayerService
+23:39:26.806 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:39:26.806 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:39:26.807 mediaremoted activePlayerPath changed from <OURS> to <MUSICKIT>
+23:39:26.830 SCREEN PLAY glyph (reads paused)
+23:39:26.840 SCREEN title AM A
+23:39:26.960 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:39:26.991 audiomxd RemotePlayerService [NonMixable] starting playing
+23:39:27.009 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 290.8s, 0.238080042 seconds since load
+23:39:27.082 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:39:27.106 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:27.111 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:27.119 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:39:27.149 SCREEN PAUSE glyph (reads playing)
+23:39:27.255 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 2.375e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:39:27.414 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:27.416 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:39:27.420 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:27.571 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.00606625 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:39:30.500 ctunes handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+23:39:30.506 ctunes idle: MusicKit nil → playing at 0.00s, position 0 of 3
+23:39:30.506 ctunes guard: MusicKit playing 0.006468833 seconds after the stop (ours, landing late), pausing it
+23:39:30.513 audiomxd ours [Mixable] starting playing
+23:39:30.557 ctunes guard: MusicKit playing 0.057233333 seconds after the stop (ours, landing late), pausing it
+23:39:30.557 ctunes guard: MusicKit playing 0.057359458 seconds after the stop (ours, landing late), pausing it
+23:39:30.636 audiomxd our player IsPlayingOutput = YES
+23:39:30.702 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:39:30.712 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:39:30.714 SCREEN PLAY glyph (reads paused)
+23:39:30.964 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:39:30.971 audiomxd now-playing app: RemotePlayerService to ours
+23:39:30.980 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:39:30.980 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:39:30.980 mediaremoted activePlayerPath changed from <MUSICKIT> to <OURS>
+23:39:31.138 audiomxd our player IsPlayingOutput = NO
+23:39:31.246 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:31.251 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:39:31.252 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:39:31.252 CarPlayTemplateUIHost Response: playbackState returned <Paused> for MIRROR
+23:39:31.254 mediaremoted Set: MIRROR setting inferred playback state from <Paused> to <Playing>
+23:39:31.254 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MIRROR
+23:39:31.254 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:31.256 mediaremoted activePlayerPath changed from <OURS> to <MIRROR>
+23:39:31.266 SCREEN title PLEX A
+23:39:31.281 SCREEN PAUSE glyph (reads playing)
+23:39:31.404 ctunes session bounce (exclusive asked) steps=[to the mirror, landed after 2.208e-06 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=false systemPrimary=false mirror leads systemPrimary=true
+23:39:31.818 ctunes session exclusive again on attempt 1, asked 0.414736667 seconds after the handoff, AVPlayer still playing
+23:39:31.823 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:31.828 mediaremoted activePlayerPath changed from <MIRROR> to <OURS>
+23:39:31.835 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:39:31.835 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:39:31.835 mediaremoted Set: MIRROR setting inferred playback state from <Playing> to <Paused>
+23:39:31.836 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MIRROR
+23:39:31.836 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:31.854 CarPlayTemplateUIHost Response: playbackState returned <Playing> for OURS
+23:39:31.986 ctunes session bounce (exclusive again) steps=[to the player, landed after 0.010001333 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=true systemPrimary=true
+23:39:33.971 ctunes handoff → MusicKit (from AVPlayer)
+23:39:33.972 ctunes load AM A autoPlay=true startAt=0.0
+23:39:33.973 audiomxd ours [NonMixable] stopping playing
+23:39:34.014 audiomxd now-playing app: ours to RemotePlayerService
+23:39:34.016 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:39:34.016 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:39:34.018 mediaremoted activePlayerPath changed from <OURS> to <MUSICKIT>
+23:39:34.041 SCREEN title AM A
+23:39:34.043 SCREEN PLAY glyph (reads paused)
+23:39:34.132 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:39:34.156 audiomxd RemotePlayerService [NonMixable] starting playing
+23:39:34.198 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.03s / 290.8s, 0.225727583 seconds since load
+23:39:34.222 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:39:34.286 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:34.287 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:34.289 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:39:34.298 SCREEN PAUSE glyph (reads playing)
+23:39:34.442 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 2.667e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:39:34.609 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:34.614 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:39:34.617 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:34.773 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.007614459 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:39:36.045 ctunes handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+23:39:36.057 audiomxd ours [Mixable] starting playing
+23:39:36.076 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:39:36.114 SCREEN PLAY glyph (reads paused)
+23:39:36.167 audiomxd our player IsPlayingOutput = YES
+23:39:36.216 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:39:36.467 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:39:36.503 audiomxd now-playing app: RemotePlayerService to ours
+23:39:36.512 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:39:36.512 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:39:36.513 mediaremoted activePlayerPath changed from <MUSICKIT> to <OURS>
+23:39:36.682 audiomxd our player IsPlayingOutput = NO
+23:39:36.795 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:36.804 CarPlayTemplateUIHost Response: playbackState returned <Paused> for MIRROR
+23:39:36.805 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:39:36.805 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:39:36.805 mediaremoted Set: MIRROR setting inferred playback state from <Paused> to <Playing>
+23:39:36.805 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MIRROR
+23:39:36.805 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:36.806 mediaremoted activePlayerPath changed from <OURS> to <MIRROR>
+23:39:36.832 SCREEN title PLEX B
+23:39:36.848 SCREEN PAUSE glyph (reads playing)
+23:39:36.951 ctunes session bounce (exclusive asked) steps=[to the mirror, landed after 6.042e-06 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=false systemPrimary=false mirror leads systemPrimary=true
+23:39:37.358 ctunes session exclusive again on attempt 1, asked 0.410010834 seconds after the handoff, AVPlayer still playing
+23:39:37.361 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:37.370 CarPlayTemplateUIHost Response: playbackState returned <Paused> for OURS
+23:39:37.378 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:39:37.378 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:39:37.378 mediaremoted Set: MIRROR setting inferred playback state from <Playing> to <Paused>
+23:39:37.379 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MIRROR
+23:39:37.379 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:37.379 SCREEN PLAY glyph (reads paused)
+23:39:37.398 mediaremoted activePlayerPath changed from <MIRROR> to <OURS>
+23:39:37.406 SCREEN PAUSE glyph (reads playing)
+23:39:37.519 ctunes session bounce (exclusive again) steps=[to the player, landed after 0.006664875 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=true systemPrimary=true
+23:39:40.504 ctunes handoff → MusicKit (from AVPlayer)
+23:39:40.505 ctunes load AM A autoPlay=true startAt=0.0
+23:39:40.505 audiomxd ours [NonMixable] stopping playing
+23:39:40.539 audiomxd now-playing app: ours to RemotePlayerService
+23:39:40.540 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:39:40.540 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:39:40.541 mediaremoted activePlayerPath changed from <OURS> to <MUSICKIT>
+23:39:40.572 SCREEN title AM A
+23:39:40.574 SCREEN PLAY glyph (reads paused)
+23:39:40.682 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:39:40.712 audiomxd RemotePlayerService [NonMixable] starting playing
+23:39:40.753 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 290.8s, 0.247844125 seconds since load
+23:39:40.756 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:39:40.841 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:40.843 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:40.846 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:39:40.867 SCREEN PAUSE glyph (reads playing)
+23:39:40.994 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 3.166e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:39:41.167 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:41.171 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:39:41.173 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:41.332 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.006112791 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:39:47.550 ctunes handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+23:39:47.564 audiomxd ours [Mixable] starting playing
+23:39:47.599 ctunes idle: MusicKit nil → playing at 0.00s, position 0 of 3
+23:39:47.599 ctunes guard: MusicKit playing 0.048822583 seconds after the stop (ours, landing late), pausing it
+23:39:47.688 audiomxd our player IsPlayingOutput = YES
+23:39:47.729 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:39:47.735 audiomxd RemotePlayerService [NonMixable] starting playing
+23:39:47.763 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:39:47.772 SCREEN PLAY glyph (reads paused)
+23:39:47.773 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:39:48.005 audiomxd now-playing app: RemotePlayerService to ours
+23:39:48.016 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:39:48.016 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:39:48.016 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:39:48.016 mediaremoted activePlayerPath changed from <MUSICKIT> to <OURS>
+23:39:48.181 audiomxd our player IsPlayingOutput = NO
+23:39:48.300 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:48.305 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:39:48.305 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:39:48.305 mediaremoted Set: MIRROR setting inferred playback state from <Paused> to <Playing>
+23:39:48.305 CarPlayTemplateUIHost Response: playbackState returned <Paused> for MIRROR
+23:39:48.305 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MIRROR
+23:39:48.305 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:48.307 mediaremoted activePlayerPath changed from <OURS> to <MIRROR>
+23:39:48.314 SCREEN title PLEX A
+23:39:48.345 SCREEN PAUSE glyph (reads playing)
+23:39:48.456 ctunes session bounce (exclusive asked) steps=[to the mirror, landed after 1.833e-06 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=false systemPrimary=false mirror leads systemPrimary=true
+23:39:48.859 ctunes session exclusive again on attempt 1, asked 0.408110458 seconds after the handoff, AVPlayer still playing
+23:39:48.862 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:39:48.865 CarPlayTemplateUIHost Response: playbackState returned <Paused> for OURS
+23:39:48.868 mediaremoted activePlayerPath changed from <MIRROR> to <OURS>
+23:39:48.875 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:39:48.875 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:39:48.875 mediaremoted Set: MIRROR setting inferred playback state from <Playing> to <Paused>
+23:39:48.875 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MIRROR
+23:39:48.875 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:39:48.897 SCREEN PLAY glyph (reads paused)
+23:39:48.909 SCREEN PAUSE glyph (reads playing)
+23:39:49.023 ctunes session bounce (exclusive again) steps=[to the player, landed after 0.008917041 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=true systemPrimary=true
+23:39:59.829 ctunes handoff → MusicKit (from AVPlayer)
+23:39:59.830 ctunes load AM A autoPlay=true startAt=0.0
+23:39:59.857 audiomxd ours [NonMixable] stopping playing
+23:39:59.880 audiomxd now-playing app: ours to RemotePlayerService
+23:39:59.881 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:39:59.881 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:39:59.882 mediaremoted activePlayerPath changed from <OURS> to <MUSICKIT>
+23:39:59.903 SCREEN title AM A
+23:39:59.909 SCREEN PLAY glyph (reads paused)
+23:39:59.994 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:40:00.037 audiomxd RemotePlayerService [NonMixable] starting playing
+23:40:00.054 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 290.8s, 0.224570542 seconds since load
+23:40:00.064 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:40:00.140 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:00.141 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:00.144 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:40:00.156 SCREEN PAUSE glyph (reads playing)
+23:40:00.293 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 3e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:40:00.472 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:00.473 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:40:00.475 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:00.628 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.007571 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:40:20.444 ctunes end: taken at 290.48s / 290.79s, before MusicKit rolls into the padding
+23:40:20.448 ctunes handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+23:40:20.453 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:40:20.465 audiomxd ours [Mixable] starting playing
+23:40:20.509 SCREEN PLAY glyph (reads paused)
+23:40:20.558 audiomxd our player IsPlayingOutput = YES
+23:40:20.605 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:40:20.857 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:40:20.895 audiomxd now-playing app: RemotePlayerService to ours
+23:40:20.906 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:40:20.906 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:40:20.906 mediaremoted activePlayerPath changed from <MUSICKIT> to <OURS>
+23:40:21.073 audiomxd our player IsPlayingOutput = NO
+23:40:21.190 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:21.197 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:40:21.197 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:40:21.197 mediaremoted Set: MIRROR setting inferred playback state from <Paused> to <Playing>
+23:40:21.198 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MIRROR
+23:40:21.198 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:21.210 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MIRROR
+23:40:21.212 SCREEN title PLEX B
+23:40:21.215 SCREEN PAUSE glyph (reads playing)
+23:40:21.228 mediaremoted activePlayerPath changed from <OURS> to <MIRROR>
+23:40:21.343 ctunes session bounce (exclusive asked) steps=[to the mirror, landed after 1.875e-06 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=false systemPrimary=false mirror leads systemPrimary=true
+23:40:21.740 ctunes session exclusive again on attempt 1, asked 0.423987417 seconds after the handoff, AVPlayer still playing
+23:40:21.742 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:21.744 CarPlayTemplateUIHost Response: playbackState returned <Paused> for OURS
+23:40:21.746 mediaremoted activePlayerPath changed from <MIRROR> to <OURS>
+23:40:21.751 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:40:21.751 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:40:21.751 mediaremoted Set: MIRROR setting inferred playback state from <Playing> to <Paused>
+23:40:21.751 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MIRROR
+23:40:21.751 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:21.762 SCREEN PLAY glyph (reads paused)
+23:40:21.779 SCREEN PAUSE glyph (reads playing)
+23:40:21.903 ctunes session bounce (exclusive again) steps=[to the player, landed after 0.007076833 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=true systemPrimary=true
+23:40:43.058 ctunes handoff → MusicKit (from AVPlayer)
+23:40:43.059 ctunes load AM A autoPlay=true startAt=0.0
+23:40:43.059 audiomxd ours [NonMixable] stopping playing
+23:40:43.097 audiomxd now-playing app: ours to RemotePlayerService
+23:40:43.098 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:40:43.098 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:40:43.099 mediaremoted activePlayerPath changed from <OURS> to <MUSICKIT>
+23:40:43.114 SCREEN PLAY glyph (reads paused)
+23:40:43.127 SCREEN title AM A
+23:40:43.336 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:40:43.377 audiomxd RemotePlayerService [NonMixable] starting playing
+23:40:43.390 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:40:43.394 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 290.8s, 0.335131292 seconds since load
+23:40:43.480 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:43.481 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:43.485 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:40:43.496 SCREEN PAUSE glyph (reads playing)
+23:40:43.634 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 3.625e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:40:43.809 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:43.810 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:40:43.815 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:43.966 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.00581825 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:40:45.226 ctunes handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+23:40:45.229 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:40:45.237 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:40:45.278 SCREEN PLAY glyph (reads paused)
+23:40:45.287 audiomxd ours [Mixable] starting playing
+23:40:45.407 audiomxd our player IsPlayingOutput = YES
+23:40:45.481 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:40:45.792 audiomxd now-playing app: RemotePlayerService to ours
+23:40:45.808 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:40:45.809 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:40:45.809 mediaremoted activePlayerPath changed from <MUSICKIT> to <OURS>
+23:40:45.861 audiomxd our player IsPlayingOutput = NO
+23:40:45.959 mediaremoted activePlayerPath changed from <OURS> to <MIRROR>
+23:40:45.961 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:45.962 CarPlayTemplateUIHost Response: playbackState returned <Paused> for MIRROR
+23:40:45.969 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:40:45.969 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:40:45.969 mediaremoted Set: MIRROR setting inferred playback state from <Paused> to <Playing>
+23:40:45.969 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MIRROR
+23:40:45.969 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:45.973 SCREEN title PLEX A
+23:40:45.994 SCREEN PAUSE glyph (reads playing)
+23:40:46.113 ctunes session bounce (exclusive asked) steps=[to the mirror, landed after 2e-06 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=false systemPrimary=false mirror leads systemPrimary=true
+23:40:46.519 ctunes session exclusive again on attempt 1, asked 0.510131875 seconds after the handoff, AVPlayer still playing
+23:40:46.521 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:46.530 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:40:46.530 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:40:46.530 mediaremoted Set: MIRROR setting inferred playback state from <Playing> to <Paused>
+23:40:46.530 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MIRROR
+23:40:46.530 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:46.541 mediaremoted activePlayerPath changed from <MIRROR> to <OURS>
+23:40:46.541 CarPlayTemplateUIHost Response: playbackState returned <Playing> for OURS
+23:40:46.679 ctunes session bounce (exclusive again) steps=[to the player, landed after 0.006074125 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=true systemPrimary=true
+23:40:54.660 ctunes handoff → MusicKit (from AVPlayer)
+23:40:54.661 ctunes load AM A autoPlay=true startAt=0.0
+23:40:54.662 audiomxd ours [NonMixable] stopping playing
+23:40:54.741 audiomxd now-playing app: ours to RemotePlayerService
+23:40:54.744 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:40:54.745 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:40:54.746 mediaremoted activePlayerPath changed from <OURS> to <MUSICKIT>
+23:40:54.789 SCREEN title AM A
+23:40:54.798 SCREEN PLAY glyph (reads paused)
+23:40:54.899 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:40:54.944 audiomxd RemotePlayerService [NonMixable] starting playing
+23:40:54.972 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 290.8s, 0.311451292 seconds since load
+23:40:54.992 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:40:55.061 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:55.061 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:55.066 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:40:55.076 SCREEN PAUSE glyph (reads playing)
+23:40:55.214 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 2.875e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:40:55.381 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:40:55.386 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:40:55.389 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:40:55.536 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.006101666 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:41:11.218 ctunes end: taken at 290.66s / 290.79s, before MusicKit rolls into the padding
+23:41:11.222 ctunes handoff → MusicKit (from nothing)
+23:41:11.222 ctunes load AM B autoPlay=true startAt=0.0
+23:41:11.226 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:41:11.228 ctunes status nil → playing at 290.67s / 247.9s, 0.005559916 seconds since load
+23:41:11.272 SCREEN PLAY glyph (reads paused)
+23:41:11.285 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:41:11.338 SCREEN title AM B
+23:41:11.457 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:41:11.464 audiomxd RemotePlayerService [NonMixable] starting playing
+23:41:11.488 SCREEN PAUSE glyph (reads playing)
+23:41:11.493 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 247.9s, 0.270952666 seconds since load
+23:41:11.577 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:11.577 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:11.578 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:11.737 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 5.333e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:41:11.904 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:11.906 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:11.911 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:12.069 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.006643625 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:41:17.512 ctunes handoff → MusicKit (from nothing)
+23:41:17.512 ctunes load AM A autoPlay=true startAt=0.0
+23:41:17.544 ctunes status nil → playing at 0.67s / 290.8s, 0.032630916 seconds since load
+23:41:17.549 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:41:17.553 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:41:17.584 SCREEN PLAY glyph (reads paused)
+23:41:17.756 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:41:17.761 audiomxd RemotePlayerService [NonMixable] starting playing
+23:41:17.781 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.01s / 290.8s, 0.269609458 seconds since load
+23:41:17.865 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:17.869 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:18.022 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 2.917e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:41:18.081 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:18.090 SCREEN title AM A
+23:41:18.094 SCREEN PAUSE glyph (reads playing)
+23:41:18.201 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:18.203 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:18.206 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:18.360 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.006826459 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:41:29.281 ctunes end: taken at 290.48s / 290.79s, before MusicKit rolls into the padding
+23:41:29.285 ctunes handoff → MusicKit (from nothing)
+23:41:29.286 ctunes load AM B autoPlay=true startAt=0.0
+23:41:29.287 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:41:29.291 ctunes status nil → playing at 290.49s / 247.9s, 0.005686625 seconds since load
+23:41:29.336 SCREEN PLAY glyph (reads paused)
+23:41:29.347 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:41:29.380 SCREEN title AM B
+23:41:29.491 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:41:29.498 audiomxd RemotePlayerService [NonMixable] starting playing
+23:41:29.519 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 247.9s, 0.233266959 seconds since load
+23:41:29.607 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:29.608 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:29.609 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:29.759 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 5.375e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:41:29.926 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:29.928 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:29.932 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:29.945 SCREEN PAUSE glyph (reads playing)
+23:41:30.092 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.006512 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:41:35.635 ctunes handoff → MusicKit (from nothing)
+23:41:35.635 ctunes load AM A autoPlay=true startAt=0.0
+23:41:35.641 ctunes status nil → playing at 0.00s / 290.8s, 0.005394708 seconds since load
+23:41:35.835 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:41:35.840 audiomxd RemotePlayerService [NonMixable] starting playing
+23:41:35.870 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:41:35.880 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:41:36.133 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:41:36.259 SCREEN title AM A
+23:41:36.264 SCREEN PLAY glyph (reads paused)
+23:41:36.436 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:41:36.440 audiomxd RemotePlayerService [NonMixable] starting playing
+23:41:36.459 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:41:36.459 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 290.8s, 0.823773458 seconds since load
+23:41:36.469 SCREEN PAUSE glyph (reads playing)
+23:41:36.541 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:36.544 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:36.547 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:36.697 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 2.042e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:41:36.863 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:36.871 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:36.872 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:37.030 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.005617917 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:41:39.132 ctunes handoff → MusicKit (from nothing)
+23:41:39.132 ctunes load AM B autoPlay=true startAt=0.0
+23:41:39.139 ctunes status nil → playing at 0.00s / 247.9s, 0.006971208 seconds since load
+23:41:39.354 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:41:39.365 SCREEN PLAY glyph (reads paused)
+23:41:39.366 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:41:39.412 SCREEN title AM B
+23:41:39.617 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:41:39.937 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MUSICKIT
+23:41:39.942 audiomxd RemotePlayerService [NonMixable] starting playing
+23:41:39.958 mediaremoted Set: MUSICKIT setting inferred playback state from <Paused> to <Playing>
+23:41:39.960 SCREEN PAUSE glyph (reads playing)
+23:41:39.964 ctunes status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 247.9s, 0.831945042 seconds since load
+23:41:40.049 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:40.050 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:40.055 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:40.203 ctunes session bounce (MusicKit running) steps=[to the mirror, landed after 2.125e-06 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=false systemPrimary=true mirror leads systemPrimary=false
+23:41:40.367 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:41:40.370 CarPlayTemplateUIHost Response: playbackState returned <Playing> for MUSICKIT
+23:41:40.373 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:41:40.528 ctunes session bounce (MusicKit running) steps=[to the player, landed after 0.006127708 seconds, spare registered and dropped] MusicKit active=true → applicationPrimary=true systemPrimary=true
+23:42:04.615 ctunes end: taken at 247.80s / 247.95s, before MusicKit rolls into the padding
+23:42:04.620 ctunes handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+23:42:04.621 ctunes load item local(192k) autoPlay=true retry=0
+23:42:04.627 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MUSICKIT
+23:42:04.649 audiomxd ours [Mixable] starting playing
+23:42:04.673 SCREEN PLAY glyph (reads paused)
+23:42:04.693 audiomxd RemotePlayerService [NonMixable] stopping playing
+23:42:04.710 ctunes timeControlStatus playing waiting=-
+23:42:04.717 audiomxd our player IsPlayingOutput = YES
+23:42:04.822 audiomxd our player IsPlayingOutput = NO
+23:42:04.823 audiomxd our player IsPlayingOutput = YES
+23:42:04.945 mediaremoted Set: MUSICKIT setting inferred playback state from <Playing> to <Paused>
+23:42:05.046 audiomxd now-playing app: RemotePlayerService to ours
+23:42:05.059 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:42:05.059 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:42:05.060 mediaremoted activePlayerPath changed from <MUSICKIT> to <OURS>
+23:42:05.100 audiomxd our player IsPlayingOutput = NO
+23:42:05.213 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:42:05.215 CarPlayTemplateUIHost Response: playbackState returned <Paused> for MIRROR
+23:42:05.215 mediaremoted Set: OURS setting inferred playback state from <Playing> to <Paused>
+23:42:05.215 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for OURS
+23:42:05.215 mediaremoted Set: MIRROR setting inferred playback state from <Paused> to <Playing>
+23:42:05.215 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for MIRROR
+23:42:05.215 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:42:05.227 SCREEN title PLEX C
+23:42:05.232 mediaremoted activePlayerPath changed from <OURS> to <MIRROR>
+23:42:05.248 SCREEN PAUSE glyph (reads playing)
+23:42:05.366 ctunes session bounce (exclusive asked) steps=[to the mirror, landed after 2.625e-06 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=false systemPrimary=false mirror leads systemPrimary=true
+23:42:05.762 ctunes session exclusive again on attempt 1, asked 0.41816775 seconds after the handoff, AVPlayer still playing
+23:42:05.770 CarPlayTemplateUIHost Calling Invalidation for 〖bundle, no player〗
+23:42:05.770 mediaremoted activePlayerPath changed from <MIRROR> to <OURS>
+23:42:05.781 mediaremoted Set: OURS setting inferred playback state from <Paused> to <Playing>
+23:42:05.781 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for OURS
+23:42:05.781 mediaremoted Set: MIRROR setting inferred playback state from <Playing> to <Paused>
+23:42:05.781 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for MIRROR
+23:42:05.781 mediaremoted Set: SPARE setting inferred playback state from <Unknown> to <Paused>
+23:42:05.809 CarPlayTemplateUIHost Response: playbackState returned <Playing> for OURS
+23:42:05.932 ctunes session bounce (exclusive again) steps=[to the player, landed after 0.006616709 seconds, spare registered and dropped] MusicKit active=false → applicationPrimary=true systemPrimary=true

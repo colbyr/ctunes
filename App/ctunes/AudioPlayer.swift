@@ -204,6 +204,15 @@ final class AudioPlayer {
     /// waiting on MusicKit to go quiet doesn't load over a later one.
     @ObservationIgnored private var handoffGeneration = 0
     @ObservationIgnored private var reclaim: Task<Void, Never>?
+    /// SPIKE: the session was made exclusive before the Plex item loaded
+    /// (`takeSessionFirst`), so the car is told as `AVPlayer` starts.
+    @ObservationIgnored private var tookSessionFirst = false
+    /// SPIKE: the load in hand moves the audio from `AVPlayer` to
+    /// MusicKit, so the car's template has to be told to look. False from
+    /// one Apple Music song to the next: it is on MusicKit's player
+    /// already, and a bounce there only made it read again (0.2s of the
+    /// play glyph once, 12-23 23:41:17).
+    @ObservationIgnored private var carNeedsTelling = true
     /// SPIKE (COL-117): Now Playing through iOS 27's `MediaSession` in
     /// place of the two MediaPlayer centers, when the spike page's switch
     /// was on at launch. Nil is the MediaPlayer path, untouched. Apple
@@ -805,7 +814,11 @@ final class AudioPlayer {
             // In the background our session can't interrupt MusicKit's, so
             // the item is loaded only once MusicKit has gone quiet.
             if AppleMusicEngine.holdsMixableSession {
-                reclaimExclusiveSession()
+                if !background, AppleMusicEngine.takesSessionFirst {
+                    takeSessionFirst()
+                } else {
+                    reclaimExclusiveSession()
+                }
             } else if background {
                 handoffGeneration += 1
                 let generation = handoffGeneration
@@ -1168,10 +1181,16 @@ final class AudioPlayer {
                     self.nowPlaying?.claim("AVPlayer running after MusicKit")
                     // Under the mixable hold ours isn't the active client
                     // until the session is exclusive again, and the bounce
-                    // waits for that (`reclaimExclusiveSession`).
-                    if !AppleMusicEngine.holdsMixableSession {
+                    // waits for that (`reclaimExclusiveSession`). With the
+                    // session taken first it is exclusive already: the
+                    // audio daemon had ours as playing 60ms before this
+                    // status arrived (12-23), and the election follows it.
+                    if self.tookSessionFirst, NowPlayingPublisher.bounceStyle == .turn {
+                        self.nowPlaying?.bounce("AVPlayer running after MusicKit", after: .milliseconds(60), .milliseconds(500))
+                    } else if self.tookSessionFirst || !AppleMusicEngine.holdsMixableSession {
                         self.nowPlaying?.bounce("AVPlayer running after MusicKit", after: .milliseconds(500))
                     }
+                    self.tookSessionFirst = false
                 }
                 self.watchForStall(status)
                 self.watchForSilentPause(status)
@@ -1444,6 +1463,9 @@ final class AudioPlayer {
     /// (stall, silent pause, end of item) have nothing to look at.
     private func loadAppleMusic(_ track: PlexTrack, autoPlay: Bool, startAt: Double) {
         appleMusic.log.notice("handoff → MusicKit (from \(self.player.currentItem == nil ? "nothing" : "AVPlayer", privacy: .public))")
+        carNeedsTelling = !appleMusic.isActive
+        reclaim?.cancel()
+        tookSessionFirst = false
         player.pause()
         player.replaceCurrentItem(with: nil)
         stallWatchdog?.cancel()
@@ -1466,6 +1488,42 @@ final class AudioPlayer {
         prefetch()
     }
 
+    /// SPIKE: handing back to a Plex track with the app in front, the
+    /// session is made exclusive before the item loads. Going exclusive
+    /// under an `AVPlayer` already playing (`reclaimExclusiveSession`)
+    /// kept the car on the song, paused, for the half second it waited,
+    /// and the audio daemon set our player's `IsPlayingOutput` to NO 54
+    /// to 179ms after the change, at all seven handoffs (12-23), which
+    /// may be the pause heard there.
+    /// In the background iOS refuses this, without throwing, and the
+    /// track never plays (3a): `AVPlayer` left paused is taken as that.
+    private func takeSessionFirst() {
+        reclaim?.cancel()
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .default, options: [])
+            try session.setActive(true)
+            tookSessionFirst = true
+            appleMusic.log.notice("session exclusive before the item loads (app in front)")
+        } catch {
+            appleMusic.log.notice("taking the session first threw (\(error, privacy: .public)), back to the mixable path")
+            AppleMusicEngine.holdMixableSession(log: appleMusic.log)
+            reclaimExclusiveSession()
+            return
+        }
+        reclaim = Task {
+            // Before `watchForSilentPause` marks the player paused at 1s.
+            // A stream still loading is waiting, not paused.
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled, !appleMusic.isActive, isPlaying, player.timeControlStatus == .paused else { return }
+            appleMusic.log.notice("session first: AVPlayer paused 0.8s after the handoff, back to the mixable path")
+            tookSessionFirst = false
+            AppleMusicEngine.holdMixableSession(log: appleMusic.log)
+            player.play()
+            reclaimExclusiveSession()
+        }
+    }
+
     /// SPIKE: after a handoff back from MusicKit AVPlayer plays under the
     /// mixable session held while MusicKit played. Mixable, we are not the
     /// now-playing app and the lock screen stays MusicKit's, so the session
@@ -1483,10 +1541,13 @@ final class AudioPlayer {
                 // request interrupted MusicKit. So: audio first.
                 let asked = ContinuousClock.now
                 while player.timeControlStatus != .playing, ContinuousClock.now - asked < .seconds(20) {
-                    try? await Task.sleep(for: .milliseconds(50))
+                    try? await Task.sleep(for: .milliseconds(10))
                     guard !Task.isCancelled, !appleMusic.isActive else { return }
                 }
-                try? await Task.sleep(for: .milliseconds(300))
+                // 300ms until 12-23: the car sat on the song, paused, for
+                // all of it with the Plex track already audible. 16ms
+                // after the start was enough when this was measured.
+                try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled, !appleMusic.isActive else { return }
                 guard player.timeControlStatus == .playing else {
                     appleMusic.log.notice("reclaim: AVPlayer never started under the mixable session (status \(self.player.timeControlStatus.rawValue))")
@@ -1498,6 +1559,15 @@ final class AudioPlayer {
                     try session.setActive(true)
                 } catch {
                     appleMusic.log.notice("reclaim attempt \(attempt) threw: \(error, privacy: .public)")
+                }
+                // The audio daemon made ours the now-playing app in the
+                // millisecond of this ask (`NewInterruptionStyle`) and
+                // mediaremoted followed 9 to 17ms later (12-23, seven
+                // handoffs), and the car sat on MusicKit's paused player
+                // for the 700ms below. Turning, it is told to look now,
+                // and again once the audio is known to have held.
+                if NowPlayingPublisher.bounceStyle == .turn {
+                    nowPlaying?.bounce("exclusive asked", after: .milliseconds(100))
                 }
                 try? await Task.sleep(for: .milliseconds(700))
                 guard !Task.isCancelled, !appleMusic.isActive else { return }
@@ -1531,9 +1601,31 @@ final class AudioPlayer {
                 // sound, which is when the system moved to it.
                 if running {
                     nowPlaying?.claim("MusicKit running")
-                    // The active client followed MusicKit's report by 30ms
-                    // on the 12-05 drive; the car is told to look after it.
-                    nowPlaying?.bounce("MusicKit running", after: .milliseconds(300))
+                    // The active client followed this by 15ms at most on
+                    // the phone (12-23) and 30ms on the 12-05 drive; the
+                    // car is told to look after it. Turning, it was told
+                    // already when the session was yielded and this is
+                    // the second ask, which shows nothing with the car
+                    // on MusicKit's player. A play after a pause asks
+                    // too, in case the car left while it was paused.
+                    if !carNeedsTelling {
+                        carNeedsTelling = true
+                    } else if NowPlayingPublisher.bounceStyle == .turn {
+                        nowPlaying?.bounce("MusicKit running", after: .milliseconds(80))
+                    } else {
+                        nowPlaying?.bounce("MusicKit running", after: .milliseconds(300))
+                    }
+                }
+            case .sessionYielded:
+                // The election has just left our process, and MusicKit's
+                // player is where it goes: 1 to 2ms later with its client
+                // there already, or when the client registers, which
+                // tells the car by itself. Told now, the car is on
+                // MusicKit's player before it starts and draws its
+                // playing as it happens; told at `running`, it drew the
+                // play glyph for 0.15 to 0.2s after the song was audible.
+                if carNeedsTelling, NowPlayingPublisher.bounceStyle == .turn {
+                    nowPlaying?.bounce("session yielded", after: .milliseconds(60))
                 }
             case .ended:
                 appleMusic.log.notice("ended, advancing the queue")

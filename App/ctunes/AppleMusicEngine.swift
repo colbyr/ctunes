@@ -24,6 +24,11 @@ final class AppleMusicEngine {
     enum Event {
         /// The clock started for the entry loaded.
         case running(Bool)
+        /// Our audio session has just been made mixable (or let go) for a
+        /// load. That is what takes the system's election off our
+        /// process: the now-playing app was reset in the same millisecond
+        /// on the phone (12-23), 0.1 to 0.3s before MusicKit made a sound.
+        case sessionYielded
         case ended
         /// MusicKit moved to the padding after the song before it was
         /// over: a "next" from the lock screen or the car, which goes to
@@ -151,6 +156,7 @@ final class AppleMusicEngine {
                 } else if Self.releasesSession {
                     Self.releaseOurSession(log: log)
                 }
+                onEvent?(.sessionYielded)
                 // Coming straight from another Apple Music entry MusicKit is
                 // still winding the old queue down; let it, before the swap.
                 if player.state.playbackStatus == .playing { player.pause() }
@@ -621,6 +627,17 @@ final class AppleMusicEngine {
     static var holdsMixableSession: Bool {
         get { UserDefaults.standard.object(forKey: "amSpike.mixableSession") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "amSpike.mixableSession") }
+    }
+
+    /// Whether, handing back to a Plex track with the app in front, our
+    /// session is made exclusive before the item loads rather than once
+    /// `AVPlayer` is playing under the mixable one. In front iOS lets an
+    /// exclusive session interrupt MusicKit's (a new queue over a song
+    /// from the car did, 12-05); in the background it refuses, which is
+    /// what the mixable path is for and still takes.
+    static var takesSessionFirst: Bool {
+        get { UserDefaults.standard.object(forKey: "amSpike.sessionFirst") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "amSpike.sessionFirst") }
     }
 
     static func holdMixableSession(log: Logger) {

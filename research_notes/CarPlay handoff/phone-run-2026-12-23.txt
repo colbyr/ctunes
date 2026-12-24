@@ -1,0 +1,96 @@
+Desk run 2026-12-23, iPhone on iOS 27.3.1 (24C101), USB, Device Hub's CarPlay screen. Bounce: there and back.
+OURS = com.colbyr.ctunes ❯ player, MIRROR = com.colbyr.ctunes ❯ mirror, MUSICKIT = com.apple.MediaPlayer.RemotePlayerService/com.colbyr.ctunes ❯ com.colbyr.ctunes.
+Lines: our handoffs and bounces, mediaremoted's isPlaying and active player path, and what CarPlayTemplateUIHost was told and read.
+
+21:50:03.863 mediaremoted Set: 【 􀐥 OURS 】 setting inferred playback state from <Unknown> to <Paused>
+21:50:03.864 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:50:03.866 mediaremoted Set: 【 􀐥 MIRROR 】 setting inferred playback state from <Unknown> to <Paused>
+21:50:03.877 CarPlayTemplateUIHost Response: playbackState returned <Paused> for 【 􀐥 OURS 】
+21:50:04.196 mediaremoted Set: 【 􀐥 OURS 】 setting inferred playback state from <Paused> to <Playing>
+21:50:04.196 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for 【 􀐥 OURS 】
+21:50:04.284 mediaremoted activePlayerPath changed from <(null)> to <【 􀐥 OURS 】>
+21:50:51.392 ctunes [AppleMusic] session command seek (MusicKit active=false, applicationPrimary=true systemPrimary=true)
+21:51:21.512 ctunes [AppleMusic] handoff → MusicKit (from AVPlayer)
+21:51:21.541 mediaremoted Set: 【 􀐥 OURS 】 setting inferred playback state from <Playing> to <Paused>
+21:51:21.541 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for 【 􀐥 OURS 】
+21:51:21.541 mediaremoted activePlayerPath changed from <【 􀐥 OURS 】> to <(null)>
+21:51:21.615 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Unknown> to <Paused>
+21:51:21.647 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:51:21.648 CarPlayTemplateUIHost Response: playbackState returned <Paused> for 【 􀐥 OURS 】
+21:51:22.600 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for 【 􀐥 MUSICKIT 】
+21:51:22.634 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Paused> to <Playing>
+21:51:22.636 ctunes [AppleMusic] status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 247.9s, 1.123722708 seconds since load, entry=ryGTMgdFc::yDkxXBfai
+21:51:22.651 mediaremoted activePlayerPath changed from <(null)> to <【 􀐥 MUSICKIT 】>
+21:51:22.948 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:51:22.950 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:51:22.952 ctunes [AppleMusic] session bounce (MusicKit running) steps=[mirror, waited 0.00563275 seconds, player] MusicKit active=true → applicationPrimary=true systemPrimary=true mirrorPrimary=true
+21:51:22.955 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:51:23.275 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:51:36.545 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for 【 􀐥 MUSICKIT 】
+21:51:36.798 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Playing> to <Paused>
+21:51:38.029 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for 【 􀐥 MUSICKIT 】
+21:51:38.058 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Paused> to <Playing>
+21:51:38.065 ctunes [AppleMusic] status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 13.64s / 247.9s, 16.552813875000002 seconds since load, entry=ryGTMgdFc::yDkxXBfai
+21:51:38.381 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:51:38.382 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:51:38.387 ctunes [AppleMusic] session bounce (MusicKit running) steps=[mirror, waited 0.005889584 seconds, player] MusicKit active=true → applicationPrimary=true systemPrimary=true mirrorPrimary=true
+21:51:38.390 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:51:38.668 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:51:39.598 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for 【 􀐥 MUSICKIT 】
+21:51:39.852 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Playing> to <Paused>
+21:51:40.621 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for 【 􀐥 MUSICKIT 】
+21:51:40.649 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Paused> to <Playing>
+21:51:40.653 ctunes [AppleMusic] status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 15.04s / 247.9s, 19.140412041 seconds since load, entry=ryGTMgdFc::yDkxXBfai
+21:51:40.960 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:51:40.961 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:51:40.967 ctunes [AppleMusic] session bounce (MusicKit running) steps=[mirror, waited 0.006127875 seconds, player] MusicKit active=true → applicationPrimary=true systemPrimary=true mirrorPrimary=true
+21:51:40.967 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:51:41.277 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:52:00.468 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for 【 􀐥 MUSICKIT 】
+21:52:00.702 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Playing> to <Paused>
+21:52:10.703 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for 【 􀐥 MUSICKIT 】
+21:52:10.952 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Paused> to <Playing>
+21:52:11.429 ctunes [AppleMusic] status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 86.69s / 247.9s, 49.91707225 seconds since load, entry=ryGTMgdFc::yDkxXBfai
+21:52:11.828 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:52:11.830 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:52:11.896 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:52:11.900 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:52:11.991 ctunes [AppleMusic] session bounce (MusicKit running) steps=[mirror, waited 0.029181042 seconds, player] MusicKit active=true → applicationPrimary=true systemPrimary=true mirrorPrimary=false
+21:52:28.133 ctunes [AppleMusic] handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+21:52:28.142 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for 【 􀐥 MUSICKIT 】
+21:52:28.393 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Playing> to <Paused>
+21:52:28.609 mediaremoted Set: 【 􀐥 OURS 】 setting inferred playback state from <Paused> to <Playing>
+21:52:28.609 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for 【 􀐥 OURS 】
+21:52:28.623 mediaremoted activePlayerPath changed from <【 􀐥 MUSICKIT 】> to <【 􀐥 OURS 】>
+21:52:29.304 ctunes [AppleMusic] session exclusive again on attempt 1, asked 0.408468 seconds after the handoff, AVPlayer still playing
+21:52:29.305 mediaremoted activePlayerPath changed from <【 􀐥 OURS 】> to <【 􀐥 MIRROR 】>
+21:52:29.309 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:52:29.313 ctunes [AppleMusic] session bounce (exclusive again) steps=[mirror, waited 0.006110625 seconds, player] MusicKit active=false → applicationPrimary=true systemPrimary=false mirrorPrimary=true
+21:52:29.319 mediaremoted activePlayerPath changed from <【 􀐥 MIRROR 】> to <【 􀐥 OURS 】>
+21:52:29.330 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 OURS 】
+21:52:36.462 ctunes [AppleMusic] handoff → MusicKit (from AVPlayer)
+21:52:36.495 mediaremoted Set: 【 􀐥 OURS 】 setting inferred playback state from <Playing> to <Paused>
+21:52:36.495 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for 【 􀐥 OURS 】
+21:52:36.496 mediaremoted activePlayerPath changed from <【 􀐥 OURS 】> to <【 􀐥 MUSICKIT 】>
+21:52:36.678 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for 【 􀐥 MUSICKIT 】
+21:52:36.736 ctunes [AppleMusic] status Optional(MusicKit.MusicPlayer.PlaybackStatus.paused) → playing at 0.00s / 247.9s, 0.273795375 seconds since load, entry=ryGTMgdFc::yDkxXBfai
+21:52:36.821 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Paused> to <Playing>
+21:52:37.047 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:52:37.051 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:52:37.052 ctunes [AppleMusic] session bounce (MusicKit running) steps=[mirror, waited 0.00608 seconds, player] MusicKit active=true → applicationPrimary=true systemPrimary=true mirrorPrimary=true
+21:52:37.052 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:52:37.824 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 MUSICKIT 】
+21:53:05.474 ctunes [AppleMusic] handoff MusicKit → AVPlayer (background=false, mixable=true, session applicationPrimary=true systemPrimary=true)
+21:53:05.480 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to false for 【 􀐥 MUSICKIT 】
+21:53:05.806 mediaremoted Set: 【 􀐥 MUSICKIT 】 setting inferred playback state from <Playing> to <Paused>
+21:53:05.865 mediaremoted Set: 【 􀐥 OURS 】 setting inferred playback state from <Paused> to <Playing>
+21:53:05.865 mediaremoted [MRDNowPlayingPlayerClient] isPlaying changed to true for 【 􀐥 OURS 】
+21:53:05.866 mediaremoted activePlayerPath changed from <【 􀐥 MUSICKIT 】> to <【 􀐥 OURS 】>
+21:53:06.666 ctunes [AppleMusic] session exclusive again on attempt 1, asked 0.356581125 seconds after the handoff, AVPlayer still playing
+21:53:06.668 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:53:06.669 mediaremoted activePlayerPath changed from <【 􀐥 OURS 】> to <【 􀐥 MIRROR 】>
+21:53:06.676 CarPlayTemplateUIHost Calling Invalidation for 〖 􀐥 com.colbyr.ctunes ❯ 􀭉 〗
+21:53:06.678 ctunes [AppleMusic] session bounce (exclusive again) steps=[mirror, waited 0.006131333 seconds, player] MusicKit active=false → applicationPrimary=true systemPrimary=false mirrorPrimary=true
+21:53:06.697 mediaremoted activePlayerPath changed from <【 􀐥 MIRROR 】> to <【 􀐥 OURS 】>
+21:53:06.700 CarPlayTemplateUIHost Response: playbackState returned <Paused> for 【 􀐥 MIRROR 】
+21:53:07.459 CarPlayTemplateUIHost Response: playbackState returned <Playing> for 【 􀐥 OURS 】

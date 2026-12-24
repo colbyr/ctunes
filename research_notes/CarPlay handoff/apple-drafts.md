@@ -59,6 +59,11 @@ From a drive on 2026-12-05, [iOS version and build], [car or head unit]. Times a
 So I think the template only looks again when a client for the bundle comes or goes, and a switch of the active
 client between 2 clients of the same bundle isn't one of the things that makes it look.
 
+**Workaround for now:** a second NowPlaying `MediaSession` over the same state, and after each handoff I switch
+the application's primary session to it and back. That changes the app's active player, the same handler fires
+2 to 4 ms later, and the template resolves again and lands on the right player, about a second late. Tested
+2026-12-23 on iOS 27.3.1 (24C101). It shows the template can follow, it just isn't told to.
+
 A forum thread reports that this worked on iOS 26 (https://developer.apple.com/forums/thread/847151). I haven't
 run this app on 26 myself, so I can't confirm that part. FB24840951 and FB25020681 from that thread look like the
 same problem, and so does https://developer.apple.com/forums/thread/864278 (AVAudioEngine and MusicKit).
@@ -89,17 +94,21 @@ What I've tried on a phone in a car:
 3. `requestToBecomeSystemPrimary()` at the handoff. It threw `internalFailure` the one time it was asked, and
    mediaremoted's log says it was rejected because the app wasn't the now-playing client yet.
 
-[After the phone run: 4. Two `MediaSession`s over the same state. After each handoff I ask the second one to become the
-application's primary and then the first one again, a few ms apart. That changes the app's active player, and
-the template resolves again and lands on the right player. Result: …]
+4. Two `MediaSession`s over the same state. After each handoff I ask the second one to become the application's
+   primary and then the first one again, a few ms apart. That changes the app's active player, and the template
+   resolves again and lands on the right player. I ran this on 2026-12-23 (iOS 27.3.1, 24C101, phone on USB with
+   a CarPlay screen): mediaremoted logged `Calling PlayerPathInvalidationHandler` for the template's path 2 to
+   4 ms after each change, and after all 6 handoffs the template ended on the player that was playing. It runs
+   about a second behind each handoff, and it only works because switching the primary session happens to be one
+   of the things that makes the template look again.
 
 My questions:
 
 (a) Is there a supported way to make CPNowPlayingTemplate resolve its player again, or to tell it which of the
 app's players to show?
 
-(b) [If 4 works] Is switching the application's primary session like that something I can rely on, or is it an
-accident of the current implementation?
+(b) Is switching the application's primary session like that something I can rely on, or is it an accident of
+the current implementation?
 
 (c) Is there a supported way for an iOS app to say it's playing while the audio comes from
 ApplicationMusicPlayer? `MPNowPlayingInfoCenter.playbackState` is documented as macOS only.

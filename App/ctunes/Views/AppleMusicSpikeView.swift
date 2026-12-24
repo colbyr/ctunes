@@ -19,10 +19,12 @@ struct AppleMusicSpikeView: View {
     @State private var releasesSession = AppleMusicEngine.releasesSession
     @State private var padsQueue = AppleMusicEngine.padsQueue
     @State private var mixableSession = AppleMusicEngine.holdsMixableSession
+    @State private var sessionFirst = AppleMusicEngine.takesSessionFirst
     @State private var guardsStrayPlay = AppleMusicEngine.guardsStrayPlay
     @State private var mediaSession = NowPlayingPublisher.isOnNextLaunch
     @State private var systemPrimary = NowPlayingPublisher.asksForSystemPrimary
     @State private var bounces = NowPlayingPublisher.bouncesAtHandoffs
+    @State private var bounceStyle = NowPlayingPublisher.bounceStyle
     @State private var drawsCarPage = CarPlayController.drawsNowPlaying
 
     var body: some View {
@@ -49,6 +51,10 @@ struct AppleMusicSpikeView: View {
                 Toggle("Hold our session mixable (overrides release)", isOn: $mixableSession)
                     .onChange(of: mixableSession) { _, on in
                         AppleMusicEngine.holdsMixableSession = on
+                    }
+                Toggle("Take the session back first when in front", isOn: $sessionFirst)
+                    .onChange(of: sessionFirst) { _, on in
+                        AppleMusicEngine.takesSessionFirst = on
                     }
                 Toggle("Pad MusicKit's queue (lock screen next/previous)", isOn: $padsQueue)
                     .onChange(of: padsQueue) { _, on in
@@ -81,11 +87,19 @@ struct AppleMusicSpikeView: View {
                         .onChange(of: bounces) { _, on in
                             NowPlayingPublisher.bouncesAtHandoffs = on
                         }
+                    Picker("Bounce", selection: $bounceStyle) {
+                        Text("One turn, early").tag(NowPlayingPublisher.BounceStyle.turn)
+                        Text("There and back").tag(NowPlayingPublisher.BounceStyle.thereAndBack)
+                    }
+                    .onChange(of: bounceStyle) { _, style in
+                        NowPlayingPublisher.bounceStyle = style
+                    }
                     if let session = nowPlaying.session {
                         LabeledContent("App primary", value: session.isApplicationPrimary ? "yes" : "no")
                         LabeledContent("System primary", value: session.isSystemPrimary ? "yes" : "no")
                         Button("Ask now") { nowPlaying.claim("spike page") }
                         if nowPlaying.mirror != nil {
+                            LabeledContent("Active player", value: nowPlaying.leading)
                             Button("Bounce now") { nowPlaying.bounce("spike page") }
                         }
                     } else {
@@ -95,7 +109,7 @@ struct AppleMusicSpikeView: View {
             } header: {
                 Text("Now Playing session (iOS 27)")
             } footer: {
-                Text("One session for both engines, with a declared play state, in place of the lock screen info and remote commands. Read at launch: quit and reopen after changing it. \"We write lock screen info\" does nothing under it. The bounce makes a second player of ours the active one and then the first again, which is what tells the car to pick its player again; it is read when a queue starts. Logs: category AppleMusic, lines starting \"session\".")
+                Text("One session for both engines, with a declared play state, in place of the lock screen info and remote commands. Read at launch: quit and reopen after changing it. \"We write lock screen info\" does nothing under it. The bounce changes which of two players of ours is the active one, which is what tells the car to pick its player again; the switch is read when a queue starts, the style at each bounce. There and back is the one seen working 12-23, about a second behind each handoff. One turn asks earlier and once, with spare players registered behind it so the system works out the playing state again. \"Take the session back first\" (under Status) is the hand-back to a Plex track: on, with the app or the car's screen in front, our audio session is exclusive before the track loads; off, it plays under the mixable one first and the car follows about 0.3s later. Logs: category AppleMusic, lines starting \"session\".")
             }
             Section {
                 Toggle("Draw Now Playing ourselves", isOn: $drawsCarPage)

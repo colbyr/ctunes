@@ -595,6 +595,143 @@ branch now too.
 5. "Bounce now" on the spike page with the car on the wrong player, to
    separate timing from mechanism.
 
+**On the phone, 2026-12-23** (iOS 27.3.1, USB, DeviceHub's CarPlay screen,
+the spike as it was at `5094f40`; the lines are in
+`research_notes/CarPlay handoff/phone-run-2026-12-23.txt`). **It works.**
+Every bounce reached the host as `Calling PlayerPathInvalidationHandler` 2 to
+4ms after the change, and every handoff ended with the host on the right
+player reading playing. "Bounce now" was never needed. Checks 1, 2 and 3
+pass; 4 never came up.
+
+| handoff | engine ready | host right, reading playing | what the screen did until then |
+|---|---|---|---|
+| into a song, MusicKit cold (21:51:21.512) | +1.09s | +1.44s | the song's title on our player, paused |
+| into a song, MusicKit warm (21:52:36.462) | +0.22s | +0.59s | the same |
+| out of a song (21:52:28.133) | ours active at +0.49s | +1.20s | the song still up, paused |
+| out of a song (21:53:05.474) | ours active at +0.39s | +1.99s | the song paused, then **the mirror paused for 0.76s** |
+
+What the second of lag is made of:
+
+- **Into a song** the host is on our player while MusicKit starts, and ours
+  reads paused because nothing is playing: that part is the real gap between
+  the tracks (1.1s the first time, 0.2s once MusicKit had a queue). The other
+  0.31s was the bounce's own delay. The election had moved 15ms after
+  MusicKit reported running.
+- **Out of a song** our client was the active one 35 and 78ms after the
+  session was asked to be exclusive, and the bounce then waited out the 700ms
+  the reclaim takes to see that the audio held.
+- **The host can catch the mirror between the two changes** (21:53:06.700,
+  `playbackState returned <Paused>` for the mirror). It is told again by the
+  second change, but waits 0.3 to 0.8s before it resolves a second time (all
+  six bounces). The mirror never reads playing: its inferred state went
+  `Unknown` to `Paused` when it was made and never moved, which is the read
+  finding (state is kept per player, worked out for the active one) seen on a
+  device.
+- Our session reads `isSystemPrimary` true through a whole Apple Music song,
+  so it says nothing about which of the two clients the system is on.
+
+**One turn, early** (`NowPlayingPublisher.BounceStyle.turn`, the picker under
+the switch, the default from here; "There and back" is the style above,
+untouched). One change, onto whichever of the two is not the active player,
+so the host is told once and resolves at once. Then a third session
+(`spare`) is made and dropped: a player registering is one of the things
+that works the state out again, with the new one active, so the player the
+host has just landed on goes to playing and the host hears it. The asks move
+up: 80ms and again 400ms after MusicKit reports running (the second shows
+nothing with the host already on MusicKit's player), and 150ms after the
+exclusive ask, with one more at `session exclusive again`. `claim` leaves the
+mirror alone when it leads. **Not seen on a phone yet.** What to read:
+
+1. Out of a song, after `session bounce (exclusive asked)`: does
+   `mediaremoted` set the turned-to player's inferred state to `Playing`
+   within a few ms of the spare registering, and does the host's
+   `playbackState` for it follow? If it stays `Paused` until the bounce at
+   `exclusive again`, registering does not do it on a device and that later
+   bounce is what saved it.
+2. Whether the bounce at `exclusive again` shows: the host goes to the other
+   player, which reads paused for the few ms until the spare lands.
+3. Into a song: the host on MusicKit's player within ~0.1s of it running.
+
+**On the phone again, 2026-12-23 23:38, one turn, early** (seven handoffs
+out of a song, seven into one, five from one song to the next; extract in
+`research_notes/CarPlay handoff/phone-run-2026-12-23-turn.txt`). Passable
+still, and flashing: play then pause glyphs at every change, between two
+Apple Music songs too, and out of a song the Plex track was audible before
+the song left the screen. **What the screen drew is in the host's own log**:
+`Showing play button`, `Showing pause button` and `Loading artwork … for
+snapshot: <title>` from `CarPlayTemplateUIHost` (subsystems
+`com.apple.carplaysupport` and `com.apple.carplayui`), which is what every
+time below is read from.
+
+1. **Registering a player does work the state out again on a device.** Each
+   spare set the turned-to player's inferred state to `Playing` and the other
+   of ours to `Paused`, 2 to 17ms after the change.
+2. **The host reads sooner than that.** Its `playbackState` request went out
+   1 to 9ms after `Calling PlayerPathInvalidationHandler` when it lost: it
+   read `Paused` first in 8 turns of 14 and drew the play glyph for 8 to 27ms
+   before the change reached it. The spare was made only once the ask had
+   returned.
+3. **Out of a song the song stayed up, paused, for 0.61 to 0.79s**, with the
+   Plex track audible within 0.06s (a file on disk). That is the 300ms the
+   reclaim waited after `AVPlayer` started, the 150ms the bounce waited after
+   the ask, and the starts either side. The election itself is instant:
+   audiomxd logs `Now Playing App changed from …RemotePlayerService to
+   com.colbyr.ctunes` in the millisecond of the ask (`reason
+   NewInterruptionStyle`), and mediaremoted's active player follows 9 to 17ms
+   later.
+4. **A pause was heard in the Plex track there.** At all seven, audiomxd set
+   our player's `IsPlayingOutput` to NO 54 to 179ms after the session went
+   exclusive, and never back to YES. Whether that is the pause is not shown;
+   it is the only thing in the log at that moment.
+5. **Into a song the bounce was late, not the election.** The now-playing
+   app is reset in the millisecond our session goes mixable (`resetNowPlayingApp`),
+   0.03 to 0.08s after the handoff. MusicKit was playing 0.16 to 0.28s after
+   the handoff and the screen read playing at 0.33 to 0.44s: the status
+   reaching us, the 80ms, and the host's read. The first time, with no
+   MusicKit client yet, its client registering told the host by itself and
+   the glyph followed MusicKit by 6ms.
+6. **Between two Apple Music songs the bounces did harm.** Each song is its
+   own queue, so MusicKit really is paused for 0.2s (0.6s on the car's own
+   next, where the step onto the middle entry took two asks), and the host,
+   on MusicKit's player already, draws that. The two bounces then made it
+   read again: at 23:41:17 its answer took 216ms and at 23:41:29 the pause
+   glyph came 0.45s after MusicKit was playing.
+
+**Round three** (built 12-23, compiles for the phone, **not on a phone**):
+
+- **Spares right behind the ask**: 1 and 3ms after it starts and one more
+  once it has landed, in place of one after it returned.
+- **Out of a song, in front: the session is exclusive before the item
+  loads** (`takeSessionFirst`, switch "Take the session back first when in
+  front", on by default). No change of category under a playing `AVPlayer`,
+  so nothing for finding 4 to be, and ours is the now-playing app as the
+  track starts; the car is told 60ms after `AVPlayer` reports playing and
+  again at 500ms. That iOS allows it in front is the 12-05 drive's new queue
+  over a song. In the background it is still the mixable path, which now
+  asks 50ms after `AVPlayer` starts, not 300, and tells the car 100ms after
+  the ask. `AVPlayer` left paused 0.8s after a take is read as a refusal and
+  falls back to that path.
+- **Into a song, the car is told when the session is yielded**
+  (`Event.sessionYielded`, 60ms after), so it is on MusicKit's player before
+  the song starts and draws its start from MusicKit. Once more 80ms after
+  `running`; the ask at 400ms is gone.
+- **No bounce from one Apple Music song to the next.** A play after a pause
+  still asks.
+
+What to read next time: `session bounce` lines now say `ask returned after`
+and `landed after`; whether any `Response: playbackState … returned <Paused>`
+follows a turn out of a song; `session exclusive before the item loads` at
+each hand-back and no `back to the mixable path`; and the SCREEN lines for
+how long the song stays up after `handoff MusicKit → AVPlayer`.
+
+Not tried, and where the rest is. **One MusicKit queue for a run of Apple
+Music songs**: the next song in the tail padding's place and a new tail
+inserted as it advances, so MusicKit rolls on by itself and neither the
+audio nor the car's glyph stops; our cursor then follows MusicKit, and every
+change to what comes next has to be put into its queue. And starting
+MusicKit's queue during the last seconds of a Plex track, as the gapless
+handover does with a file.
+
 **The fallback** (`CarPlayController.drawsNowPlaying`, switch "Draw Now
 Playing ourselves", off by default): playing from a list in the car opens a
 `CPListTemplate` with a `CPListTemplateDetailsHeader` (iOS 26.4) in the

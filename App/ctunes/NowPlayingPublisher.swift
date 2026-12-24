@@ -71,6 +71,21 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
         set { UserDefaults.standard.set(newValue, forKey: "amSpike.bounce") }
     }
 
+    /// How `bounce` moves the app's active player.
+    enum BounceStyle: String, CaseIterable {
+        /// One change, onto whichever of our two players is not the
+        /// active one, then a third registered and dropped so the system
+        /// works out the new one's playing state. Earlier at each handoff.
+        case turn
+        /// Two changes, ending where it began: as run on the phone 12-23.
+        case thereAndBack
+    }
+
+    static var bounceStyle: BounceStyle {
+        get { UserDefaults.standard.string(forKey: "amSpike.bounceStyle").flatMap(BounceStyle.init) ?? .turn }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "amSpike.bounceStyle") }
+    }
+
     nonisolated let id = "player"
 
     /// The state, the position and when it was true, changed together so
@@ -196,23 +211,25 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
         let session = MediaSession(self)
         self.session = session
         log.notice("session created")
+        let mirror = Self.bouncesAtHandoffs ? MediaSession(NowPlayingMirror(self)) : nil
+        self.mirror = mirror
+        if mirror != nil { log.notice("session mirror created, bounce style \(Self.bounceStyle.rawValue, privacy: .public)") }
         watcher?.cancel()
         watcher = Task { [weak self] in
-            let changes = Observations { [session.isApplicationPrimary, session.canBecomeApplicationPrimary, session.isSystemPrimary] }
+            let changes = Observations {
+                [session.isApplicationPrimary, session.canBecomeApplicationPrimary, session.isSystemPrimary,
+                 mirror?.isApplicationPrimary ?? false, mirror?.isSystemPrimary ?? false]
+            }
             for await flags in changes {
                 guard let self else { return }
-                self.log.notice("session flags: applicationPrimary=\(flags[0]) canBecomeApplicationPrimary=\(flags[1]) systemPrimary=\(flags[2]) appState=\(UIApplication.shared.applicationState.rawValue)")
+                self.log.notice("session flags: applicationPrimary=\(flags[0]) canBecomeApplicationPrimary=\(flags[1]) systemPrimary=\(flags[2]) mirror applicationPrimary=\(flags[3]) systemPrimary=\(flags[4]) appState=\(UIApplication.shared.applicationState.rawValue)")
             }
-        }
-        if Self.bouncesAtHandoffs {
-            mirror = MediaSession(NowPlayingMirror(self))
-            log.notice("session mirror created")
         }
         #if DEBUG
         // Nothing can be tapped in a simulator: `CTUNES_DEV_BOUNCE=8`
         // bounces that many seconds after the session is created.
         if let seconds = ProcessInfo.processInfo.environment["CTUNES_DEV_BOUNCE"].flatMap(Double.init) {
-            bounce("CTUNES_DEV_BOUNCE", after: .seconds(seconds))
+            bounce("CTUNES_DEV_BOUNCE", after: .seconds(seconds), .seconds(seconds + 3))
         }
         #endif
     }
@@ -275,7 +292,15 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
     /// For the log, here and at the player's handoffs.
     var primacy: String {
         guard let session else { return "no session" }
-        return "applicationPrimary=\(session.isApplicationPrimary) systemPrimary=\(session.isSystemPrimary)"
+        let ours = "applicationPrimary=\(session.isApplicationPrimary) systemPrimary=\(session.isSystemPrimary)"
+        guard let mirror, mirror.isApplicationPrimary else { return ours }
+        return ours + " mirror leads systemPrimary=\(mirror.isSystemPrimary)"
+    }
+
+    /// Which of our players is the app's active one, for the spike page.
+    var leading: String {
+        if mirror?.isApplicationPrimary == true { return "mirror" }
+        return session?.isApplicationPrimary == true ? "player" : "neither"
     }
 
     /// Makes the session the app's primary one again if something moved
@@ -283,12 +308,29 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
     /// the app in front, so the app's state is logged beside the outcome;
     /// with a car connected and the phone locked, which of the two that
     /// is has not been seen.
+    ///
+    /// A turn leaves the mirror as the app's primary one. That stands:
+    /// taking it back here would be a change of active player nobody
+    /// asked for, onto a player whose playing state is stale.
     func claim(_ reason: String) {
         guard let session else { return }
+        let mirror = self.mirror
         let appState = UIApplication.shared.applicationState.rawValue
         let asksSystem = Self.asksForSystemPrimary
         Task {
             var asked: [String] = []
+            if let mirror, mirror.isApplicationPrimary {
+                if asksSystem, !mirror.isSystemPrimary {
+                    do {
+                        try await mirror.requestToBecomeSystemPrimary()
+                        asked.append("system for the mirror")
+                    } catch {
+                        asked.append("system for the mirror threw \(error)")
+                    }
+                }
+                log.notice("session claim (\(reason, privacy: .public)) asked=[\(asked.joined(separator: ", "), privacy: .public)] appState=\(appState) → \(self.primacy, privacy: .public)")
+                return
+            }
             if !session.isApplicationPrimary {
                 do {
                     try await session.requestToBecomeApplicationPrimary()
@@ -311,9 +353,8 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
 
     // MARK: - The car's player
 
-    /// Makes the mirror the app's active player and then this session
-    /// again, so the app's active player changes twice and ends where it
-    /// was.
+    /// Changes the app's active player, which is what makes the car pick
+    /// its player again.
     ///
     /// The car's Now Playing asks MediaRemote for the app's bundle id with
     /// no player named, gets the system's active player when its client is
@@ -324,12 +365,87 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
     /// client does, and this is the one way an app can cause that. So:
     /// bounced once MusicKit's client is the active one, the car resolves
     /// to MusicKit's player and reads the song as playing; bounced once
-    /// ours is active again and playing, it resolves back to this session.
+    /// ours is active again and playing, it resolves back to us. Seen on
+    /// the phone 12-23, four handoffs into a song and two out.
     ///
     /// It has to come after the system's election has moved, since the
-    /// car resolves at the moment it is told. In `mediaremoted` each half
-    /// is a `setting activePlayerClient from` line, and the car hearing it
-    /// is `Calling PlayerPathInvalidationHandler`.
+    /// car resolves at the moment it is told. In `mediaremoted` each
+    /// change is a `setting activePlayerClient from` line, and the car
+    /// hearing it is `Calling PlayerPathInvalidationHandler`.
+    ///
+    /// One bounce for each delay given, so a handoff can ask early and
+    /// again once the election has surely moved: a bounce with the car
+    /// already on the right player shows nothing.
+    func bounce(_ reason: String, after delays: Duration...) {
+        guard let session, let mirror else { return }
+        bouncing?.cancel()
+        bouncing = Task {
+            let start = ContinuousClock.now
+            for delay in delays.isEmpty ? [.zero] : delays {
+                let wait = delay - (ContinuousClock.now - start)
+                if wait > .zero { try? await Task.sleep(for: wait) }
+                guard !Task.isCancelled else { return }
+                switch Self.bounceStyle {
+                case .turn: await turn(reason, session: session, mirror: mirror)
+                case .thereAndBack: await thereAndBack(reason, session: session, mirror: mirror)
+                }
+            }
+        }
+    }
+
+    /// One change: onto whichever of the two is not the active player.
+    ///
+    /// The system keeps a playing state for each player and works it out
+    /// only when the audio changes hands or a player registers, for the
+    /// active player of the moment. So the one turned to reads paused,
+    /// as the mirror did for 0.8s when the car caught it between the two
+    /// changes of a there-and-back (12-23, 21:53:06.700). A third session
+    /// made and dropped is a player registering: the state is worked out
+    /// again with the new one active (seen on the phone, 12-23 23:39).
+    ///
+    /// **The car can read 1ms after it is told.** A spare made once the
+    /// ask had returned landed 2 to 17ms after the change, and the car
+    /// had read paused first in 8 turns of 14, drawing the play glyph for
+    /// 8 to 27ms. So spares go out right behind the ask, 1 and 3ms after
+    /// it starts, and one more once it has landed in case those two got
+    /// there before the change. **Not yet seen on a phone.**
+    private func turn(
+        _ reason: String, session: MediaSession<NowPlayingPublisher>, mirror: MediaSession<NowPlayingMirror>
+    ) async {
+        let toMirror = !mirror.isApplicationPrimary
+        let asked = ContinuousClock.now
+        let ask = Task { () -> String in
+            do {
+                if toMirror {
+                    try await mirror.requestToBecomeApplicationPrimary()
+                } else {
+                    try await session.requestToBecomeApplicationPrimary()
+                }
+                return toMirror ? "to the mirror" : "to the player"
+            } catch {
+                return "\(toMirror ? "mirror" : "player") threw \(error)"
+            }
+        }
+        var spares: [MediaSession<NowPlayingMirror>] = []
+        try? await Task.sleep(for: .milliseconds(1))
+        spares.append(MediaSession(NowPlayingMirror(self, id: "spare-1")))
+        try? await Task.sleep(for: .milliseconds(2))
+        spares.append(MediaSession(NowPlayingMirror(self, id: "spare-2")))
+        var steps = [await ask.value]
+        let returned = ContinuousClock.now - asked
+        // The framework's flags follow the daemon by 5–7ms.
+        while mirror.isApplicationPrimary != toMirror, !Task.isCancelled, ContinuousClock.now - asked < .milliseconds(500) {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        guard !Task.isCancelled else { return }
+        spares.append(MediaSession(NowPlayingMirror(self, id: "spare-3")))
+        steps.append("ask returned after \(returned), landed after \(ContinuousClock.now - asked), 3 spares")
+        try? await Task.sleep(for: .milliseconds(150))
+        withExtendedLifetime(spares) {}
+        log.notice("session bounce (\(reason, privacy: .public)) steps=[\(steps.joined(separator: ", "), privacy: .public)] MusicKit active=\(self.player?.appleMusic.isActive ?? false) → \(self.primacy, privacy: .public)")
+    }
+
+    /// Two changes: the mirror, then this session again.
     ///
     /// **The second ask waits for the session to read as no longer
     /// primary.** Asked back to back, it still read primary, the
@@ -338,36 +454,30 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
     /// It ends on this session and not the mirror because a change of
     /// active player re-runs nothing: this one's playing state is the one
     /// the system worked out while it was active.
-    func bounce(_ reason: String, after delay: Duration = .zero) {
-        guard let session, let mirror else { return }
-        bouncing?.cancel()
-        bouncing = Task {
-            if delay > .zero {
-                try? await Task.sleep(for: delay)
-                guard !Task.isCancelled else { return }
-            }
-            var steps: [String] = []
-            do {
-                try await mirror.requestToBecomeApplicationPrimary()
-                steps.append("mirror")
-            } catch {
-                steps.append("mirror threw \(error)")
-            }
-            let asked = ContinuousClock.now
-            while session.isApplicationPrimary, !Task.isCancelled, ContinuousClock.now - asked < .milliseconds(500) {
-                try? await Task.sleep(for: .milliseconds(5))
-            }
-            // A later bounce took over, and ends on this session itself.
-            guard !Task.isCancelled else { return }
-            steps.append(session.isApplicationPrimary ? "still primary after \(ContinuousClock.now - asked)" : "waited \(ContinuousClock.now - asked)")
-            do {
-                try await session.requestToBecomeApplicationPrimary()
-                steps.append("player")
-            } catch {
-                steps.append("player threw \(error)")
-            }
-            log.notice("session bounce (\(reason, privacy: .public)) steps=[\(steps.joined(separator: ", "), privacy: .public)] MusicKit active=\(self.player?.appleMusic.isActive ?? false) → \(self.primacy, privacy: .public) mirrorPrimary=\(mirror.isApplicationPrimary)")
+    private func thereAndBack(
+        _ reason: String, session: MediaSession<NowPlayingPublisher>, mirror: MediaSession<NowPlayingMirror>
+    ) async {
+        var steps: [String] = []
+        do {
+            try await mirror.requestToBecomeApplicationPrimary()
+            steps.append("mirror")
+        } catch {
+            steps.append("mirror threw \(error)")
         }
+        let asked = ContinuousClock.now
+        while session.isApplicationPrimary, !Task.isCancelled, ContinuousClock.now - asked < .milliseconds(500) {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        // A later bounce took over, and ends on this session itself.
+        guard !Task.isCancelled else { return }
+        steps.append(session.isApplicationPrimary ? "still primary after \(ContinuousClock.now - asked)" : "waited \(ContinuousClock.now - asked)")
+        do {
+            try await session.requestToBecomeApplicationPrimary()
+            steps.append("player")
+        } catch {
+            steps.append("player threw \(error)")
+        }
+        log.notice("session bounce (\(reason, privacy: .public)) steps=[\(steps.joined(separator: ", "), privacy: .public)] MusicKit active=\(self.player?.appleMusic.isActive ?? false) → \(self.primacy, privacy: .public) mirrorPrimary=\(mirror.isApplicationPrimary)")
     }
 
     /// Not when paused with nothing of ours playing: another app's music
@@ -378,16 +488,17 @@ final class NowPlayingPublisher: MediaSessionRepresentable {
     }
 }
 
-/// SPIKE: the publisher's state under a second player id. Whatever reads
+/// SPIKE: the publisher's state under another player id. Whatever reads
 /// it while it is the app's active player sees the same track, clock and
 /// commands, so a bounce shows nothing.
 @MainActor
 final class NowPlayingMirror: MediaSessionRepresentable {
-    nonisolated let id = "mirror"
+    nonisolated let id: String
     private unowned let source: NowPlayingPublisher
 
-    init(_ source: NowPlayingPublisher) {
+    init(_ source: NowPlayingPublisher, id: String = "mirror") {
         self.source = source
+        self.id = id
     }
 
     var content: (any MediaContentRepresentable)? { source.content }
